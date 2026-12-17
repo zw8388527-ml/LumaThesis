@@ -11,6 +11,11 @@ pub(crate) struct Prepared {
 pub(super) fn encoded(v: &Value) -> Result<Vec<u8>> {
     Ok((serde_json::to_string_pretty(v)? + "\n").into_bytes())
 }
+pub(super) fn output_name<'a>(item: &'a Value, path: &'a Path) -> &'a str {
+    item["output_name"]
+        .as_str()
+        .unwrap_or_else(|| path.file_name().and_then(|s| s.to_str()).unwrap_or(""))
+}
 pub(super) fn safe_name(name: &str) -> bool {
     name.split('/').all(|piece| {
         let base = piece
@@ -183,9 +188,7 @@ pub(crate) fn prepare(
             let path = plan.resolve(text(item, "source_path"));
             let bytes = read(Some(&root), &path, 128 << 20)?;
             ensure!(!bytes.is_empty(), "empty package item");
-            let name = item["output_name"]
-                .as_str()
-                .unwrap_or_else(|| path.file_name().and_then(|s| s.to_str()).unwrap_or(""));
+            let name = output_name(item, &path);
             ensure!(safe_name(name), "unsafe output_name: {name}");
             let ext = extension(&path);
             ensure!(

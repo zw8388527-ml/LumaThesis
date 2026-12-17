@@ -137,6 +137,8 @@ job/
 
 ## 运行时条件与已导入的远程书目
 
+[运行时解析](RUNTIME_TEX.md)可以在可信稿件中处理受限的 `\csname` 名称、跨页多次调用、重复 `\input` 和普通 TeX 循环。例子见 [repeated.tex](examples/runtime-tex/repeated.tex)。若已用 [biber-watch](BIBER.md) 启用后台书目更新，请先停止或复制已核对的快照，保证整个构建过程中输入一致。
+
 写作和期刊审计默认使用静态展开。遇到页码、版心尺寸或宏包定义的条件时，可单独调用 [tex-resolve](RUNTIME_TEX.md) 生成一个新目录，保留原始工程。完成后将需要审阅或导出的稿件指向该目录的 TeX。源文件、书目、字体或版式改变后应重新求值。
 
 [联合样例](examples/remote-biber/runtime.tex)使用一条虚构的文献记录。把该文件与同目录的 `pins.json` 复制到一个新目录，检查过示例内容后在该目录运行以下命令。首条命令需要联网，后续构建可离线完成。若网络使用特殊的 DNS 代理，请先阅读[下载限制](BIBER.md)。

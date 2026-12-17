@@ -9,6 +9,14 @@ pub enum Venue {
     Jmlr,
     Bioinformatics,
     Pnas,
+    #[value(alias = "geophysical-research-letters")]
+    Grl,
+    #[value(alias = "astrophysical-journal-letters")]
+    Apjl,
+    #[value(alias = "nar")]
+    NucleicAcidsResearch,
+    #[value(alias = "ncomms")]
+    NatureCommunications,
 }
 impl Venue {
     pub(super) fn source(self) -> &'static str {
@@ -17,6 +25,14 @@ impl Venue {
             Self::Jmlr => include_str!("../../examples/venues/jmlr.json"),
             Self::Bioinformatics => include_str!("../../examples/venues/bioinformatics.json"),
             Self::Pnas => include_str!("../../examples/venues/pnas.json"),
+            Self::Grl => include_str!("../../examples/venues/grl.json"),
+            Self::Apjl => include_str!("../../examples/venues/apjl.json"),
+            Self::NucleicAcidsResearch => {
+                include_str!("../../examples/venues/nucleic-acids-research.json")
+            }
+            Self::NatureCommunications => {
+                include_str!("../../examples/venues/nature-communications.json")
+            }
             Self::PlosOne => include_str!("../../examples/venues/plos-one.json"),
             Self::PlosComputationalBiology => {
                 include_str!("../../examples/venues/plos-computational-biology.json")
@@ -297,6 +313,12 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                             | "abstract_citations"
                             | "abstract_graphics"
                             | "abstract_headings"
+                            | "abstract_urls"
+                            | "abstract_paragraphs"
+                            | "key_points"
+                            | "longest_key_point"
+                            | "line_number_markers"
+                            | "max_figure_panels"
                             | "embedded_graphics"
                     ),
                     "page_count" => scope == "rendered_manuscript",
@@ -307,6 +329,8 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                             | "abstract"
                             | "author_summary"
                             | "significance_statement"
+                            | "plain_language_summary"
+                            | "methods"
                             | "body"
                             | "full_text"
                     ),
@@ -341,6 +365,23 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                     }
                 }
             }
+            "agu_publication_units" => a.require(
+                operator == "max"
+                    && scope == "publication_counts"
+                    && area == "body"
+                    && limit.as_u64().is_some_and(|n| n > 0)
+                    && verification == "machine_verifiable",
+                format!("{label} requires a positive integer maximum for publication_counts."),
+            ),
+            "package_stem" => a.require(
+                operator == "exact"
+                    && requirements.contains(scope)
+                    && limit
+                        .as_str()
+                        .is_some_and(|s| !s.contains('/') && bundle::safe_name(s))
+                    && verification != "needs_author_confirmation",
+                format!("{label} requires an exact output name stem for a declared package item."),
+            ),
             "package_pages" | "package_bytes" => {
                 a.require(operator == "max" && limit.as_u64().is_some_and(|n| n > 0) && requirements.contains(scope),
                     format!("{label} needs operator=max, a positive integer limit and a declared package item as scope."));

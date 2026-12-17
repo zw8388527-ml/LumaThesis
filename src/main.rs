@@ -44,6 +44,9 @@ enum Action {
     BiberImport(remote_bib::Import),
     /// Verify, refresh, monitor or restore a previously imported bibliography.
     BiberRefresh(bib_watch::Command),
+    /// Start, inspect or stop a background bibliography watcher.
+    #[command(subcommand)]
+    BiberWatch(bib_watch::Watch),
     /// Resolve dynamic TeX branches with a local, offline engine in a new directory.
     TexResolve(tex_runtime::Resolve),
     #[command(flatten)]
@@ -165,6 +168,7 @@ fn run() -> Result<u8> {
     let ok = match Cli::parse().command {
         Action::BiberImport(a) => a.run(),
         Action::BiberRefresh(a) => a.run(),
+        Action::BiberWatch(a) => a.run(),
         Action::TexResolve(a) => a.run(),
         Action::Workspace(a) => a.run(),
         Action::Service(a) => {

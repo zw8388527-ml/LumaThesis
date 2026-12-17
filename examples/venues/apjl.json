@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "The Astrophysical Journal Letters", "article_type": "Letter (TeX, single-anonymous review)", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://journals.aas.org/manuscript-preparation/", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "letters", "url": "https://journals.aas.org/the-astrophysical-journal-letters/", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "checklist", "url": "https://journals.aas.org/pre-submission-checklist-for-aas-journal-authors/", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["tex"], "source_ids": ["guide"]},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["Explain the immediate astronomical impact in terms accessible outside the field."], "avoid": [], "evidence_expectations": ["Abstract and title"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Place the research question in context."], "avoid": [], "evidence_expectations": ["Related literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain how the results were obtained."], "avoid": [], "evidence_expectations": ["Methods and supporting material"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Tie the findings to underlying evidence."], "avoid": [], "evidence_expectations": ["Tables, figures or data"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Interpret the findings within their scope."], "avoid": [], "evidence_expectations": ["Claims tied to results"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".tex"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "figure", "role": "figure", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf", ".eps", ".png", ".jpg", ".tif"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "supplement", "role": "supplementary_file", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf", ".docx", ".zip"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["guide"], "source_locator": "Title Page"},
+      {"area": "abstract", "status": "known", "source_ids": ["guide"], "source_locator": "Abstract"},
+      {"area": "body", "status": "known", "source_ids": ["guide"], "source_locator": "Adding line numbers to the manuscript"},
+      {"area": "figures", "status": "known", "source_ids": ["letters"], "source_locator": "Letters requirements"},
+      {"area": "required_sections", "status": "known", "source_ids": ["guide"], "source_locator": "Manuscript preparation"},
+      {"area": "tables", "status": "known", "source_ids": ["guide"], "source_locator": "Tables"},
+      {"area": "references", "status": "known", "source_ids": ["guide"], "source_locator": "References"},
+      {"area": "attachments", "status": "known", "source_ids": ["checklist"], "source_locator": "Pre-submission checklist"},
+      {"area": "required_materials", "status": "known", "source_ids": ["checklist"], "source_locator": "Pre-submission checklist"}
+    ],
+    "rules": [
+      {"id": "title-present", "area": "title", "metric": "word_count", "scope": "title", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title Page", "remediation": "Supply the article title."},
+      {"id": "abstract-present", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Provide the abstract."},
+      {"id": "abstract-length", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "max", "limit": 250, "unit": "words", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Aim for at most 250 words. Check the stricter portal recommendation."},
+      {"id": "abstract-paragraphs", "area": "abstract", "metric": "count", "scope": "abstract_paragraphs", "operator": "max", "limit": 1, "unit": "paragraphs", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Use a single paragraph. Check blank lines and explicit paragraph breaks."},
+      {"id": "running-title", "area": "title", "metric": "characters_with_spaces", "scope": "short_title", "operator": "max", "limit": 44, "unit": "characters", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title Page", "remediation": "Provide the running head in shorttitle or compliance_inputs.short_title."},
+      {"id": "line-numbers", "area": "body", "metric": "count", "scope": "line_number_markers", "operator": "min", "limit": 1, "unit": "markers", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Adding line numbers to the manuscript", "remediation": "Enable line numbering. Review the rendered manuscript."},
+      {"id": "body-estimate", "area": "body", "metric": "word_count", "scope": "body", "operator": "max", "limit": 3500, "unit": "estimated words", "verification": "advisory", "source_ids": ["letters"], "source_locator": "Letters requirements", "remediation": "Review the main text separately from acknowledgments and appendices."},
+      {"id": "display-items", "area": "figures", "metric": "count", "scope": "display_items", "operator": "max", "limit": 5, "unit": "figures and tables", "verification": "advisory", "source_ids": ["letters"], "source_locator": "Letters requirements", "remediation": "Review the combined number of figures and tables with the editor."},
+      {"id": "figure-panels", "area": "figures", "metric": "count", "scope": "max_figure_panels", "operator": "max", "limit": 9, "unit": "estimated panels per figure", "verification": "advisory", "source_ids": ["letters"], "source_locator": "Letters requirements", "remediation": "Check panel counts visually, including composites."},
+      {"id": "apjl_format", "area": "body", "metric": "confirmation", "scope": "body", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Adding line numbers to the manuscript", "remediation": "Inspect actual line numbering and equation references in the generated PDF.", "confirmation_id": "apjl_format"},
+      {"id": "apjl_parts", "area": "required_sections", "metric": "confirmation", "scope": "required_sections", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Manuscript preparation", "remediation": "Review front matter, abstract, text, acknowledgments, appendices and bibliography as applicable.", "confirmation_id": "apjl_parts"},
+      {"id": "apjl_figures", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Figures", "remediation": "Verify legibility and descriptive opening phrases for legends. Ensure all necessary artwork accompanies the source.", "confirmation_id": "apjl_figures"},
+      {"id": "apjl_tables", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Tables", "remediation": "Check sequential citations and titles. Remove vertical rules and empty rows.", "confirmation_id": "apjl_tables"},
+      {"id": "apjl_refs", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "References", "remediation": "Check author and year references and verify the final bibliography.", "confirmation_id": "apjl_refs"},
+      {"id": "apjl_assets", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["checklist"], "source_locator": "Pre-submission checklist", "remediation": "Keep all required files at one level. Review data products and archive guidance.", "confirmation_id": "apjl_assets"},
+      {"id": "apjl_portal", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["checklist"], "source_locator": "Pre-submission checklist", "remediation": "Check authors, selected corridor and portal abstract. The checklist recommends fewer than 250 words. Verify any exception with the editor.", "confirmation_id": "apjl_portal"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Manuscript preparation", "remediation": "Provide each required upload for the selected route."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Manuscript preparation", "remediation": "Verify current guidance, submission type, required declarations, ethics, supporting materials and exact agreement between checked source and uploaded files.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

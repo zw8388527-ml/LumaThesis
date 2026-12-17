@@ -138,3 +138,149 @@ fn lock_and_revision_links_are_rejected() {
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("links are not supported"));
     assert_eq!(fs::read_to_string(d.join("source.tex")).unwrap(), TEX);
 }
+
+struct Watcher<'a>(&'a Path);
+
+impl Watcher<'_> {
+    fn command(&self, action: &str, args: &[&str]) -> Output {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_quilltrace"));
+        cmd.current_dir(self.0)
+            .args(["biber-watch", action, "--output", "copy.tex"]);
+        if action == "start" {
+            cmd.args(["source.tex", "--pins", "pins.json"]);
+        }
+        cmd.args(args).output().unwrap()
+    }
+
+    fn status(&self) -> Value {
+        success(self.command("status", &[]))
+    }
+
+    fn wait(&self, state: &str) -> Value {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        loop {
+            let v = self.status();
+            if v["state"] == state && (state != "completed" || v["running"] == false) {
+                return v;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "expected {state}, found {v}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+    }
+}
+
+impl Drop for Watcher<'_> {
+    fn drop(&mut self) {
+        let _ = self.command("stop", &["--wait-seconds", "5"]);
+    }
+}
+
+#[test]
+fn background_watcher_detaches_holds_lock_and_can_restart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let initial = setup(d);
+    let watch = Watcher(d);
+    assert_eq!(watch.status()["state"], "inactive");
+    let start = success(watch.command("start", &["--watch-seconds", "30", "--cycles", "2"]));
+    assert_eq!(start["running"], true);
+    let first = watch.wait("waiting");
+    assert_eq!(first["run_id"], start["run_id"]);
+    assert_eq!(first["mode"], "offline");
+    assert_eq!(first["last"]["status"], "verified");
+    assert_eq!(first["last"]["revision"], initial["output_sha256"]);
+    assert_eq!(first["last"]["watch"]["next_in_seconds"], 30);
+    assert_eq!(first["history"].as_array().unwrap().len(), 1);
+    assert!(!watch.command("start", &[]).status.success());
+    assert!(!cli(d, "biber-refresh", &[]).status.success());
+    // Revoking access to the pins cannot prevent a user from stopping.
+    let pins = fs::read(d.join("pins.json")).unwrap();
+    fs::write(d.join("pins.json"), "{}").unwrap();
+    let stopped = success(watch.command("stop", &["--wait-seconds", "5"]));
+    assert_eq!(stopped["state"], "stopped");
+    assert_eq!(stopped["running"], false);
+    assert_eq!(success(watch.command("stop", &[])), stopped);
+    fs::write(d.join("pins.json"), pins).unwrap();
+    assert_eq!(success(cli(d, "biber-refresh", &[]))["status"], "verified");
+    let next = success(watch.command("start", &["--cycles", "1"]));
+    assert_ne!(start["run_id"], next["run_id"]);
+    let complete = watch.wait("completed");
+    assert_eq!(complete["cycle"], 1);
+    assert_eq!(complete["last"]["status"], "verified");
+    assert_eq!(complete["next_check_at"], Value::Null);
+    assert_eq!(complete["last"]["watch"]["next_in_seconds"], Value::Null);
+}
+
+#[test]
+fn watcher_rejects_unsafe_starts_and_ignores_stale_pid() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let initial = setup(d);
+    let watch = Watcher(d);
+    for args in [
+        &["--watch-seconds", "29"][..],
+        &["--cycles", "0"],
+        &["--follow-updates"],
+        &["--allow-github-fake-ip"],
+        &["--restore", initial["output_sha256"].as_str().unwrap()],
+    ] {
+        assert!(!watch.command("start", args).status.success(), "{args:?}");
+    }
+    let info = d.join("copy.biber.watch.json");
+    assert!(!info.exists());
+    fs::write(&info, "user notes").unwrap();
+    assert!(!watch.command("start", &[]).status.success());
+    assert_eq!(fs::read_to_string(&info).unwrap(), "user notes");
+    let stale = json!({"contract":"quilltrace.biber-watch/1","output":"copy.tex",
+        "run_id":uuid::Uuid::new_v4().to_string(), "pid":std::process::id(),"state":"checking"});
+    fs::write(&info, stale.to_string()).unwrap();
+    assert_eq!(watch.status()["state"], "interrupted");
+    assert_eq!(success(watch.command("stop", &[]))["running"], false);
+    fs::write(d.join("copy.tex"), "hand edited").unwrap();
+    assert!(!watch.command("start", &[]).status.success());
+    assert_eq!(fs::read_to_string(&info).unwrap(), stale.to_string());
+}
+
+#[cfg(unix)]
+#[test]
+fn watcher_rejects_status_symlinks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    setup(d);
+    let watch = Watcher(d);
+    std::os::unix::fs::symlink(d.join("source.tex"), d.join("copy.biber.watch.json")).unwrap();
+    for verb in ["start", "status", "stop"] {
+        assert!(!watch.command(verb, &[]).status.success());
+    }
+    assert_eq!(fs::read_to_string(d.join("source.tex")).unwrap(), TEX);
+}
+
+#[test]
+fn concurrent_starts_admit_one_worker_and_stop_is_idempotent() {
+    let tmp = tempfile::tempdir().unwrap();
+    setup(tmp.path());
+    let watch = Watcher(tmp.path());
+    let idle = watch.status();
+    assert_eq!(idle["state"], "inactive");
+    assert_eq!(success(watch.command("stop", &[])), idle);
+    let barrier = std::sync::Barrier::new(2);
+    let start = || {
+        barrier.wait();
+        watch.command("start", &["--cycles", "2", "--watch-seconds", "30"])
+    };
+    let (a, b) = std::thread::scope(|s| {
+        let left = s.spawn(start);
+        let right = s.spawn(start);
+        (left.join().unwrap(), right.join().unwrap())
+    });
+    assert_ne!(a.status.success(), b.status.success(), "{a:?} {b:?}");
+    let opened = success(if a.status.success() { a } else { b });
+    assert_eq!(watch.status()["run_id"], opened["run_id"]);
+    let stopped = success(watch.command("stop", &[]));
+    assert_eq!(stopped["state"], "stopped");
+    assert_eq!(stopped["running"], false);
+    assert_eq!(success(watch.command("stop", &[])), stopped);
+}

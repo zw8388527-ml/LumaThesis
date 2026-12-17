@@ -540,3 +540,247 @@ fn jmlr_uses_five_terms_and_requires_a_letter_justification_over_fifty_pages() {
         assert_eq!(result["blocking"], !installed || (n > 50 && !confirm));
     }
 }
+
+const DISCIPLINES: &str = include_str!("../examples/venues/disciplines.tex");
+
+fn reviewed(root: &Path, venue: &str) -> Value {
+    let mut p = profile(root, venue);
+    let tested = run(root, &["profile-check", "profile.json"], true);
+    assert_eq!(tested["details"]["compliance_coverage_count"], 9);
+    let bad = check(
+        root,
+        "bad.md",
+        include_str!("../examples/venues/incomplete.md"),
+        false,
+    );
+    assert_eq!(rule(&bad, "abstract-present")["blocking"], true);
+    let draft = check(root, "example.tex", DISCIPLINES, true);
+    assert_eq!(rule(&draft, "venue_review")["status"], "deferred_to_final");
+    assert_eq!(
+        rule(&draft, "required-files")["status"],
+        "deferred_to_final"
+    );
+
+    // Artificial approvals and empty PDF pages are for the packaging test only.
+    let mut confirmations: Vec<_> = p["compliance"]["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|r| r["confirmation_id"].as_str())
+        .map(|id| json!({"id":id,"status":"confirmed"}))
+        .collect();
+    for id in [
+        "target_selected",
+        "author_identity_and_order",
+        "declarations_approved",
+        "exclusive_submission",
+    ] {
+        confirmations.push(json!({"id":id,"status":"confirmed"}));
+    }
+    fs::write(root.join("receipt.txt"), "Local regression test").unwrap();
+    let mut items = Vec::new();
+    for req in p["package_requirements"].as_array_mut().unwrap() {
+        if req["disposition"] == "conditional" {
+            req["condition_status"] = json!("not_applicable");
+            continue;
+        }
+        let id = req["id"].as_str().unwrap();
+        let (name, body) = match (venue, id) {
+            ("apjl", "paper") => ("example.tex", DISCIPLINES.to_owned()),
+            (_, "graphical") => ("graphic.pdf", pdf(1)),
+            _ => ("paper.pdf", pdf(2)),
+        };
+        fs::write(root.join(name), &body).unwrap();
+        items.push(json!({"requirement_id":id,"source_path":name,"status":"ready","source_sha256":sha(body),
+              "output_name":if id=="graphical" {"graphical_abstract.pdf"} else {name},
+              "validation_receipts":[{"path":"receipt.txt","sha256":sha("Local regression test")}]}));
+    }
+    fs::write(root.join("profile.json"), p.to_string()).unwrap();
+    json!({"schema_version":"1.0","project_root":".","target_name":p["target"]["name"],"target_profile_sha256":sha(p.to_string()),
+        "author_confirmations":confirmations, "items":items,
+        "compliance_inputs":{"manuscript_path":"example.tex","expanded_sha256":draft["details"]["expanded_sha256"],
+        "short_title":"Offset example", "publication_counts":{"words":4500,"figures":2,"tables":1}}})
+}
+
+fn inspect_plan(root: &Path, plan: &Value, ok: bool) -> Value {
+    fs::write(root.join("plan.json"), plan.to_string()).unwrap();
+    run(
+        root,
+        &[
+            "rules-check",
+            "profile.json",
+            "example.tex",
+            "--phase",
+            "final",
+            "--plan",
+            "plan.json",
+        ],
+        ok,
+    )
+}
+
+#[test]
+fn discipline_profiles_check_all_nine_areas_and_recheck_the_packaged_files() {
+    for venue in [
+        "apjl",
+        "grl",
+        "nucleic-acids-research",
+        "nature-communications",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let plan = reviewed(d, venue);
+        let report = inspect_plan(d, &plan, true);
+        assert_eq!(report["details"]["external_action_authorized"], false);
+        run(
+            d,
+            &["assemble", "profile.json", "plan.json", "confirmed"],
+            true,
+        );
+        assert!(d.join("confirmed/submission_bundle.zip").is_file());
+    }
+}
+
+#[test]
+fn grl_bounds_count_characters_per_point_and_words_in_the_correct_sections() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    profile(d, "grl");
+    for (n, length, words, summary, ok) in [
+        (1, 140, 149, 200, true),
+        (4, 140, 149, 200, false),
+        (3, 141, 149, 200, false),
+        (2, 140, 150, 200, false),
+        (3, 140, 149, 201, false),
+    ] {
+        let pt = format!("{} é", "A".repeat(length - 2));
+        let md = format!(
+            "# Sample\n## Key Points\n{}## Abstract\n{}\n## Plain Language Summary\n{}\n## Open Research\nSource information.",
+            format!("- {pt}\n").repeat(n),
+            "word ".repeat(words),
+            "word ".repeat(summary)
+        );
+        let tex = format!(
+            r"\title{{Sample}}\begin{{keypoints}}{}\end{{keypoints}}\begin{{abstract}}{}\end{{abstract}}\section*{{Plain Language Summary}}{}\section*{{Open Research}}Source information.",
+            format!(r"\item \textbf{{{pt}}}").repeat(n),
+            "word ".repeat(words),
+            "word ".repeat(summary)
+        );
+        for (name, src) in [("main.md", md), ("main.tex", tex)] {
+            let report = check(d, name, &src, ok);
+            assert_eq!(rule(&report, "points-max")["observed"], n);
+            assert_eq!(rule(&report, "point-length")["observed"], length);
+            assert_eq!(rule(&report, "plain-max")["observed"], summary);
+            assert_eq!(rule(&report, "abstract-length")["observed"], words);
+        }
+    }
+}
+
+#[test]
+fn grl_units_preserve_fractional_overflow_and_require_verified_input_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let mut plan = reviewed(d, "grl");
+    for (words, status) in [
+        (json!(4500), "pass"),
+        (json!(4501), "fail"),
+        (json!(-1), "pending"),
+        (json!(0), "pending"),
+        (json!(1.1), "pending"),
+        (json!(null), "pending"),
+    ] {
+        plan["compliance_inputs"]["publication_counts"]["words"] = words.clone();
+        let report = inspect_plan(d, &plan, status == "pass");
+        let units = rule(&report, "publication-units");
+        assert_eq!(units["status"], status);
+        if words == 4501 {
+            assert_eq!(units["observed"], 12.002);
+        }
+    }
+}
+
+#[test]
+fn nar_checks_actual_graphic_upload_name_and_standard_issue_abstract() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let mut plan = reviewed(d, "nucleic-acids-research");
+    let ok = inspect_plan(d, &plan, true);
+    assert_eq!(rule(&ok, "graphic-name")["observed"], "graphical_abstract");
+    for wrong in [
+        "picture.pdf",
+        "nested/graphical_abstract.pdf",
+        "graphical_abstract.exe",
+    ] {
+        plan["items"][1]["output_name"] = json!(wrong);
+        assert_eq!(
+            rule(&inspect_plan(d, &plan, false), "graphic-name")["blocking"],
+            true
+        );
+    }
+    plan["items"].as_array_mut().unwrap().pop();
+    let report = inspect_plan(d, &plan, false);
+    assert_eq!(
+        rule(&report, "required-files")["observed"]["missing"],
+        json!(["graphical"])
+    );
+    for sep in ["\n\n", r"\par "] {
+        let src = DISCIPLINES.replace(
+            "separation.",
+            &format!(r"separation.{sep}\url{{https://example.org}}"),
+        );
+        let report = check(d, "paper.tex", &src, false);
+        assert_eq!(rule(&report, "abstract-urls")["observed"], 1);
+        assert_eq!(rule(&report, "abstract-paragraphs")["observed"], 2);
+    }
+}
+
+#[test]
+fn apjl_estimates_maximum_panels_per_figure_and_counts_deluxe_tables() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    profile(d, "apjl");
+    for (panels, short, ok) in [(9, 44, true), (10, 44, true), (10, 45, false)] {
+        let tex = format!(
+            r"\documentclass[linenumbers]{{aastex7}}\title{{Test}}\shorttitle{{{}}}\begin{{abstract}}Text.\end{{abstract}}\begin{{figure*}}\plottwo{{a}}{{b}}{}\end{{figure*}}\begin{{figure}}\plotone{{c}}\end{{figure}}{}",
+            "A".repeat(short),
+            r"\plotone{d}".repeat(panels - 2),
+            r"\begin{deluxetable*}Data\end{deluxetable*}".repeat(4)
+        );
+        let report = check(d, "paper.tex", &tex, ok);
+        assert_eq!(rule(&report, "line-numbers")["observed"], 1);
+        assert_eq!(rule(&report, "figure-panels")["observed"], panels);
+        assert_eq!(
+            rule(&report, "figure-panels")["status"],
+            if panels == 9 {
+                "advisory_pass"
+            } else {
+                "advisory_fail"
+            }
+        );
+        assert_eq!(rule(&report, "display-items")["observed"], 6);
+        assert_eq!(rule(&report, "running-title")["observed"], short);
+    }
+}
+
+#[test]
+fn nature_communications_counts_nested_methods_and_keeps_editorial_advice_optional() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    profile(d, "nature-communications");
+    let draft = format!(
+        "# {}\n## Abstract\n{}\n## Methods\nSmall example.\n### Detail\n{}\n## Data Availability\nExcluded text.",
+        "Title ".repeat(16),
+        "study ".repeat(151),
+        "method ".repeat(2999)
+    );
+    let report = check(d, "paper.md", &draft, true);
+    for (id, n) in [
+        ("title-length", 16),
+        ("abstract-length", 151),
+        ("methods-estimate", 3001),
+    ] {
+        assert_eq!(rule(&report, id)["observed"], n);
+        assert_eq!(rule(&report, id)["status"], "advisory_fail");
+    }
+    assert_eq!(rule(&report, "combined-pdf")["limit"], 30_000_000);
+}

@@ -1,6 +1,6 @@
-# 七种期刊的初投稿件预检
+# 十一种期刊的初投稿件预检
 
-QuillTrace 把可重复核对的技术要求、建议和需作者判断的事项分开报告。内置资料针对普通研究论文初投，支持可分析的源稿与 PDF 投稿文件。IEEE Access 示例还要求上传相同的 TeX 主稿。七套资料共 137 条规则，含建议项和人工确认项。资料版本 `2026-12-17.1` 表示项目核对日期与修订号。期刊可能更新网页，正式打包前请重新核对对应稿件类型、投稿系统和模板。
+QuillTrace 把可重复核对的技术要求、建议和需作者判断的事项分开报告。内置资料针对下表列出的初投路径，支持可分析的源稿。大部分示例使用 PDF 主稿，IEEE Access 要求同时提供相同的 TeX 主稿，ApJL 选择 TeX 源稿路径。十一套资料共 214 条规则，其中 88 条可由程序核验、34 条为建议、92 条需作者确认。资料版本 `2026-12-17.1` 表示项目核对日期与修订号。期刊可能更新网页，正式打包前请重新核对对应稿件类型、投稿系统和模板。
 
 ## 直接运行
 
@@ -15,12 +15,20 @@ quilltrace publication-cycle rules-check my-profile.json examples/venues/violati
 
 [正例](examples/venues/paired.tex)使用虚构数据，展示了三个检查器都能读取的稿件结构。[反例](examples/venues/violations.md)在摘要中引用文献、调换章节并使用过多关键词。最后一条命令应返回 1。写作阶段通过只说明没有发现阻断该阶段的项目，不能据此投稿。
 
-下面的[另一份虚构样稿](examples/venues/submission.tex)和[缺项样稿](examples/venues/incomplete.md)用于检查本版新增的四套规则。将 `jmlr` 依次替换为 `ieee-access`、`bioinformatics` 或 `pnas` 可分别核对。该演示稿使用标准 article 类，正式投稿前请换为期刊允许的格式并复核全部内容。
+下面的[另一份虚构样稿](examples/venues/submission.tex)和[缺项样稿](examples/venues/incomplete.md)用于检查四套规则。将 `jmlr` 依次替换为 `ieee-access`、`bioinformatics` 或 `pnas` 可分别核对。该演示稿使用标准 article 类，正式投稿前请换为期刊允许的格式并复核全部内容。
 
 ~~~sh
 quilltrace publication-cycle venue-profile jmlr > journal.json
 quilltrace publication-cycle rules-check journal.json examples/venues/submission.tex --json
 quilltrace publication-cycle rules-check journal.json examples/venues/incomplete.md --json
+~~~
+
+[跨学科示例](examples/venues/disciplines.tex)用相同的虚构数字演示 GRL、ApJL、Nucleic Acids Research 与 Nature Communications 预检。此稿只演示不同预检器如何识别字段，内容和模板都不能直接用于投稿。可将下方的 `grl` 换成表内任一新增名称。
+
+~~~sh
+quilltrace publication-cycle venue-profile grl > letter.json
+quilltrace publication-cycle rules-check letter.json examples/venues/disciplines.tex --json
+quilltrace publication-cycle rules-check letter.json examples/venues/incomplete.md --json
 ~~~
 
 ## 选择资料
@@ -34,6 +42,10 @@ quilltrace publication-cycle rules-check journal.json examples/venues/incomplete
 | [jmlr](examples/venues/jmlr.json) | 常规论文。摘要最多 200 词，短题最多 50 字符，关键词恰好 5 个，单份主稿 PDF 小于 5 MB。超过 35 页提醒，超过 50 页要求确认投稿信说明了理由 | 核对 [JMLR 作者信息](https://jmlr.org/author-info.html)及[排版要求](https://www.jmlr.org/format/format.html)。先前发表过相关成果时应披露、说明差异并提供相应附件。投稿信核对利益冲突、共同作者同意、候选编辑和审稿人。 |
 | [bioinformatics](examples/venues/bioinformatics.json) | Original Paper。检查结构化摘要的五项标签和顺序、建议的 150 词摘要长度、数据可用性标题，以及套用期刊模板后建议的 7 页上限 | [Oxford Bioinformatics 指南](https://academic.oup.com/bioinformatics/pages/author-guidelines)允许初投格式灵活，摘要结构与页数只作提醒。作者须核实数据可用性声明、软件和数据归档、资助以及投稿信中的适用性说明。 |
 | [pnas](examples/venues/pnas.json) | Research Report 直接投稿。摘要最多 250 词，意义声明 1 至 120 词，至少 3 个关键词。题名少于 135 字符、ORCID 标记、章节顺序和 PDF 页数作为提示 | [PNAS 初投要求](https://www.pnas.org/author-center/submitting-your-manuscript)允许灵活版式。作者须按实际出版版式核实 12 页上限，复核意义声明的可读性、论文分类、作者信息、数据共享、候选专家与利益冲突。 |
+| [grl](examples/venues/grl.json) | Geophysical Research Letters 研究快报。摘要不足 150 词，1 至 3 条要点，每条最多 140 字符，通俗摘要最多 200 词，关键词至多 6 个。检查 Open Research 标题与投稿系统的 12 个出版单位上限 | 依照 [AGU 初投清单](https://www.agu.org/publications/authors/journals/submission-checklists)与[正文及图形指南](https://www.agu.org/publications/authors/journals/text-graphics-requirements)复核出版单位、通信作者 ORCID、候选审稿人、仓储引用与未发表文献。清单建议三条要点，正文指南允许一至三条。 |
+| [apjl](examples/venues/apjl.json) | The Astrophysical Journal Letters，单匿名审稿的 TeX 路径。短题至多 44 字符。提示行号、250 词摘要、3,500 词正文、图表合计 5 项和单图 9 个面板 | [期刊说明](https://journals.aas.org/the-astrophysical-journal-letters/)允许编辑酌情考虑超长稿件。[AAS 写作指南](https://journals.aas.org/manuscript-preparation/)和[投稿清单](https://journals.aas.org/pre-submission-checklist-for-aas-journal-authors/)的摘要边界措辞不同，建议少于 250 词。核实最终 PDF 行号、图件、同层目录的全部源码及附件。 |
+| [nucleic-acids-research](examples/venues/nucleic-acids-research.json) | 常规研究论文，排除数据库和网络服务器专刊。检查单段摘要至多 200 词、摘要网址与引文标记、Data Availability 标题，以及单独图形摘要的上传名 | 依据 [NAR 投稿指南](https://academic.oup.com/nar/pages/author-guidelines)核实横向图形摘要的原创性、5∶2 比例及最小尺寸 127 × 50 毫米、数据访问、利益声明、补充资料和候选审稿人。 |
+| [nature-communications](examples/venues/nature-communications.json) | Article 图文合并初投 PDF 至多 30 MB。按简明指南提示 15 词题名、约 150 词摘要、5,000 词正文、3,000 词方法、图表合计 10 项和 70 条参考文献 | 核对[当前投稿说明](https://www.nature.com/ncomms/submit/how-to-submit)中作者贡献、利益声明、图表及附件要求。[简明指南](https://www.nature.com/documents/ncomms-submission-guide.pdf)给出的长度用于提示，投稿前须按最新文章类型复核投稿信和篇幅。 |
 
 资料只覆盖所列路径。若选择其他允许格式、图件上传方式、特殊文章或返修，请复制资料，按实际指南调整规则、来源定位和适用条件。每条规则保留依据的 URL、核查日和对应章节。建议项即使超出限值也只产生警告。共同作者、伦理、商业利益、数据与代码开放等事项由作者据实核定。
 
@@ -46,6 +58,19 @@ quilltrace publication-cycle rules-check journal.json examples/venues/incomplete
 - JMLR 的 `page_justification` 在正式检查时读取实际投稿 PDF 的页数，包含附录。超过 50 页时需在投稿信说明理由，由作者确认 `length-justification`。未达到触发条件时状态为 `not_applicable`。如果不能读取页数，该项会阻止正式通过。
 - 静态扫描可识别常见 TeX 引文命令、编号引用、脚注、图表环境和插图标记。自定义宏、非标准章节名、Markdown 表格和数字方括号可能产生漏报或误报。引用总数依赖计划提供的文献库及内嵌条目，未使用的条目也可能计入。请同时检查实际 PDF。
 - `package_pages` 通过 Poppler 的 `pdfinfo` 读取指定材料页数，缺少工具或不能读取会阻止要求此项的正式检查。`package_bytes` 以提交文件的实际长度为准，1 MB 按 1,000,000 字节计。文件头和摘要检查无法证明 PDF 与源稿的科学内容相同。
+
+## 四种期刊的字段与边界
+
+- GRL 的 `keypoints` 环境使用 `\item`。Markdown 在 `Key Points` 标题下使用项目列表。最长要点按空白归一后的 Unicode 字符数计算。通俗摘要的标题是 `Plain Language Summary`，与其他刊物的 `Author Summary` 分开计算。
+- GRL 的出版单位由核实过的投稿系统计数计算。把下方对象放入计划的 `compliance_inputs.publication_counts`。词数为正整数，图数和表数为非负整数。每 500 词计一个单位，每张图和每张表各计一个单位，保留小数。示例正好 12 个单位，多 1 词就会超限。未提供时写作检查暂缓，正式检查阻断。作者须按照 AGU 的范围核实输入，包括图注、表注与附录，排除参考文献等项目。
+
+~~~json
+{"words":4500,"figures":2,"tables":1}
+~~~
+
+- ApJL 检查 `linenumbers` 类选项或命令，识别 `deluxetable`、`deluxetable*` 和常见图表。在单个 figure 环境中，`\plottwo` 计两个面板，`\plotone`、`\fig`、`\leftfig`、`\rightfig`、`\includegraphics` 各计一个。合并图片仍需目视检查。正文估计可能计入致谢、附录和方法。Markdown 无法核实行号和面板时会报告建议待查。
+- NAR 图形摘要的材料编号为 `graphical`。正式检查核对打包后的文件名，例如 `graphical_abstract.pdf`。若本地文件名不同，可在该项设置 `output_name`。文件名预检不检查图片内容。摘要网址检测识别 HTTP、HTTPS 或 www 前缀，段落由空行或 TeX 的 `\par` 划分。
+- Nature Communications 示例的合并 PDF 以实际上传字节数检查。方法字数估计读取 `Methods` 或 `Materials and Methods`，在下一个同级节结束。多文件工程先展开已知依赖。涉及运行时条件的稿件请先使用[运行时解析](RUNTIME_TEX.md)保存实际分支，再核验相应副本。
 
 ## 从预检到本地打包
 

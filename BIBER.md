@@ -33,7 +33,7 @@ quilltrace biber-import remote.tex --pins pins.json --output local.tex
 
 ## 网络限制
 
-两个命令都默认离线。显式指定 `--allow-network` 后，导入命令仅下载缺失的快照，刷新命令每轮重新请求每个批准的地址。请求使用系统 curl，限定 HTTPS 标准端口、ASCII 小写域名和字面路径。拒绝明文 HTTP、用户凭据、自定义端口、查询串、片段、转义路径及重定向。直接连接时限定公网 IPv4，先检查解析结果，再固定连接 IP、验证 HTTPS 域名证书并要求 HTTP 200。网络请求不使用环境代理或 curl 配置文件。
+导入、单次刷新与后台监听都默认离线。显式指定 `--allow-network` 后，导入命令仅下载缺失的快照，刷新命令每轮重新请求每个批准的地址。请求使用系统 curl，限定 HTTPS 标准端口、ASCII 小写域名和字面路径。拒绝明文 HTTP、用户凭据、自定义端口、查询串、片段、转义路径及重定向。直接连接时限定公网 IPv4，先检查解析结果，再固定连接 IP、验证 HTTPS 域名证书并要求 HTTP 200。网络请求不使用环境代理或 curl 配置文件。
 
 如果管理员确认当前可信网络使用 Fake-IP DNS，可额外指定 `--allow-github-fake-ip`。该选项需要同时传入 `--allow-network`。仅当地址为 `https://raw.githubusercontent.com/所有者/仓库/40位小写十六进制提交哈希/路径.bib` 时才允许解析到 `198.18.0.0/15`。分支名、普通局域网、回环和链路本地地址均不适用。此模式仍核对 HTTPS 证书和连接 IP。固定摘要时还要求内容与批准的摘要一致。普通网络无需此选项。
 
@@ -53,7 +53,7 @@ quilltrace biber-refresh remote.tex --pins pins.json --output local.tex --allow-
 | `--allow-network` | 按原网址重新读取每一份书目。任何 SHA-256 不匹配都会停止。若要人工批准新摘要，先独立核对新内容，更新同一组 URL 的 `pins.json`，再执行一次。 |
 | 加上 `--follow-updates` | 明确授权信任这些**相同的 HTTPS URL** 持续提供新内容。启动时的摘要清单须与初次导入或当时活动版本相符。后续允许内容改变，自动计算并记录新 SHA-256，不会改写 `pins.json`。应只给可信来源授权，核对书目后再编译。 |
 
-示例使用固定的 GitHub 提交，正常情况下内容一直相同。跟踪会变动的文献库时，先使用实际发布者的稳定 HTTPS 地址和已核实的初始摘要执行导入。网络权限只对这一次进程有效。
+示例使用固定的 GitHub 提交，正常情况下内容一直相同。跟踪会变动的文献库时，先使用实际发布者的稳定 HTTPS 地址和已核实的初始摘要执行导入。网络权限只对本次运行及其显式启动的后台进程有效。
 
 ### 在前台定时监听
 
@@ -64,6 +64,23 @@ quilltrace biber-refresh remote.tex --pins pins.json --output local.tex --allow-
 启动后立即检查。随后每次完成后等待指定时间（30 到 604800 秒）。`--cycles` 是包含首次的正整数，省略则持续到按 Ctrl+C 或进程终止。去掉 `--follow-updates` 可以定时检测摘要偏离并阻止替换。程序不安装系统服务，也不在稿件加载时触发联网。
 
 每轮向标准输出写一行 JSON。网络检查成功时 `updated` 表示切换版本，`unchanged` 表示内容未变化。失败保留现有稿件并输出 `error`。连续失败后的间隔变为基准的 2、4、8 倍，之后维持 8 倍，成功即恢复原间隔。监听期间的授权地址、摘要清单和输入稿保持固定。若修改清单，需要停止后重新启动。每份本地输出使用进程锁，例如 `local.biber.lock`。同一输出同时只允许一个刷新、监听或恢复进程。退出会释放锁，锁文件可保留。
+
+### 在后台自动更新
+
+先按上文完成一次导入。下面的命令会**持续信任已批准的 HTTPS 地址提供新内容**。请先确定提供者可信，再运行第一条命令。命令返回后即可关闭终端。可以随时通过后两条命令查看状态和停止更新。
+
+~~~sh
+quilltrace biber-watch start remote.tex --pins pins.json --output local.tex --allow-network --follow-updates --watch-seconds 3600
+quilltrace biber-watch status --output local.tex
+quilltrace biber-watch stop --output local.tex
+~~~
+
+- 省略 `--follow-updates` 时仍会下载核对，但必须匹配固定摘要。再省略 `--allow-network` 时只定期检查本地快照和授权文件。三种模式共用相同的版本保护机制。可选的 `--allow-github-fake-ip` 遵循上文网络限制。
+- 启动前，程序与后台进程分别核验原稿、授权清单、导入回执和当前版本。两次结果须一致。后台进程取得输出锁并获启动程序确认后立即检查，默认每次完成后等待 3600 秒，可设 30 到 604800 秒。失败时与前台监听采用相同退避策略。加 `--cycles 2` 即可在两次尝试后自动退出，省略时持续运行。
+- 启动命令返回 `starting` 仅表示进程已就绪。使用 `status` 查看结果。`running` 通过本次运行专用的文件锁判断。后台进程启动后会交替进入 `checking` 和 `waiting`。等待时 `next_check_at` 给出预计下次检查时间。`last.status` 为 `verified`、`unchanged`、`updated` 或 `error`，成功时可从 `last.receipt` 读取当前书目清单，失败时检查 `last.error`。达到次数上限会标记为 `completed`，即使其中有失败也会结束。请复核 `history`。
+- `stop` 对本次运行发出停止请求。进程在等待期间、下一次请求前和切换版本前检查请求。已经开始的下载可能要等到超时，已经完成的版本切换会保留。默认最多等 45 秒，可用 `--wait-seconds` 设置 1 到 600 秒。若超时，停止请求仍然有效，请稍后再查 `status`。正常停止显示 `stopped`，没有运行记录时显示 `inactive`。状态文件中记录的进程号仅供查看。
+- `local.biber.watch.json` 保存最近一次运行的状态与最近 16 轮摘要。启动新一轮时会替换这份记录。错误摘要最长 640 个字符，可能含有来源地址。请将它和同目录的锁、停止请求文件保留在本地，避免运行期间编辑、同步或移走这些文件。后台进程异常结束后若状态仍在，查询会显示 `interrupted`。复核原稿和当前版本后可以重新启动。
+- 后台进程使用当前用户权限，不会在登录或重启后自动启动。运行期间不自动重新加载更改的授权，不自动重建 PDF 或 Word。修改清单、恢复版本、移动目录或更换程序之前，请先停止该输出的后台进程。
 
 ### 核验和恢复
 

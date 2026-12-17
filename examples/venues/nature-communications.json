@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "Nature Communications", "article_type": "Article (combined PDF)", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://www.nature.com/ncomms/submit/how-to-submit", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "brief", "url": "https://www.nature.com/documents/ncomms-submission-guide.pdf", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["pdf"], "source_ids": ["guide"]},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["Explain the scientific context and general implications to readers outside the field."], "avoid": [], "evidence_expectations": ["Abstract and title"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Place the research question in context."], "avoid": [], "evidence_expectations": ["Related literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain how the results were obtained."], "avoid": [], "evidence_expectations": ["Methods and supporting material"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Tie the findings to underlying evidence."], "avoid": [], "evidence_expectations": ["Tables, figures or data"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Interpret the findings within their scope."], "avoid": [], "evidence_expectations": ["Claims tied to results"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "cover", "role": "cover_letter", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf", ".docx"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "supplement", "role": "supplementary_file", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf", ".docx", ".zip"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["guide"], "source_locator": "Manuscript text"},
+      {"area": "abstract", "status": "known", "source_ids": ["brief"], "source_locator": "Abstract"},
+      {"area": "body", "status": "known", "source_ids": ["brief"], "source_locator": "Text length and formatting"},
+      {"area": "figures", "status": "known", "source_ids": ["brief"], "source_locator": "Text length and formatting"},
+      {"area": "references", "status": "known", "source_ids": ["brief"], "source_locator": "Text length and formatting"},
+      {"area": "required_sections", "status": "known", "source_ids": ["guide"], "source_locator": "Manuscript text"},
+      {"area": "required_materials", "status": "known", "source_ids": ["guide"], "source_locator": "First submissions"},
+      {"area": "tables", "status": "known", "source_ids": ["brief"], "source_locator": "Tables"},
+      {"area": "attachments", "status": "known", "source_ids": ["guide"], "source_locator": "First submissions"}
+    ],
+    "rules": [
+      {"id": "title-present", "area": "title", "metric": "word_count", "scope": "title", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Manuscript text", "remediation": "Supply the article title."},
+      {"id": "abstract-present", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["brief"], "source_locator": "Abstract", "remediation": "Provide the abstract."},
+      {"id": "abstract-length", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "max", "limit": 150, "unit": "words", "verification": "advisory", "source_ids": ["brief"], "source_locator": "Abstract", "remediation": "Aim for about 150 words and check the latest Article requirements."},
+      {"id": "abstract-citations", "area": "abstract", "metric": "count", "scope": "abstract_citations", "operator": "max", "limit": 0, "unit": "citation markers", "verification": "advisory", "source_ids": ["brief"], "source_locator": "Abstract", "remediation": "Review references in the abstract and remove unnecessary citations."},
+      {"id": "title-length", "area": "title", "metric": "word_count", "scope": "title", "operator": "max", "limit": 15, "unit": "words", "verification": "advisory", "source_ids": ["brief"], "source_locator": "Title", "remediation": "Consider a short informative title."},
+      {"id": "main-estimate", "area": "body", "metric": "word_count", "scope": "body", "operator": "max", "limit": 5000, "unit": "estimated words", "verification": "advisory", "source_ids": ["brief"], "source_locator": "Text length and formatting", "remediation": "Check the main text separately from methods and back matter."},
+      {"id": "methods-estimate", "area": "body", "metric": "word_count", "scope": "methods", "operator": "max", "limit": 3000, "unit": "estimated words", "verification": "advisory", "source_ids": ["brief"], "source_locator": "Methods", "remediation": "Retain the detail needed for replication, including longer methods if necessary."},
+      {"id": "display-items", "area": "figures", "metric": "count", "scope": "display_items", "operator": "max", "limit": 10, "unit": "figures and tables", "verification": "advisory", "source_ids": ["brief"], "source_locator": "Text length and formatting", "remediation": "Review the combined number of figures and tables."},
+      {"id": "references", "area": "references", "metric": "count", "scope": "references", "operator": "max", "limit": 70, "unit": "works", "verification": "advisory", "source_ids": ["brief"], "source_locator": "Text length and formatting", "remediation": "Review cited works against the current Article guidance."},
+      {"id": "back-matter", "area": "required_sections", "metric": "section_order", "scope": "required_sections", "operator": "required", "limit": ["References", "Author Contributions", "Competing Interests"], "unit": "headings", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Manuscript text", "remediation": "Check placement of contribution and competing interest declarations."},
+      {"id": "combined-pdf", "area": "required_materials", "metric": "package_bytes", "scope": "paper", "operator": "max", "limit": 30000000, "unit": "bytes", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "First submissions", "remediation": "Reduce the combined initial PDF to at most 30 MB or choose a separate-figure route."},
+      {"id": "ncomms_byline", "area": "title", "metric": "confirmation", "scope": "title", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Manuscript text", "remediation": "Verify contact details, affiliations and corresponding author identification for the selected review model.", "confirmation_id": "ncomms_byline"},
+      {"id": "ncomms_figures", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "First submissions", "remediation": "Check resolution of every embedded figure and the placement of legends.", "confirmation_id": "ncomms_figures"},
+      {"id": "ncomms_tables", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["brief"], "source_locator": "Tables", "remediation": "Keep editable tables with brief descriptive titles and review large tables separately.", "confirmation_id": "ncomms_tables"},
+      {"id": "ncomms_disclosures", "area": "required_sections", "metric": "confirmation", "scope": "required_sections", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Manuscript text", "remediation": "Inspect contribution and interest declarations in the submitted version and verify current data and code policies.", "confirmation_id": "ncomms_disclosures"},
+      {"id": "ncomms_attachments", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "First submissions", "remediation": "Supply supplementary material separately where applicable. Check current letter requirements and disclose related work.", "confirmation_id": "ncomms_attachments"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "First submissions", "remediation": "Provide each required upload for the selected route."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "First submissions", "remediation": "Verify current guidance, submission type, required declarations, ethics, supporting materials and exact agreement between checked source and uploaded files.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

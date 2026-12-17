@@ -21,7 +21,7 @@ pub(super) struct Test {
     implicit: bool,
 }
 
-fn skip(s: &str, pos: usize) -> usize {
+pub(super) fn skip(s: &str, pos: usize) -> usize {
     // A control word consumes trailing blanks and its first end-of-line.
     // A blank paragraph remains significant.
     let rest = s[pos..].trim_start_matches([' ', '\t']);
@@ -78,6 +78,17 @@ fn predicate(cmd: &str, s: &str, start: usize) -> Result<usize> {
         "ifvoid" | "ifhbox" | "ifvbox" => operand(s, start)?,
         _ => start,
     };
+    // A count/dimen register obtained through \value{...} ends at
+    // the closing brace. Unlike literal digits, it does not scan for a
+    // trailing optional space. That space can be visible in horizontal mode.
+    if matches!(cmd, "ifodd" | "ifcase" | "ifnum" | "ifdim")
+        && s[start..pos].ends_with('}')
+        && s[start..pos]
+            .rsplit_once("\\value")
+            .is_some_and(|(_, n)| !n.contains('\\'))
+    {
+        return Ok(pos);
+    }
     Ok(skip(s, pos))
 }
 
@@ -119,6 +130,56 @@ struct Parser<'a> {
 }
 
 impl Parser<'_> {
+    // Plain TeX's \loop ends with an open test followed by \repeat.
+    // Do not try to predict assignments, page numbers, or the trip count.
+    fn plain_loop(&mut self, start: usize, at: usize, limit: usize, depth: usize) -> Result<usize> {
+        let body_start = skip(self.s, at);
+        let mut last = None;
+        let mut level = 0;
+        for t in COMMAND.captures_iter(&self.s[body_start..limit]) {
+            let span = t.get(0).unwrap();
+            let off = body_start + span.start();
+            let after = body_start + span.end();
+            match &t[1] {
+                "loop" => level += 1,
+                "repeat" if level == 0 => {
+                    let after = skip(self.s, after).min(limit);
+                    let (body_end, cmd, pos) =
+                        last.context("missing final test before \\repeat")?;
+                    let end = predicate(cmd, self.s, pos)?;
+                    ensure!(
+                        end <= off && matches!(self.s[end..off].trim(), "" | "\\relax"),
+                        "unsupported final test before \\repeat"
+                    );
+                    let id = self.nodes.len();
+                    ensure!(id < 2048, "too many runtime conditions");
+                    self.nodes.push(Test {
+                        id,
+                        file: self.name.into(),
+                        command: "loop".into(),
+                        span: start..after,
+                        bodies: std::iter::once(body_start..body_end).collect(),
+                        implicit: false,
+                    });
+                    let (_, _, stop) = self.sequence(body_start, body_end, depth + 1)?;
+                    ensure!(stop.is_empty(), "unbalanced loop body");
+                    return Ok(after);
+                }
+                "repeat" => level -= 1,
+                cmd if level == 0
+                    && (matches!(
+                        cmd,
+                        "ifnum" | "ifdim" | "ifodd" | "ifdefined" | "ifx" | "iftrue" | "iffalse"
+                    ) || self.flags.contains(cmd)) =>
+                {
+                    last = Some((off, t.get(1).unwrap().as_str(), after));
+                }
+                _ => (),
+            }
+        }
+        bail!("missing \\repeat in {}", self.name)
+    }
+
     // Consume one sequence up to a primitive delimiter at this nesting level.
     fn sequence(
         &mut self,
@@ -137,6 +198,11 @@ impl Parser<'_> {
             if matches!(cmd, "else" | "or" | "fi") {
                 return Ok((t.start(), skip(self.s, pos).min(limit), cmd.into()));
             }
+            if cmd == "loop" {
+                pos = self.plain_loop(t.start(), pos, limit, depth)?;
+                continue;
+            }
+            ensure!(cmd != "repeat", "unexpected runtime loop delimiter");
             if cmd == "newif" {
                 pos = token(self.s, pos)?;
                 continue;
@@ -274,6 +340,12 @@ pub(super) fn collect(
 pub(super) fn trace(src: &str, nodes: &[Test], tag: &str) -> String {
     let mut inserts = Vec::new();
     for n in nodes {
+        if n.command == "loop" {
+            for (i, p) in [n.bodies[0].start, n.span.end].into_iter().enumerate() {
+                inserts.push((p, format!("\\message{{^^J{tag}:{}:{i}^^J}}", n.id)));
+            }
+            continue;
+        }
         for (i, body) in n.bodies.iter().enumerate() {
             let start = if n.implicit && i + 1 == n.bodies.len() {
                 "\\else"
@@ -298,68 +370,118 @@ pub(super) fn trace(src: &str, nodes: &[Test], tag: &str) -> String {
     text
 }
 
-pub(super) type Choices = BTreeMap<usize, (usize, usize)>;
+pub(super) type Choices = BTreeMap<usize, Vec<usize>>;
 
 pub(super) fn choices(log: &str, tag: &str, nodes: &[Test]) -> Result<Choices> {
     let mut found = Choices::new();
+    let mut loops = BTreeMap::<usize, usize>::new();
     let prefix = format!("{tag}:");
-    for line in log
+    for (event, line) in log
         .lines()
         .filter_map(|line| line.trim().strip_prefix(&prefix))
+        .enumerate()
     {
+        ensure!(event < 65536, "excessive runtime events");
         let (n, choice) = line.split_once(':').context("invalid runtime trace")?;
         let n: usize = n.parse()?;
         let choice: usize = choice.parse()?;
-        ensure!(
-            nodes.get(n).is_some_and(|t| choice < t.bodies.len()),
-            "invalid choice index"
-        );
-        let entry = found.entry(n).or_insert((choice, 0));
-        ensure!(
-            entry.0 == choice,
-            "condition {} in {} chose different branches on repeated use",
-            n,
-            nodes[n].file
-        );
-        entry.1 += 1;
+        let node = nodes.get(n).context("invalid runtime index")?;
+        if node.command == "loop" {
+            if choice == 0 {
+                let count = loops.entry(n).or_default();
+                *count += 1;
+                ensure!(*count <= 4096, "loop exceeds 4096 iterations");
+            } else {
+                ensure!(choice == 1, "invalid loop record");
+                found
+                    .entry(n)
+                    .or_default()
+                    .push(loops.remove(&n).context("missing loop start")?);
+            }
+        } else {
+            ensure!(choice < node.bodies.len(), "invalid choice index");
+            found.entry(n).or_default().push(choice);
+        }
     }
+    ensure!(loops.is_empty(), "incomplete runtime loop trace");
     Ok(found)
 }
 
-pub(super) fn freeze(src: &str, nodes: &[Test], choices: &Choices) -> Result<String> {
-    let mut out = String::new();
-    let mut pos = 0;
-    let mut close: Vec<(usize, usize)> = vec![];
-    for n in nodes {
-        while let Some(&(end, next)) = close.last() {
-            if n.span.start < end {
-                break;
-            }
-            close.pop();
-            out.push_str(&src[pos..end]);
-            pos = next;
-        }
-        if n.span.start < pos {
+struct Replay<'a> {
+    src: &'a str,
+    choices: &'a Choices,
+    used: BTreeMap<usize, usize>,
+    out: String,
+}
+
+impl Replay<'_> {
+    fn append(&mut self, span: Range<usize>) -> Result<()> {
+        ensure!(
+            self.out.len() + span.len() <= 8 << 20,
+            "frozen source exceeds 8 MiB"
+        );
+        self.out.push_str(&self.src[span]);
+        Ok(())
+    }
+
+    fn render(&mut self, span: Range<usize>, mut nodes: &[Test], in_loop: bool) -> Result<()> {
+        let mut pos = span.start;
+        while let Some((n, rest)) = nodes.split_first() {
             ensure!(
-                !choices.contains_key(&n.id),
-                "inconsistent nested condition trace"
+                n.span.start >= pos && n.span.end <= span.end,
+                "invalid nested runtime range"
             );
-            continue;
+            self.append(pos..n.span.start)?;
+            let seen = self.used.entry(n.id).or_default();
+            let sequence = self.choices.get(&n.id).with_context(|| {
+                format!("runtime condition {} in {} did not execute", n.id, n.file)
+            })?;
+            let v = *sequence.get(*seen).context("incomplete runtime sequence")?;
+            *seen += 1;
+            if !in_loop && sequence.len() > 1 {
+                ensure!(
+                    sequence.iter().all(|&x| x == v),
+                    "different branches require distinct macro calls or an explicit loop"
+                );
+                *seen = sequence.len();
+            }
+            let is_loop = n.command == "loop";
+            let body = &n.bodies[if is_loop { 0 } else { v }];
+            if !is_loop
+                && self.src[body.clone()].starts_with(char::is_whitespace)
+                && self.out.ends_with(char::is_whitespace)
+            {
+                self.out.push_str("{}");
+            }
+            let left = rest.partition_point(|child| child.span.start < body.start);
+            let right = rest.partition_point(|child| child.span.start < body.end);
+            for _ in 0..if is_loop { v } else { 1 } {
+                self.render(body.clone(), &rest[left..right], in_loop || is_loop)?;
+            }
+            pos = n.span.end;
+            nodes = &rest[rest.partition_point(|child| child.span.start < pos)..];
         }
-        let (choice, _) = choices
-            .get(&n.id)
-            .with_context(|| format!("runtime condition {} in {} did not execute", n.id, n.file))?;
-        let body = &n.bodies[*choice];
-        out.push_str(&src[pos..n.span.start]);
-        close.push((body.end, n.span.end));
-        pos = body.start;
+        self.append(pos..span.end)
     }
-    for (end, next) in close.into_iter().rev() {
-        out.push_str(&src[pos..end]);
-        pos = next;
+}
+
+pub(super) fn freeze(src: &str, nodes: &[Test], choices: &Choices) -> Result<String> {
+    let mut replay = Replay {
+        src,
+        choices,
+        used: BTreeMap::new(),
+        out: String::new(),
+    };
+    replay.render(0..src.len(), nodes, false)?;
+    for n in nodes {
+        ensure!(
+            choices.get(&n.id).map(Vec::len) == replay.used.get(&n.id).copied(),
+            "inconsistent nested condition trace for {} in {}",
+            n.id,
+            n.file
+        );
     }
-    out.push_str(&src[pos..]);
-    Ok(out)
+    Ok(replay.out)
 }
 
 #[cfg(test)]
@@ -375,9 +497,9 @@ mod tests {
         collect("a.tex", src, &BTreeSet::new(), &mut nodes)?;
         assert_eq!(nodes.len(), 3);
         let selected = choices("tag:0:0\ntag:1:1\ntag:1:1\n", "tag", &nodes)?;
-        assert_eq!(selected[&1], (1, 2));
+        assert_eq!(selected[&1], [1, 1]);
         assert_eq!(freeze(src, &nodes, &selected)?, "even.");
-        assert!(choices("tag:0:0\ntag:0:1", "tag", &nodes).is_err());
+        assert!(freeze(src, &nodes, &choices("tag:0:0\ntag:0:1", "tag", &nodes)?).is_err());
         assert!(choices("tag:99:0", "tag", &nodes).is_err());
         assert!(freeze(src, &nodes, &Choices::new()).is_err());
         Ok(())

@@ -235,15 +235,15 @@ fn reference(
 }
 
 #[derive(PartialEq)]
-struct Definition {
+pub(crate) struct Definition {
     long: bool,
-    body: String,
+    pub(crate) body: String,
     parameters: usize,
     default: Option<String>,
 }
 
 impl Definition {
-    fn read(text: &str, command: &str, pos: &mut usize) -> Result<(String, Self)> {
+    pub(crate) fn read(text: &str, command: &str, pos: &mut usize) -> Result<(String, Self)> {
         let bytes = text.as_bytes();
         let long =
             !matches!(command, "def" | "gdef" | "edef" | "xdef") && bytes.get(*pos) != Some(&b'*');
@@ -312,7 +312,7 @@ impl Definition {
         ))
     }
 
-    fn apply(&self, text: &str, pos: &mut usize) -> Result<String> {
+    pub(crate) fn apply(&self, text: &str, pos: &mut usize) -> Result<String> {
         let bytes = text.as_bytes();
         let mut args = Vec::new();
         if let Some(default) = self.default.as_ref() {
@@ -644,7 +644,7 @@ pub(crate) fn runtime_inputs(clean: &str) -> Result<Vec<Reference>> {
                 pos <= 8192 && result.len() < 4096,
                 "excessive runtime references"
             );
-            let link = reference(&tail[..pos], cmd, kind, cmd.len() + 1, 0)?;
+            let link = reference(&tail[..pos], cmd, kind, cmd.len() + 1, start)?;
             result.push(link);
         }
     }

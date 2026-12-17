@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "Geophysical Research Letters", "article_type": "Research Letter", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://www.agu.org/publications/authors/journals/submission-checklists", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "style", "url": "https://www.agu.org/publications/authors/journals/text-graphics-requirements", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "summary", "url": "https://www.agu.org/publications/authors/Journals/plain-language-summary", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["pdf"], "source_ids": ["guide"], "abstract": {"word_limit": 149}},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["Address a broad audience in the plain language summary and highlight why the result is timely."], "avoid": [], "evidence_expectations": ["Abstract and title"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Place the research question in context."], "avoid": [], "evidence_expectations": ["Related literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain how the results were obtained."], "avoid": [], "evidence_expectations": ["Methods and supporting material"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Tie the findings to underlying evidence."], "avoid": [], "evidence_expectations": ["Tables, figures or data"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Interpret the findings within their scope."], "avoid": [], "evidence_expectations": ["Claims tied to results"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "related", "role": "related_work", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "supplement", "role": "supplementary_file", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["guide"], "source_locator": "Title page"},
+      {"area": "abstract", "status": "known", "source_ids": ["guide"], "source_locator": "Abstract"},
+      {"area": "required_sections", "status": "known", "source_ids": ["style"], "source_locator": "Plain Language Summary"},
+      {"area": "body", "status": "known", "source_ids": ["style"], "source_locator": "Length"},
+      {"area": "figures", "status": "known", "source_ids": ["guide"], "source_locator": "Figures and tables"},
+      {"area": "tables", "status": "known", "source_ids": ["guide"], "source_locator": "Figures and tables"},
+      {"area": "references", "status": "known", "source_ids": ["guide"], "source_locator": "What you need for a new submission"},
+      {"area": "attachments", "status": "known", "source_ids": ["guide"], "source_locator": "Checklist: Supporting Information"},
+      {"area": "required_materials", "status": "known", "source_ids": ["guide"], "source_locator": "What you need for a new submission"}
+    ],
+    "rules": [
+      {"id": "title-present", "area": "title", "metric": "word_count", "scope": "title", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title page", "remediation": "Supply the article title."},
+      {"id": "abstract-present", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Provide the abstract."},
+      {"id": "abstract-length", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "max", "limit": 149, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Keep the abstract below 150 words."},
+      {"id": "abstract-paragraphs", "area": "abstract", "metric": "count", "scope": "abstract_paragraphs", "operator": "max", "limit": 1, "unit": "paragraphs", "verification": "advisory", "source_ids": ["summary"], "source_locator": "Abstract", "remediation": "Use a single paragraph. Check blank lines and explicit paragraph breaks."},
+      {"id": "abstract-citations", "area": "abstract", "metric": "count", "scope": "abstract_citations", "operator": "max", "limit": 0, "unit": "citation markers", "verification": "advisory", "source_ids": ["style"], "source_locator": "Abstract", "remediation": "Review references in the abstract and remove unnecessary citations."},
+      {"id": "points-min", "area": "title", "metric": "count", "scope": "key_points", "operator": "min", "limit": 1, "unit": "items", "verification": "machine_verifiable", "source_ids": ["style"], "source_locator": "Key points", "remediation": "Provide one to three complete statements in keypoints or the Key Points list."},
+      {"id": "points-max", "area": "title", "metric": "count", "scope": "key_points", "operator": "max", "limit": 3, "unit": "items", "verification": "machine_verifiable", "source_ids": ["style"], "source_locator": "Key points", "remediation": "Provide one to three complete statements in keypoints or the Key Points list."},
+      {"id": "point-length", "area": "title", "metric": "count", "scope": "longest_key_point", "operator": "max", "limit": 140, "unit": "characters including spaces", "verification": "machine_verifiable", "source_ids": ["style"], "source_locator": "Key points", "remediation": "Shorten each key point to 140 characters or fewer."},
+      {"id": "keywords-max", "area": "title", "metric": "count", "scope": "keywords", "operator": "max", "limit": 6, "unit": "terms", "verification": "machine_verifiable", "source_ids": ["style"], "source_locator": "Keywords", "remediation": "Use up to six free-form keywords."},
+      {"id": "plain-min", "area": "required_sections", "metric": "word_count", "scope": "plain_language_summary", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["style"], "source_locator": "Plain Language Summary", "remediation": "Write a plain language summary of up to 200 words in its own section."},
+      {"id": "plain-max", "area": "required_sections", "metric": "word_count", "scope": "plain_language_summary", "operator": "max", "limit": 200, "unit": "words", "verification": "machine_verifiable", "source_ids": ["style"], "source_locator": "Plain Language Summary", "remediation": "Write a plain language summary of up to 200 words in its own section."},
+      {"id": "open-research", "area": "required_sections", "metric": "required_sections", "scope": "required_sections", "operator": "required", "limit": ["Open Research"], "unit": "headings", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "What you need for a new submission", "remediation": "Include Open Research with the data availability statement and relevant software information."},
+      {"id": "publication-units", "area": "body", "metric": "agu_publication_units", "scope": "publication_counts", "operator": "max", "limit": 12, "unit": "publication units", "verification": "machine_verifiable", "source_ids": ["style"], "source_locator": "Length", "remediation": "Enter verified portal counts for words, figures and tables in compliance_inputs.publication_counts. Stay within 12 units."},
+      {"id": "grl_length", "area": "body", "metric": "confirmation", "scope": "body", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["style"], "source_locator": "Length", "remediation": "Check portal counts against the submitted paper. Include captions and exclude tables’ cell text and references.", "confirmation_id": "grl_length"},
+      {"id": "grl_language", "area": "title", "metric": "confirmation", "scope": "title", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["style"], "source_locator": "Key points", "remediation": "Check that points stand alone without abbreviations. The checklist suggests three. Use everyday language for the separate summary.", "confirmation_id": "grl_language"},
+      {"id": "grl_figures", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Figures and tables", "remediation": "Check each caption, location near the citation, color accessibility and permissions.", "confirmation_id": "grl_figures"},
+      {"id": "grl_tables", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Figures and tables", "remediation": "Include each table with a caption close to its first mention.", "confirmation_id": "grl_tables"},
+      {"id": "grl_refs", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "What you need for a new submission", "remediation": "Verify repository citations for underlying data and essential software, plus access details in Open Research.", "confirmation_id": "grl_refs"},
+      {"id": "grl_support", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Checklist: Supporting Information", "remediation": "Provide the separate supporting PDF as applicable. Check unpublished citations and supply copies and explanations where needed.", "confirmation_id": "grl_support"},
+      {"id": "grl_portal", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "What you need for a new submission", "remediation": "Verify corresponding author ORCID, affiliations, at least three reviewer suggestions and any letter entered in the form.", "confirmation_id": "grl_portal"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "What you need for a new submission", "remediation": "Provide each required upload for the selected route."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "What you need for a new submission", "remediation": "Verify current guidance, submission type, required declarations, ethics, supporting materials and exact agreement between checked source and uploaded files.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

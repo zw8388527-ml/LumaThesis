@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "Nucleic Acids Research", "article_type": "Standard research article (regular issue)", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://academic.oup.com/nar/pages/author-guidelines", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["pdf"], "source_ids": ["guide"], "abstract": {"word_limit": 200}},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["Use a title accessible to general readers and supply both a text and graphical abstract."], "avoid": [], "evidence_expectations": ["Abstract and title"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Place the research question in context."], "avoid": [], "evidence_expectations": ["Related literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain how the results were obtained."], "avoid": [], "evidence_expectations": ["Methods and supporting material"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Tie the findings to underlying evidence."], "avoid": [], "evidence_expectations": ["Tables, figures or data"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Interpret the findings within their scope."], "avoid": [], "evidence_expectations": ["Claims tied to results"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "graphical", "role": "graphical_abstract", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".png", ".tif", ".tiff", ".eps", ".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "supplement", "role": "supplementary_file", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf", ".docx", ".zip"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["guide"], "source_locator": "Title"},
+      {"area": "abstract", "status": "known", "source_ids": ["guide"], "source_locator": "Text Abstract"},
+      {"area": "required_sections", "status": "known", "source_ids": ["guide"], "source_locator": "Data Availability"},
+      {"area": "body", "status": "known", "source_ids": ["guide"], "source_locator": "Manuscript structure"},
+      {"area": "attachments", "status": "known", "source_ids": ["guide"], "source_locator": "Graphical abstracts"},
+      {"area": "figures", "status": "known", "source_ids": ["guide"], "source_locator": "Graphical abstracts"},
+      {"area": "tables", "status": "known", "source_ids": ["guide"], "source_locator": "Tables"},
+      {"area": "references", "status": "known", "source_ids": ["guide"], "source_locator": "References"},
+      {"area": "required_materials", "status": "known", "source_ids": ["guide"], "source_locator": "Choosing referees"}
+    ],
+    "rules": [
+      {"id": "title-present", "area": "title", "metric": "word_count", "scope": "title", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title", "remediation": "Supply the article title."},
+      {"id": "abstract-present", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Text Abstract", "remediation": "Provide the abstract."},
+      {"id": "abstract-length", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "max", "limit": 200, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Text Abstract", "remediation": "Limit this abstract to 200 words."},
+      {"id": "abstract-paragraphs", "area": "abstract", "metric": "count", "scope": "abstract_paragraphs", "operator": "max", "limit": 1, "unit": "paragraphs", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Text Abstract", "remediation": "Use a single paragraph. Check blank lines and explicit paragraph breaks."},
+      {"id": "abstract-citations", "area": "abstract", "metric": "count", "scope": "abstract_citations", "operator": "max", "limit": 0, "unit": "citation markers", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Text Abstract", "remediation": "Review references in the abstract and remove unnecessary citations."},
+      {"id": "abstract-urls", "area": "abstract", "metric": "count", "scope": "abstract_urls", "operator": "max", "limit": 0, "unit": "web addresses", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Text Abstract", "remediation": "Omit URLs for standard research articles. Database and Web Server issues need separate profiles."},
+      {"id": "abstract-headings", "area": "abstract", "metric": "count", "scope": "abstract_headings", "operator": "max", "limit": 0, "unit": "headings", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Text Abstract", "remediation": "Use an unstructured single paragraph."},
+      {"id": "data", "area": "required_sections", "metric": "required_sections", "scope": "required_sections", "operator": "required", "limit": ["Data Availability"], "unit": "headings", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Data Availability", "remediation": "Add the Data Availability statement near the end."},
+      {"id": "article-order", "area": "body", "metric": "section_order", "scope": "required_sections", "operator": "required", "limit": ["Abstract", "Introduction", "Materials and Methods", "Results", "Discussion", "Data Availability"], "unit": "headings", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Manuscript structure", "remediation": "Check heading names and the order of research sections."},
+      {"id": "graphic-name", "area": "attachments", "metric": "package_stem", "scope": "graphical", "operator": "exact", "limit": "graphical_abstract", "unit": "filename stem", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Graphical abstracts", "remediation": "Use graphical_abstract followed by the allowed extension at the top of the upload."},
+      {"id": "nar_abstract", "area": "abstract", "metric": "confirmation", "scope": "abstract", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Text Abstract", "remediation": "Check the English paragraph for figure or scheme references and uncommon abbreviations.", "confirmation_id": "nar_abstract"},
+      {"id": "nar_graphical", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Graphical abstracts", "remediation": "Verify original artwork, rights, readability, landscape orientation, 5:2 proportions and minimum 127 by 50 mm.", "confirmation_id": "nar_graphical"},
+      {"id": "nar_tables", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Tables", "remediation": "Embed tables with short captions, header units and explanations of symbols. Retain editable originals.", "confirmation_id": "nar_tables"},
+      {"id": "nar_refs", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "References", "remediation": "Use sequential reference numbering by first citation, one work per number. Reconcile the full list.", "confirmation_id": "nar_refs"},
+      {"id": "nar_data", "area": "required_sections", "metric": "confirmation", "scope": "required_sections", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Data Availability and Supplementary Data statement", "remediation": "Verify access at submission, permanent identifiers and supplementary statement if applicable.", "confirmation_id": "nar_data"},
+      {"id": "nar_supplements", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Initial submission", "remediation": "Check separate supplement files and ensure the complete review PDF includes figures and tables.", "confirmation_id": "nar_supplements"},
+      {"id": "nar_portal", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Choosing referees", "remediation": "Review the six or more referee suggestions and any exclusions. Verify the standard research route.", "confirmation_id": "nar_portal"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper", "graphical"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Initial submission and Graphical abstracts", "remediation": "Provide each required upload for the selected route."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Initial submission and Graphical abstracts", "remediation": "Verify current guidance, submission type, required declarations, ethics, supporting materials and exact agreement between checked source and uploaded files.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+\documentclass{article}
+\def\series{leaf}
+\expandafter\def\csname \series1\endcsname#1{\ifodd#1 Odd\else\ifnum#1>4 Large\else Small\fi\fi}
+\newcommand{\pick}[1]{\csname leaf#1\endcsname}
+\newcommand{\leafmark}{\ifodd\value{page}{}Morning\else Afternoon\fi}
+\newcommand{\labelpage}[1]{#1: \leafmark.}
+\newcounter{sample}
+\begin{document}
+\section{Three measurements}
+\labelpage{First reading}
+
+\ifcsname \series1\endcsname
+  The groups are \pick{1}{3}, \pick{1}{6}, \csname leaf1\endcsname{2}.
+\else
+  Missing group.
+\fi
+
+\newpage
+\section{Repeat measurements}
+\labelpage{Second reading}
+
+\loop
+  \stepcounter{sample}%
+  \ifodd\value{sample}
+    \ifcase\value{sample} Zero\or First\or Second\or Third\else Later\fi
+  \else
+    Paired%
+  \fi{} reading.\par
+\ifnum\value{sample}<4\repeat
+\end{document}

@@ -11,7 +11,7 @@ pub struct Refresh {
     input: PathBuf,
     /// Sibling TeX previously created by biber-import.
     #[arg(long)]
-    output: PathBuf,
+    pub(crate) output: PathBuf,
     /// JSON map of exact authorized HTTPS URLs and SHA-256 digests.
     #[arg(long)]
     pins: PathBuf,
@@ -141,7 +141,27 @@ struct Version {
 
 impl Session {
     pub fn run(&self) -> Result<Value> {
-        self.step(|url| transport::fetch(url, self.cfg.allow_github_fake_ip))
+        self.run_until(|| Ok(()))
+    }
+
+    // Validate the current disk contents before detaching. The worker must
+    // independently see the same authorization, input and active revision.
+    pub fn fingerprint(&self) -> Result<String> {
+        let old = read(&self.cfg.output, TEX_LIMIT)?;
+        self.verify_inputs(&old)?;
+        let active = self.version(&sha(&old))?;
+        Ok(sha(&serde_json::to_vec(&(
+            &self.pins,
+            &self.initial,
+            active.report,
+        ))?))
+    }
+
+    pub fn run_until(&self, checkpoint: impl Fn() -> Result<()>) -> Result<Value> {
+        self.checked_step(
+            |url| transport::fetch(url, self.cfg.allow_github_fake_ip),
+            checkpoint,
+        )
     }
 
     fn history_path(&self, digest: &str) -> PathBuf {
@@ -226,7 +246,16 @@ impl Session {
         Ok(version)
     }
 
-    fn step(&self, mut fetch: impl FnMut(&str) -> Result<Vec<u8>>) -> Result<Value> {
+    #[cfg(test)]
+    fn step(&self, fetch: impl FnMut(&str) -> Result<Vec<u8>>) -> Result<Value> {
+        self.checked_step(fetch, || Ok(()))
+    }
+
+    fn checked_step(
+        &self,
+        mut fetch: impl FnMut(&str) -> Result<Vec<u8>>,
+        checkpoint: impl Fn() -> Result<()>,
+    ) -> Result<Value> {
         let old = read(&self.cfg.output, TEX_LIMIT)?;
         let prev = sha(&old);
         self.verify_inputs(&old)?;
@@ -250,6 +279,7 @@ impl Session {
             let mut mapping = Pins::new();
             let mut total = 0;
             for (url, pin) in &self.pins {
+                checkpoint()?;
                 let bytes = fetch(url).with_context(|| format!("fetch failed for {url}"))?;
                 let hash = sha(&bytes);
                 if !self.cfg.follow_updates {
@@ -322,6 +352,7 @@ impl Session {
             tmp.write_all(next.local.as_bytes())?;
             tmp.as_file().sync_all()?;
             self.verify_inputs(&old)?;
+            checkpoint()?;
             tmp.persist(&self.cfg.output)?;
         }
         let status = match mode {

@@ -137,7 +137,7 @@ fn engine_measures_real_columns_and_pages_for_both_products() {
 
 #[test]
 #[ignore = "needs cached Tectonic"]
-fn a_macro_with_two_different_answers_is_not_silently_frozen() {
+fn a_macro_with_two_different_answers_has_distinct_calls() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
     fs::write(
@@ -151,5 +151,123 @@ fn a_macro_with_two_different_answers_is_not_silently_frozen() {
 \end{document}",
     )
     .unwrap();
-    blocked(d, &["--allow-engine"], "different branches");
+    let result = run(d, &["--allow-engine"]);
+    assert!(result.status.success(), "{result:?}");
+    let frozen = fs::read_to_string(d.join("out/main.tex")).unwrap();
+    assert!(!frozen.contains("ifodd"));
+    assert!(frozen.find("Odd").unwrap() < frozen.find("Even").unwrap());
+    let r: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(r["macro_calls"]["leaf"], 2);
+    assert_eq!(r["decisions"][0]["choice"], 0);
+    assert_eq!(r["decisions"][1]["choice"], 1);
+}
+
+#[test]
+fn rejects_unsafe_generated_names_and_incomplete_loops_before_execution() {
+    let tmp = tempfile::tempdir().unwrap();
+    for (source, error) in [
+        (r"\expandafter\def\csname input\endcsname{unsafe}", "path"),
+        (r"\csname unknown\endcsname", "declaration"),
+        (r"\def\looping{\iftrue\looping\fi}\looping", "recursive"),
+        (r"\loop\ifodd1 X\else Y\fi", "repeat"),
+        (r"\loop X\repeat", "test"),
+    ] {
+        fs::write(tmp.path().join("main.tex"), source).unwrap();
+        blocked(tmp.path(), &["--allow-engine"], error);
+    }
+}
+
+#[test]
+#[ignore = "needs cached Tectonic, pdftotext and Pandoc"]
+fn generated_calls_and_loop_visits_survive_both_exports() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let main = include_str!("../examples/runtime-tex/repeated.tex");
+    fs::write(d.join("main.tex"), main).unwrap();
+    let result = run(d, &["--allow-engine", "--word"]);
+    assert!(result.status.success(), "{result:?}");
+    let r: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(r["generated_names_in"][0], "main.tex");
+    assert_eq!(r["original_pdf_sha256"], r["pdf_sha256"]);
+    assert_eq!(r["macro_calls"]["labelpage"], 2);
+    let nodes = r["decisions"].as_array().unwrap();
+    for (cmd, events) in [
+        ("loop", vec![4]),
+        ("ifodd", vec![0, 1, 0, 1]),
+        ("ifcase", vec![1, 3]),
+    ] {
+        let node = nodes
+            .iter()
+            .find(|n| n["command"] == cmd && n["sequence"] == serde_json::json!(events))
+            .unwrap();
+        assert_eq!(node["executions"], events.len());
+    }
+    assert_eq!(fs::read_to_string(d.join("main.tex")).unwrap(), main);
+    let src = fs::read_to_string(d.join("out/main.tex")).unwrap();
+    for absent in [
+        "\\if",
+        "\\csname",
+        "\\repeat",
+        "Missing group",
+        "Second{}",
+        "Later",
+    ] {
+        assert!(!src.contains(absent), "{src}");
+    }
+    for (exe, args) in [
+        ("pdftotext", &["out/main.pdf", "-"][..]),
+        ("pandoc", &["-t", "plain", "out/main.docx"][..]),
+    ] {
+        let o = Command::new(exe)
+            .current_dir(d)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{o:?}");
+        let text = String::from_utf8(o.stdout)
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for s in [
+            "First reading: Morning.",
+            "Second reading: Afternoon.",
+            "Odd, Large, Small.",
+            "First reading. Paired reading. Third reading. Paired reading.",
+        ] {
+            assert!(text.contains(s), "{text}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs cached Tectonic"]
+fn repeated_inputs_choose_different_branches_without_rewriting_the_original() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::write(
+        d.join("main.tex"),
+        r"\documentclass{article}
+\begin{document}
+\input{leaf}
+\newpage
+\input{leaf.tex}
+\end{document}",
+    )
+    .unwrap();
+    let leaf = r"\ifodd\value{page} Odd\else Even\fi";
+    fs::write(d.join("leaf.tex"), leaf).unwrap();
+    let result = run(d, &["--allow-engine", "--include", "leaf.tex"]);
+    assert!(result.status.success(), "{result:?}");
+    let r: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(r["input_copies"]["qt-repeat-1.tex"], "leaf.tex");
+    assert!(r["input_sha256"]["qt-repeat-1.tex"].is_null());
+    assert_eq!(r["original_pdf_sha256"], r["pdf_sha256"]);
+    assert_eq!(fs::read_to_string(d.join("leaf.tex")).unwrap(), leaf);
+    for (file, word) in [("leaf.tex", "Odd"), ("qt-repeat-1.tex", "Even")] {
+        assert_eq!(
+            fs::read_to_string(d.join("out").join(file)).unwrap().trim(),
+            word
+        );
+    }
 }

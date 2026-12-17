@@ -1,6 +1,9 @@
 //! Freeze dynamic TeX branches only after two independent offline observations
 //! and byte-for-byte reproduction of the uninstrumented PDF.
 mod branches;
+mod calls;
+mod inputs;
+mod names;
 use crate::{
     service::{self, files},
     tex_syntax,
@@ -97,6 +100,10 @@ struct Project {
     main: String,
     files: BTreeMap<String, Vec<u8>>,
     nodes: Vec<Test>,
+    prepared: BTreeMap<String, String>,
+    calls: BTreeMap<String, usize>,
+    generated: Vec<String>,
+    copies: BTreeMap<String, String>,
     bibs: Vec<String>,
     biber: bool,
     epoch: u64,
@@ -139,44 +146,83 @@ impl Project {
                     !src.contains("^^") && !src.contains('\0'),
                     "unsafe TeX escapes"
                 );
-                let clean = tex_syntax::visible(src)?;
-                for link in tex_syntax::runtime_inputs(&clean)? {
-                    project.biber |= link.biber;
-                    for path in link.names {
-                        let path = path.strip_prefix("./").unwrap_or(&path);
-                        let path = if link.kind == tex_syntax::Kind::GraphicPath {
-                            path.trim_end_matches('/')
-                        } else {
-                            path
-                        };
-                        safe_name(path)?;
-                    }
+                let normalized = names::normalize(src)?;
+                if normalized != src {
+                    project.generated.push(name.into());
                 }
+                let clean = tex_syntax::visible(&normalized)?;
+                project.preflight(&clean)?;
                 for cap in declared.captures_iter(&clean) {
                     flags.insert(cap[1].to_owned());
                 }
-                sources.insert(name.to_owned(), clean);
+                sources.insert(name.to_owned(), normalized);
             } else if name.ends_with(".bib") {
                 project.bibs.push(name.to_owned());
             }
             project.files.insert(name.to_owned(), data);
         }
+        project.calls = calls::expand(&mut sources)?;
+        project.copies = inputs::specialize(main, &mut sources, project.files.len())?;
+        let mut prepared_total = 0;
         for (name, src) in sources {
-            branches::collect(&name, &src, &flags, &mut project.nodes)?;
+            prepared_total += src.len();
+            ensure!(
+                prepared_total <= 128 << 20,
+                "prepared TeX project exceeds 128 MiB"
+            );
+            let clean = tex_syntax::visible(&src)?;
+            branches::collect(&name, &clean, &flags, &mut project.nodes)?;
+            if project.files.get(&name).map(Vec::as_slice) != Some(src.as_bytes()) {
+                ensure!(!src.contains("^^"), "unsafe expanded TeX escapes");
+                project.preflight(&clean)?;
+                project.prepared.insert(name, src);
+            }
         }
-        ensure!(!project.nodes.is_empty(), "no runtime conditions found");
+        ensure!(
+            !project.nodes.is_empty() || !project.generated.is_empty(),
+            "no runtime conditions found"
+        );
         Ok(project)
     }
 
+    fn preflight(&mut self, clean: &str) -> Result<()> {
+        for link in tex_syntax::runtime_inputs(clean)? {
+            self.biber |= link.biber;
+            for path in link.names {
+                let path = path.strip_prefix("./").unwrap_or(&path);
+                let path = if link.kind == tex_syntax::Kind::GraphicPath {
+                    path.trim_end_matches('/')
+                } else {
+                    path
+                };
+                safe_name(path)?;
+            }
+        }
+        Ok(())
+    }
+
     fn stage(&self, dir: &Path, mode: Mode<'_>) -> Result<()> {
-        for (name, data) in &self.files {
+        for (name, data) in self.files.iter().chain(
+            self.copies
+                .iter()
+                .map(|(key, original)| (key, &self.files[original])),
+        ) {
+            if self.copies.contains_key(name) && matches!(mode, Mode::Original) {
+                continue;
+            }
             let first = self.nodes.partition_point(|n| n.file < *name);
             let last = self.nodes.partition_point(|n| n.file <= *name);
             let nodes = &self.nodes[first..last];
-            if nodes.is_empty() || matches!(mode, Mode::Original) {
+            if (nodes.is_empty() && !self.prepared.contains_key(name))
+                || matches!(mode, Mode::Original)
+            {
                 write(dir, name, data)?;
             } else {
-                let raw = std::str::from_utf8(data)?;
+                let raw = self
+                    .prepared
+                    .get(name)
+                    .map(String::as_str)
+                    .unwrap_or(std::str::from_utf8(data)?);
                 let src = match mode {
                     Mode::Original => unreachable!(),
                     Mode::Trace(tag) => branches::trace(raw, nodes, tag),
@@ -276,15 +322,23 @@ impl Resolve {
             .nodes
             .iter()
             .map(|node| {
-                let chosen = choices.get(&node.id);
+                let chosen = choices.get(&node.id).map(Vec::as_slice).unwrap_or_default();
+                let uniform = chosen.first().filter(|first| chosen.iter().all(|x|x==*first));
                 json!({"id":node.id,"file":node.file,"command":node.command,
-                "source_bytes":[node.span.start,node.span.end],
-                "choice":chosen.map(|x|x.0),"executions":chosen.map_or(0,|x|x.1)})
+                "source_bytes":(!project.prepared.contains_key(&node.file)).then_some([node.span.start,node.span.end]),
+                "probe_bytes":[node.span.start,node.span.end],
+                "choice":uniform,"sequence":chosen,"executions":chosen.len()})
             })
             .collect::<Vec<_>>();
+        let mut frozen = project.hashes(&root)?;
+        for name in project.copies.keys() {
+            frozen.insert(name.clone(), hash(&load(&root, name)?));
+        }
         let report = json!({"contract":"quilltrace.tex-runtime/1","main":project.main,"epoch":project.epoch,
             "engine":"tectonic","offline":true,"observations":2,"status":"verified",
-            "input_sha256":input,"frozen_sha256":project.hashes(&root)?,
+            "input_sha256":input,"frozen_sha256":frozen,"input_copies":project.copies,
+            "generated_names_in":project.generated, "macro_calls":project.calls,
+            "prepared_sha256":project.prepared.iter().map(|(n,src)|(n,hash(src.as_bytes()))).collect::<BTreeMap<_,_>>(),
             "decisions":decisions,"reachable":reachable,"biber":biber,
             "original_pdf_sha256":expected,"pdf_sha256":hash(&pdf),"docx_sha256":docx.as_deref().map(hash)});
         let body = serde_json::to_string_pretty(&report)?;

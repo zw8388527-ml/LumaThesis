@@ -1,7 +1,7 @@
 //! Deterministic counts from manuscript source. No TeX commands are executed.
 use super::*;
 use regex::Regex;
-use std::ops::Range;
+use std::{ops::Range, sync::LazyLock};
 
 fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("static pattern")
@@ -73,19 +73,22 @@ pub(super) fn arguments<'a>(s: &'a str, name: &str) -> Vec<(&'a str, Range<usize
     out
 }
 fn untex(s: &str) -> String {
-    let mut body = re(
-        r"(?s)\$\$.*?\$\$|\$.*?\$|\\begin\{(?:figure|table)\*?\}.*?\\end\{(?:figure|table)\*?\}",
-    )
-    .replace_all(s, " ")
-    .into_owned();
-    let command = re(r"\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?\{([^{}]*)\}");
+    // A manuscript can contain many headings and list items. Compile the
+    // text-extraction patterns once rather than once per item.
+    static DISPLAY: LazyLock<Regex> = LazyLock::new(|| {
+        re(r"(?s)\$\$.*?\$\$|\$.*?\$|\\begin\{(?:figure|table)\*?\}.*?\\end\{(?:figure|table)\*?\}")
+    });
+    static COMMAND: LazyLock<Regex> =
+        LazyLock::new(|| re(r"\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?\{([^{}]*)\}"));
+    static FORMAT: LazyLock<Regex> = LazyLock::new(|| re(r"\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?|[{}~]"));
+    let mut body = DISPLAY.replace_all(s, " ").into_owned();
     for _ in 0..4 {
-        if !command.is_match(&body) {
+        if !COMMAND.is_match(&body) {
             break;
         }
-        body = command.replace_all(&body, "$1").into_owned();
+        body = COMMAND.replace_all(&body, "$1").into_owned();
     }
-    spaces(&re(r"\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?|[{}~]").replace_all(&body, " "))
+    spaces(&FORMAT.replace_all(&body, " "))
 }
 fn abstract_header(s: &str) -> Option<(&str, Range<usize>)> {
     let sections = arguments(s, "section");
@@ -114,6 +117,45 @@ fn orcid_markers(src: &str) -> usize {
     re(r"(?i)\b\d{4}-\d{4}-\d{4}-\d{3}[0-9x]\b")
         .find_iter(src)
         .count()
+}
+
+fn paragraphs(raw: &str) -> usize {
+    re(r"\r?\n[ \t\r]*\n|\\par\b")
+        .split(raw)
+        .filter(|s| !s.trim().is_empty())
+        .count()
+}
+
+fn urls(raw: &str) -> usize {
+    re(r"(?i)\b(?:https?://|www\.)").find_iter(raw).count()
+}
+
+fn key_points<'a>(items: impl Iterator<Item = &'a str>, tex: bool) -> (usize, usize) {
+    let mut count = 0;
+    let mut longest = 0;
+    for value in items {
+        let plain = if tex { untex(value) } else { spaces(value) };
+        if !plain.is_empty() {
+            count += 1;
+            longest = longest.max(plain.chars().count());
+        }
+    }
+    (count, longest)
+}
+
+// A source-level estimate. A composite bitmap can contain multiple panels.
+fn figure_panels(src: &str) -> usize {
+    let command = re(r"\\(plottwo|plotone|includegraphics|fig|leftfig|rightfig)\b");
+    re(r"(?s)\\begin\s*\{figure\*?\}(.*?)\\end\s*\{figure\*?\}")
+        .captures_iter(src)
+        .map(|figure| {
+            command
+                .captures_iter(&figure[1])
+                .map(|c| if &c[1] == "plottwo" { 2 } else { 1 })
+                .sum()
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 fn tex(raw: &str, refs: usize) -> Value {
@@ -180,6 +222,15 @@ fn tex(raw: &str, refs: usize) -> Value {
             .unwrap_or_default()
     };
     let author_summary = section(&["author summary"]);
+    let plain_language_summary = section(&["plain language summary"]);
+    let methods = section(&["methods", "materials and methods"]);
+    let item = re(r"\\item\b(?:\s*\[[^\]]*\])?");
+    let (points, longest) = key_points(
+        re(r"(?s)\\begin\s*\{keypoints\}(.*?)\\end\s*\{keypoints\}")
+            .captures_iter(&s)
+            .flat_map(|c| item.split(c.get(1).unwrap().as_str()).skip(1)),
+        true,
+    );
     let significance = significance_arg
         .first()
         .map(|(t, _)| untex(t))
@@ -226,10 +277,16 @@ fn tex(raw: &str, refs: usize) -> Value {
         sections.push("Abstract".into());
     }
     let figures = re(r"\\begin\s*\{figure\*?\}").find_iter(&s).count();
-    let tables = re(r"\\begin\s*\{(?:table\*?|longtable)\}")
+    let tables = re(r"\\begin\s*\{(?:(?:deluxe)?table\*?|longtable)\}")
+        .find_iter(&s)
+        .count();
+    let lines = re(r"\\linenumbers\b|\\documentclass\s*\[[^\]]*\blinenumbers\b")
         .find_iter(&s)
         .count();
     json!({"title":title,"abstract":summary,"body":body,"full_text":spaces(&format!("{title} {summary} {body}")),
+        "plain_language_summary":plain_language_summary,"methods":methods,
+        "key_points":points,"longest_key_point":longest,"max_figure_panels":figure_panels(&s),
+        "abstract_paragraphs":paragraphs(raw_summary),"abstract_urls":urls(raw_summary),"line_number_markers":lines,
         "short_title":short_title,"author_summary":author_summary,"ordered_sections":ordered,
         "orcid_markers":orcid_markers(&s),"significance_statement":significance,
         "abstract_citations":citations(raw_summary),"keywords":kw,
@@ -246,6 +303,10 @@ fn markdown(raw: &str) -> Value {
     let mut summary = String::new();
     let mut current = String::new();
     let mut author_summary = String::new();
+    let mut plain_language_summary = String::new();
+    let mut methods = String::new();
+    let mut points_text = String::new();
+    let mut method_level = None;
     let mut significance = String::new();
     let mut labelled_summary = String::new();
     let mut short_title = "";
@@ -258,6 +319,9 @@ fn markdown(raw: &str) -> Value {
     for line in raw.lines() {
         if let Some(c) = header.captures(line) {
             let level = c[1].len();
+            if method_level.is_some_and(|n| level <= n) {
+                method_level = None;
+            }
             if abstract_level.is_some_and(|n| level > n) {
                 abstract_headings += 1;
                 labelled_summary.push_str(&c[2]);
@@ -265,6 +329,9 @@ fn markdown(raw: &str) -> Value {
                 continue;
             }
             current = c[2].to_lowercase();
+            if matches!(current.as_str(), "methods" | "materials and methods") {
+                method_level = Some(level);
+            }
             sections.push(c[2].to_owned());
             abstract_level = matches!(current.as_str(), "abstract" | "摘要").then_some(level);
         } else if let Some(t) = line.strip_prefix("Short title:") {
@@ -277,6 +344,18 @@ fn markdown(raw: &str) -> Value {
             summary.push_str(line);
             summary.push('\n');
         } else {
+            if current == "plain language summary" {
+                plain_language_summary.push_str(line);
+                plain_language_summary.push('\n');
+            }
+            if current == "key points" {
+                points_text.push_str(line);
+                points_text.push('\n');
+            }
+            if method_level.is_some() {
+                methods.push_str(line);
+                methods.push('\n');
+            }
             if matches!(current.as_str(), "significance" | "significance statement") {
                 significance.push_str(line);
                 significance.push('\n');
@@ -299,6 +378,12 @@ fn markdown(raw: &str) -> Value {
             .unwrap_or("")
     });
     let images = re(r"!\[[^\]]*\]\([^)]+\)");
+    let (points, longest) = key_points(
+        re(r"(?m)^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
+            .split(&points_text)
+            .skip(1),
+        false,
+    );
     let figures = images.find_iter(raw).count();
     let tables = raw
         .lines()
@@ -306,6 +391,9 @@ fn markdown(raw: &str) -> Value {
         .count()
         / 2;
     json!({"title":title,"abstract":summary.trim(),"body":spaces(&body),"full_text":spaces(raw),
+        "plain_language_summary":plain_language_summary,"methods":methods,
+        "abstract_paragraphs":paragraphs(&summary),"abstract_urls":urls(&summary),
+        "key_points":points,"longest_key_point":longest,
         "short_title":short_title,"author_summary":author_summary,"ordered_sections":sections,
         "orcid_markers":orcid_markers(raw),"significance_statement":significance,
         "labelled_summary":spaces(&labelled_summary.replace("**", "")),

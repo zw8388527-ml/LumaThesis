@@ -2,6 +2,17 @@ use super::*;
 use regex::Regex;
 use std::fmt::Write as _;
 
+// AGU uses portal counts. TeX source alone cannot reliably distinguish the
+// included captions, appendices and citations from excluded material.
+fn publication_units(counts: &Value) -> Option<f64> {
+    let n = |key: &str| u32::try_from(counts[key].as_u64()?).ok().map(f64::from);
+    let words = n("words")?;
+    if words == 0.0 {
+        return None;
+    }
+    Some((words + (n("figures")? + n("tables")?) * 500.) / 500.)
+}
+
 fn count_attachments(profile: &Value, ready: &BTreeSet<&str>) -> usize {
     ready
         .iter()
@@ -35,6 +46,7 @@ pub(super) fn check(
     let initial = profile.value["target"].get("submission_stage").is_some();
     let mut confirmations = BTreeMap::new();
     let mut package = BTreeMap::new();
+    let mut package_stems = BTreeMap::new();
     let mut item_hashes = BTreeMap::new();
     let mut ready = BTreeSet::new();
     let mut bibliography = vec![];
@@ -113,6 +125,15 @@ pub(super) fn check(
                             format!("Check source_sha256 for {key}."),
                         );
                         item_hashes.insert(key, hash);
+                    }
+                    let output_name = bundle::output_name(item, &file);
+                    let name = Path::new(output_name);
+                    if name.parent() == Some(Path::new(""))
+                        && bundle::safe_name(output_name)
+                        && extension(name) == extension(&file)
+                        && let Some(stem) = name.file_stem().and_then(|v| v.to_str())
+                    {
+                        package_stems.insert(key, stem.to_owned());
                     }
                     package.insert(key, file);
                     ready.insert(key);
@@ -232,6 +253,8 @@ pub(super) fn check(
     let mut page_counts = BTreeMap::new();
     let words = Regex::new(r"\b[\w'-]+\b")?;
     let attachments = count_attachments(target, &ready);
+    let publication_counts =
+        plan.and_then(|p| p.value["compliance_inputs"].get("publication_counts"));
     for r in rules {
         let id = text(r, "id");
         let verification = text(r, "verification");
@@ -240,7 +263,7 @@ pub(super) fn check(
         let advisory = verification == "advisory";
         let excluded = matches!(
             metric,
-            "package_pages" | "package_bytes" | "page_justification"
+            "package_pages" | "package_bytes" | "page_justification" | "package_stem"
         ) && list(&target["package_requirements"])
             .iter()
             .any(|req| req["id"] == scope && req["condition_status"] == "not_applicable");
@@ -248,8 +271,9 @@ pub(super) fn check(
             && (verification == "needs_author_confirmation"
                 || matches!(
                     metric,
-                    "required_material" | "package_pages" | "package_bytes"
+                    "required_material" | "package_pages" | "package_bytes" | "package_stem"
                 )
+                || (metric == "agu_publication_units" && publication_counts.is_none())
                 || (scope == "short_title" && text(&data, "short_title").is_empty())
                 || (scope == "submission_keywords" && data[scope] == 0 && plan.is_none())
                 || scope == "attachments");
@@ -259,6 +283,15 @@ pub(super) fn check(
             "not_applicable"
         } else if deferred {
             "deferred_to_final"
+        } else if metric == "package_stem" {
+            observed = json!(package_stems.get(scope));
+            if observed.is_null() {
+                "pending"
+            } else if observed == *limit {
+                "pass"
+            } else {
+                "fail"
+            }
         } else if metric == "abstract_labels" {
             let summary = data["labelled_summary"]
                 .as_str()
@@ -322,6 +355,7 @@ pub(super) fn check(
             if missing.is_empty() { "pass" } else { "fail" }
         } else {
             observed = match metric {
+                "agu_publication_units" => json!(publication_counts.and_then(publication_units)),
                 "word_count" => json!(words.find_iter(text(&data, scope)).count()),
                 "characters_with_spaces" => {
                     let t = text(&data, scope);

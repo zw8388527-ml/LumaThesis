@@ -122,6 +122,11 @@ pub(super) fn fetch(url: &str, github_fake_ip: bool) -> Result<Vec<u8>> {
         "system curl unavailable"
     );
     let mut cmd = Command::new(curl);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW for detached watchers
+    }
     for var in [
         "CURL_CA_BUNDLE",
         "SSL_CERT_FILE",

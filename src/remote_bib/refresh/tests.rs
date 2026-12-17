@@ -187,3 +187,56 @@ fn watching_from_an_explicitly_repinned_baseline_continues_after_new_revisions()
     }
     Ok(())
 }
+
+#[test]
+fn worker_startup_binds_pins_and_revision_and_stop_prevents_activation() -> Result<()> {
+    let (_tmp, cfg) = setup(false)?;
+    let old = fs::read(&cfg.output)?;
+    let session = cfg.session()?;
+    let fingerprint = session.fingerprint()?;
+    let stopped = std::cell::Cell::new(false);
+    let err = session
+        .checked_step(
+            |_| {
+                stopped.set(true);
+                Ok(LATER.into())
+            },
+            || {
+                ensure!(!stopped.get(), "stop request");
+                Ok(())
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.to_string(), "stop request");
+    assert_eq!(fs::read(&cfg.output)?, old);
+    assert_eq!(session.fingerprint()?, fingerprint);
+    session.step(|_| Ok(LATER.into()))?;
+    let current = session.fingerprint()?;
+    assert_ne!(current, fingerprint);
+    fs::write(&cfg.pins, json!({A:sha(LATER.as_bytes())}).to_string())?;
+    assert!(session.fingerprint().is_err());
+    drop(session);
+    assert_ne!(cfg.session()?.fingerprint()?, current);
+    Ok(())
+}
+
+#[test]
+fn stop_between_sources_skips_the_next_request() -> Result<()> {
+    let (_dir, cfg) = setup(true)?;
+    let old = fs::read(&cfg.output)?;
+    let stop = std::cell::Cell::new(false);
+    let result = cfg.session()?.checked_step(
+        |url| {
+            assert_eq!(url, A);
+            stop.set(true);
+            Ok(LATER.into())
+        },
+        || {
+            ensure!(!stop.get(), "stop request");
+            Ok(())
+        },
+    );
+    assert!(result.is_err());
+    assert_eq!(fs::read(&cfg.output)?, old);
+    Ok(())
+}

@@ -1,7 +1,9 @@
-//! Poll an explicitly approved bibliography in the foreground. Keep a single
+//! Poll an explicitly approved bibliography in the foreground or a worker. Keep a single
 //! session for the entire run so replacing an input cannot authorize a new URL.
+mod daemon;
 use crate::remote_bib::Refresh;
 use anyhow::Result;
+pub use daemon::Watch;
 use serde_json::{Value, json};
 use std::{
     io::{self, Write},
@@ -50,27 +52,9 @@ fn poll(
     mut sleep: impl FnMut(Duration),
     mut log: impl Write,
 ) -> Result<bool> {
-    let mut failures = 0u32;
-    let mut all_ok = true;
+    let mut schedule = Schedule::default();
     for cycle in 1..=cycles.unwrap_or(u64::MAX) {
-        let mut report = match attempt() {
-            Ok(report) => {
-                failures = 0;
-                report
-            }
-            Err(error) => {
-                all_ok = false;
-                failures = failures.saturating_add(1);
-                json!({"status":"error", "error":format!("{error:#}")})
-            }
-        };
-        let delay = (Some(cycle) != cycles).then(|| seconds * (1u64 << failures.min(3)));
-        report["watch"] = json!({
-            "cycle":cycle,
-            "finished_at":chrono::Utc::now().to_rfc3339(),
-            "consecutive_failures":failures,
-            "next_in_seconds":delay,
-        });
+        let (report, delay) = schedule.record(attempt(), cycle, seconds, cycles);
         serde_json::to_writer(&mut log, &report)?;
         writeln!(log)?;
         log.flush()?;
@@ -78,7 +62,43 @@ fn poll(
             sleep(Duration::from_secs(delay));
         }
     }
-    Ok(all_ok)
+    Ok(!schedule.any_error)
+}
+
+#[derive(Default)]
+struct Schedule {
+    failures: u32,
+    any_error: bool,
+}
+
+impl Schedule {
+    fn record(
+        &mut self,
+        attempt: Result<Value>,
+        cycle: u64,
+        seconds: u64,
+        cycles: Option<u64>,
+    ) -> (Value, Option<u64>) {
+        let mut report = match attempt {
+            Ok(report) => {
+                self.failures = 0;
+                report
+            }
+            Err(error) => {
+                self.any_error = true;
+                self.failures = self.failures.saturating_add(1);
+                json!({"status":"error", "error":format!("{error:#}")})
+            }
+        };
+        let delay = (Some(cycle) != cycles).then(|| seconds * (1u64 << self.failures.min(3)));
+        report["watch"] = json!({
+            "cycle":cycle,
+            "finished_at":chrono::Utc::now().to_rfc3339(),
+            "consecutive_failures":self.failures,
+            "next_in_seconds":delay,
+        });
+        (report, delay)
+    }
 }
 
 #[cfg(test)]
