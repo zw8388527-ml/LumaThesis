@@ -4,9 +4,9 @@
 
 **QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
 
-## 0.3.0
+## 0.3.1
 
-[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.3.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [兼容性说明](COMPATIBILITY.md)
+[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.3.1-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [兼容性说明](COMPATIBILITY.md)
 
 工作台可以启动、取消和继续研究作业。需要先在本机配置可信的研究程序。迁移旧版 SQLite 前请先预演。已安装的 Windows 插件支持在线检查、校验、升级和回退。
 

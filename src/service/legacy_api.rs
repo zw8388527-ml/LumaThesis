@@ -197,7 +197,23 @@ fn clean(rel: &Path) -> Result<()> {
 fn scoped(root: &Path, name: impl AsRef<Path>) -> Result<PathBuf> {
     let path = name.as_ref();
     let rel = if path.is_absolute() {
-        path.strip_prefix(root).context("path outside project")?
+        let relative = path.strip_prefix(root);
+        // Windows canonicalize returns a verbatim root. Older jobs use normal
+        // drive or UNC paths, including output folders that don't exist yet.
+        #[cfg(windows)]
+        let relative = relative.or_else(|error| {
+            let Some(suffix) = root.to_str().and_then(|s| s.strip_prefix(r"\\?\")) else {
+                return Err(error);
+            };
+            if let Some(unc) = suffix.strip_prefix(r"UNC\") {
+                path.strip_prefix(format!(r"\\{unc}"))
+            } else if suffix.as_bytes().get(1) == Some(&b':') {
+                path.strip_prefix(suffix)
+            } else {
+                Err(error)
+            }
+        });
+        relative.context("path outside project")?
     } else {
         path
     };

@@ -113,7 +113,37 @@ fn within(root: &Path, rel: &str) -> Result<PathBuf> {
     );
     Ok(file)
 }
+// A caller using Command::output (or the equivalent in an MCP client) waits for
+// EOF on *all* copies of a pipe. CREATE_NO_WINDOW does not stop a background
+// worker from inheriting the caller's original pipe handles on Windows, even
+// with Stdio::null() for the worker's own standard streams.
+#[cfg(windows)]
+fn keep_standard_pipes_local() -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::{
+        Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation},
+        Storage::FileSystem::{FILE_TYPE_PIPE, GetFileType},
+    };
+    for handle in [
+        io::stdin().as_raw_handle(),
+        io::stdout().as_raw_handle(),
+        io::stderr().as_raw_handle(),
+    ] {
+        // SAFETY: these are borrowed standard handles. No ownership is taken,
+        // and this runs before spawning threads, readers or child processes.
+        unsafe {
+            if GetFileType(handle) == FILE_TYPE_PIPE
+                && SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+        }
+    }
+    Ok(())
+}
 fn run() -> Result<u8> {
+    #[cfg(windows)]
+    keep_standard_pipes_local().context("isolating standard pipes from child processes")?;
     let mut failure = 1;
     let ok = match Cli::parse().command {
         Action::Workspace(a) => a.run(),

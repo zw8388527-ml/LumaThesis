@@ -1298,7 +1298,7 @@ dependencies = [
 
 [[package]]
 name = "quilltrace"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "base64",

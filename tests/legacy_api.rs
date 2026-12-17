@@ -317,3 +317,22 @@ fn figure_selection_is_bound_to_the_candidate_bytes() {
             .exists()
     );
 }
+
+#[test]
+fn absolute_legacy_directories_stay_under_the_project() {
+    let f = Fixture::new();
+    let root = f.project.canonicalize().unwrap();
+    let path = root.to_str().unwrap();
+    #[cfg(windows)]
+    let path = path.strip_prefix(r"\\?\").unwrap_or(path);
+    let base = std::path::Path::new(path);
+    let mut definition: Value =
+        serde_json::from_slice(&fs::read(root.join("integration_job.json")).unwrap()).unwrap();
+    definition["paper"]["output_dir"] = json!(base.join("new-output"));
+    definition["figure"]["job_dir"] = json!(base.join("drawings"));
+    f.write("integration_job.json", definition.clone());
+    assert_eq!(f.call("status", json!({}))["state"]["task_version"], 0);
+    definition["paper"]["output_dir"] = json!(base.parent().unwrap().join("adjacent"));
+    f.write("integration_job.json", definition);
+    assert!(f.run("status", json!({})).is_err());
+}

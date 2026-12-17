@@ -497,7 +497,12 @@ fn rejected_submissions(board: &Board) {
 fn outdated_work(board: &Board) {
     for id in ["expired", "outdated"] {
         let root = board.setup(id);
+        let queued_at = Instant::now();
         let job = board.cli(&["start", id], true);
+        assert!(
+            queued_at.elapsed() < Duration::from_secs(15),
+            "start waited for a background pipe to close: {job}"
+        );
         if id == "expired" {
             assert_eq!(board.done(id)["status"], "awaiting_user");
         } else {
@@ -522,7 +527,7 @@ fn outdated_work(board: &Board) {
         assert_eq!(old["job_id"], job["job_id"]);
         assert_eq!(old["submissions"], json!([]));
         if id == "outdated" {
-            assert_eq!(old["status"], "stale");
+            assert_eq!(old["status"], "stale", "{old}");
         }
         let task = board.get(&format!("/{id}"));
         assert_eq!(task["revision"], 4);

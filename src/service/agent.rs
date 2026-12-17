@@ -448,11 +448,21 @@ fn update(s: &Service, job: &Value, state: &str) -> Result<()> {
     Ok(())
 }
 fn heartbeat(s: &Service, job: &Value) -> Result<()> {
-    let ok = s.db()?.execute(
+    let db = s.db()?;
+    let ok = db.execute(
         "UPDATE agent_jobs SET heartbeat=?1 WHERE id=?2 AND state='running' AND cancel=0",
         params![Utc::now().timestamp(), field(job, "job_id")?],
     )?;
     ensure!(ok == 1, "cancelled or expired");
+    let revision: u64 = db.query_row(
+        "SELECT json_extract(data,'$.revision') FROM tasks WHERE id=?1",
+        [field(job, "task_id")?],
+        |r| r.get(0),
+    )?;
+    ensure!(
+        job["revision"] == revision,
+        "version_conflict: task changed while agent was active"
+    );
     Ok(())
 }
 fn worker(s: &Service, key: &str) -> Result<()> {
