@@ -6,6 +6,8 @@ mod delayed;
 mod inputs;
 mod names;
 mod ordered;
+mod packages;
+mod paths;
 mod recursion;
 use crate::{
     service::{self, files},
@@ -68,7 +70,7 @@ pub(crate) fn load(dir: &Path, name: &str) -> Result<Vec<u8>> {
         .and_then(|s| s.to_str())
         .unwrap_or("");
     let max = match ext {
-        "tex" | "bib" => 8 << 20,
+        "tex" | "bib" | "sty" | "cls" => 8 << 20,
         "png" | "jpg" | "jpeg" | "pdf" => 64 << 20,
         _ => bail!("unsupported runtime input type: {name}"),
     };
@@ -104,6 +106,7 @@ enum Mode<'a> {
 #[derive(Default)]
 struct Project {
     main: String,
+    template: Option<crate::aanda::Template>,
     files: BTreeMap<String, Vec<u8>>,
     nodes: Vec<Test>,
     prepared: BTreeMap<String, String>,
@@ -112,6 +115,9 @@ struct Project {
     recursive: BTreeSet<String>,
     delayed: BTreeMap<String, usize>,
     copies: BTreeMap<String, String>,
+    paths: BTreeMap<String, Vec<String>>,
+    commands: BTreeMap<String, String>,
+    dynamic: bool,
     bibs: Vec<String>,
     biber: bool,
     epoch: u64,
@@ -148,16 +154,17 @@ impl Project {
             let data = load(dir, name)?;
             total += data.len();
             ensure!(total <= 128 << 20, "runtime inputs exceed 128 MiB");
-            if name.ends_with(".tex") {
+            if name.ends_with(".tex") || name.ends_with(".sty") || name.ends_with(".cls") {
                 let src = std::str::from_utf8(&data)?;
                 ensure!(
                     !src.contains("^^") && !src.contains('\0'),
                     "unsafe TeX escapes"
                 );
+                let src = packages::source(name, src)?;
                 // Check every raw operation, including bodies removed by
                 // hook scheduling. Only the constructor is checked separately.
                 let clean = tex_syntax::visible(src)?.replace("\\csname", "\\QtName");
-                project.preflight(&clean)?;
+                project.preflight(&clean, true)?;
                 for cap in declared.captures_iter(&clean) {
                     flags.insert(cap[1].to_owned());
                 }
@@ -167,14 +174,32 @@ impl Project {
             }
             project.files.insert(name.to_owned(), data);
         }
+        project.commands = packages::normalize(&mut sources)?;
+        if project.dynamic {
+            paths::resolve(main, &mut sources, &project.files, &mut project.paths, true)
+                .context("unsafe path in runtime project")?;
+        }
         project.delayed = delayed::prepare(main, &mut sources)?;
         project.generated = names::project(main, &mut sources)?;
         for src in sources.values() {
             ensure!(!src.contains(recursion::TRAP), "reserved recursion control");
-            project.preflight(&tex_syntax::visible(src)?)?;
+            project.preflight(&tex_syntax::visible(src)?, true)?;
         }
         delayed::protected(&mut sources, &mut project.delayed)?;
         (project.calls, project.recursive) = calls::expand(&mut sources)?;
+        for src in sources.values_mut() {
+            packages::optionals(src)?;
+        }
+        if project.dynamic {
+            paths::resolve(
+                main,
+                &mut sources,
+                &project.files,
+                &mut project.paths,
+                false,
+            )
+            .context("unsafe path in expanded project")?;
+        }
         project.copies = inputs::specialize(main, &mut sources, project.files.len())?;
         let mut prepared_total = 0;
         for (name, src) in sources {
@@ -184,10 +209,15 @@ impl Project {
                 "prepared TeX project exceeds 128 MiB"
             );
             let clean = tex_syntax::visible(&src)?;
-            branches::collect(&name, &clean, &flags, &mut project.nodes)?;
+            let depth = if project.recursive.is_empty() {
+                48
+            } else {
+                recursion::DEPTH * 2
+            };
+            branches::collect_limited(&name, &clean, &flags, &mut project.nodes, depth)?;
+            project.preflight(&clean, false)?;
             if project.files.get(&name).map(Vec::as_slice) != Some(src.as_bytes()) {
                 ensure!(!src.contains("^^"), "unsafe expanded TeX escapes");
-                project.preflight(&clean)?;
                 project.prepared.insert(name, src);
             }
         }
@@ -195,13 +225,16 @@ impl Project {
             opt.allow_static
                 || !project.delayed.is_empty()
                 || !project.nodes.is_empty()
-                || !project.generated.is_empty(),
+                || !project.generated.is_empty()
+                || !project.paths.is_empty()
+                || !project.commands.is_empty(),
             "no runtime conditions found"
         );
         Ok(project)
     }
 
-    fn preflight(&mut self, clean: &str) -> Result<()> {
+    fn preflight(&mut self, clean: &str, preparing: bool) -> Result<()> {
+        self.dynamic |= clean.contains("\\IfFileExists");
         for link in tex_syntax::runtime_inputs(clean)? {
             self.biber |= link.biber;
             for path in link.names {
@@ -211,6 +244,21 @@ impl Project {
                 } else {
                     path
                 };
+                if preparing && path.contains(['\\', '#']) {
+                    ensure!(
+                        !matches!(
+                            link.kind,
+                            tex_syntax::Kind::Package
+                                | tex_syntax::Kind::Class
+                                | tex_syntax::Kind::BibStyle
+                        ) && !path.starts_with(['/', '~', '-'])
+                            && !path.contains([':', '$', '^'])
+                            && !path.split('/').any(|p| p == ".."),
+                        "unsafe path expression: {path}"
+                    );
+                    self.dynamic = true;
+                    continue;
+                }
                 safe_name(path)?;
             }
         }
@@ -248,7 +296,7 @@ impl Project {
                             !frozen.contains(recursion::TRAP),
                             "recursive call reached the runtime limit"
                         );
-                        frozen
+                        packages::finish(frozen)?
                     }
                 };
                 write(dir, name, src.as_bytes())?;
@@ -261,6 +309,9 @@ impl Project {
         let tmp = tempfile::tempdir()?;
         let root = tmp.path().canonicalize()?;
         self.stage(&root, mode)?;
+        if let Some(template) = &self.template {
+            template.stage(&root)?;
+        }
         service::render_runtime(
             &root,
             &self.main,
@@ -298,6 +349,12 @@ impl Resolve {
         Ok(true)
     }
     pub(crate) fn resolve(&self) -> Result<Value> {
+        self.resolve_with_template(None)
+    }
+    pub(crate) fn resolve_with_template(
+        &self,
+        template: Option<crate::aanda::Template>,
+    ) -> Result<Value> {
         ensure!(
             self.allow_engine,
             "--allow-engine is required for this trusted local document"
@@ -306,9 +363,24 @@ impl Resolve {
             self.output.file_name().is_some() && self.output.symlink_metadata().is_err(),
             "choose a new output directory"
         );
+        // Keep the stack budget independent of the OS default (notably
+        // Windows and background worker threads). The parser, replay and
+        // expander each have their own explicit depth and work limits.
+        std::thread::scope(|scope| {
+            std::thread::Builder::new()
+                .name("tex-resolve".into())
+                .stack_size(32 << 20)
+                .spawn_scoped(scope, || self.build(template))?
+                .join()
+                .map_err(|_| anyhow::anyhow!("runtime TeX worker failed"))?
+        })
+    }
+
+    fn build(&self, template: Option<crate::aanda::Template>) -> Result<Value> {
         let dest = parent(&self.output)?;
         let dir = parent(&self.main)?;
-        let project = Project::read(self, &dir)?;
+        let mut project = Project::read(self, &dir)?;
+        project.template = template;
         let input: BTreeMap<_, _> = project
             .files
             .iter()
@@ -337,7 +409,7 @@ impl Resolve {
         project.stage(&root, Mode::Frozen(&choices))?;
         let (reachable, docx) = service::verify_frozen(&root, &project.main, self.word)
             .context("validate selected TeX")?;
-        let (pdf, _, biber) = project
+        let (pdf, log, biber) = project
             .render(Mode::Frozen(&choices))
             .context("compile frozen TeX")?;
         ensure!(
@@ -365,13 +437,17 @@ impl Resolve {
         for name in project.copies.keys() {
             frozen.insert(name.clone(), hash(&load(&root, name)?));
         }
-        let report = json!({"contract":"quilltrace.tex-runtime/1","main":project.main,"epoch":project.epoch,
+        let mut report = json!({"contract":"quilltrace.tex-runtime/1","main":project.main,"epoch":project.epoch,
             "engine":"tectonic","offline":true,"observations":2,"status":"verified",
             "input_sha256":input,"frozen_sha256":frozen,"input_copies":project.copies,
-            "recursive_macros":project.recursive,"delayed_actions":project.delayed,"generated_names_in":project.generated, "macro_calls":project.calls,
+            "dynamic_paths":project.paths,"package_commands":project.commands,
+            "recursion_limit":recursion::DEPTH,"recursive_macros":project.recursive,"delayed_actions":project.delayed,"generated_names_in":project.generated, "macro_calls":project.calls,
             "prepared_sha256":project.prepared.iter().map(|(n,src)|(n,hash(src.as_bytes()))).collect::<BTreeMap<_,_>>(),
             "decisions":decisions,"reachable":reachable,"biber":biber,
             "original_pdf_sha256":expected,"pdf_sha256":hash(&pdf),"docx_sha256":docx.as_deref().map(hash)});
+        if let Some(template) = &project.template {
+            report["template"] = template.verify(&root, &project.main, &log)?;
+        }
         let body = serde_json::to_string_pretty(&report)?;
         write(&root, "runtime.json", body.as_bytes())?;
         ensure!(

@@ -1,0 +1,11 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{qtrules}[2026/12/17 Local example]
+\RequirePackage{etoolbox,xparse,xstring}
+\newbool{reviewed}
+\booltrue{reviewed}
+\AtBeginDocument{\section*{A reproducible reading}}
+\newrobustcmd{\rating}[1]{\ifboolexpr{bool {reviewed} and test {\ifnumcomp{#1}{>}{8}}}{upper}{lower}}
+\NewDocumentCommand{\reading}{O{Sample} m}{#1 is in the \rating{#2} band.}
+\NewDocumentCommand{\flagged}{s m}{\IfBooleanTF{#1}{Flagged}{Ordinary} reading #2.}
+\NewDocumentCommand{\reviewer}{o m}{\IfNoValueTF{#1}{Anonymous}{#1} reviewer #2.}
+\endinput

@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "PLOS Medicine", "article_type": "Research article, format-free combined PDF", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://journals.plos.org/plosmedicine/s/submission-guidelines", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["pdf"], "source_ids": ["guide"]},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["Provide the complete title page and a clear research abstract for editorial assessment."], "avoid": [], "evidence_expectations": ["Abstract and title"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Place the research question in context."], "avoid": [], "evidence_expectations": ["Related literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain how the results were obtained."], "avoid": [], "evidence_expectations": ["Methods and supporting material"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Tie the findings to underlying evidence."], "avoid": [], "evidence_expectations": ["Tables, figures or data"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Interpret the findings within their scope."], "avoid": [], "evidence_expectations": ["Claims tied to results"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "cover", "role": "cover_letter", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf", ".doc", ".docx", ".rtf"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["guide"], "source_locator": "Title page"},
+      {"area": "abstract", "status": "known", "source_ids": ["guide"], "source_locator": "Abstract"},
+      {"area": "body", "status": "known", "source_ids": ["guide"], "source_locator": "Headings"},
+      {"area": "required_sections", "status": "known", "source_ids": ["guide"], "source_locator": "Manuscript Organization"},
+      {"area": "figures", "status": "known", "source_ids": ["guide"], "source_locator": "Format-free initial submission"},
+      {"area": "tables", "status": "known", "source_ids": ["guide"], "source_locator": "Figures and Tables"},
+      {"area": "references", "status": "known", "source_ids": ["guide"], "source_locator": "References"},
+      {"area": "attachments", "status": "known", "source_ids": ["guide"], "source_locator": "Format-free initial submission"},
+      {"area": "required_materials", "status": "known", "source_ids": ["guide"], "source_locator": "Format-free initial submission"}
+    ],
+    "rules": [
+      {"id": "title-present", "area": "title", "metric": "word_count", "scope": "title", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title page", "remediation": "Provide the article title."},
+      {"id": "abstract-present", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Provide the research abstract."},
+      {"id": "title-size", "area": "title", "metric": "characters_with_spaces", "scope": "title", "operator": "max", "limit": 200, "unit": "characters", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Title", "remediation": "At revision use a full title within 200 characters."},
+      {"id": "short-title", "area": "title", "metric": "characters_with_spaces", "scope": "short_title", "operator": "max", "limit": 70, "unit": "characters", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Title", "remediation": "At revision include a running title within 70 characters."},
+      {"id": "preferred-length", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "max", "limit": 300, "unit": "words", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Aim for 300 words or fewer."},
+      {"id": "revision-length", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "max", "limit": 500, "unit": "words", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "At revision check the 500-word maximum."},
+      {"id": "abstract-labels", "area": "abstract", "metric": "abstract_labels", "scope": "abstract", "operator": "required", "limit": ["Background", "Methods and Findings", "Conclusions"], "unit": "labels", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "For revision identify all three parts in order. Explain limitations in Methods and Findings."},
+      {"id": "heading-depth", "area": "body", "metric": "count", "scope": "section_depth", "operator": "max", "limit": 3, "unit": "levels", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Headings", "remediation": "At revision limit headings to three levels."},
+      {"id": "footnotes", "area": "body", "metric": "count", "scope": "footnotes", "operator": "max", "limit": 0, "unit": "markers", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Footnotes", "remediation": "Remove footnotes for the formatted revision."},
+      {"id": "parts", "area": "required_sections", "metric": "section_order", "scope": "required_sections", "operator": "required", "limit": ["Introduction", "Methods", "Results", "Discussion"], "unit": "headings", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Manuscript Organization", "remediation": "Verify the research article structure for the formatted revision."},
+      {"id": "plos_title", "area": "title", "metric": "confirmation", "scope": "title", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Format-free initial submission", "remediation": "Confirm all authors appear on the title page. Provide corresponding author details in the submission form.", "confirmation_id": "plos_title"},
+      {"id": "plos_findings", "area": "abstract", "metric": "confirmation", "scope": "abstract", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Methods and Findings", "remediation": "Review design, main outcomes, precision, limitations and relevant registration details.", "confirmation_id": "plos_findings"},
+      {"id": "plos_figures", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Format-free initial submission", "remediation": "Include every figure in the combined initial PDF for this route.", "confirmation_id": "plos_figures"},
+      {"id": "plos_tables", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Figures and Tables", "remediation": "Verify legible tables and their citations. For revision place tables just after their first citation.", "confirmation_id": "plos_tables"},
+      {"id": "plos_refs", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "References", "remediation": "Check the references and prepare the journal style for revision.", "confirmation_id": "plos_refs"},
+      {"id": "plos_attachments", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Format-free initial submission", "remediation": "Include any supporting material in this combined PDF. Verify the separate cover letter.", "confirmation_id": "plos_attachments"},
+      {"id": "plos_full", "area": "required_sections", "metric": "confirmation", "scope": "required_sections", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Format-free full submission", "remediation": "Prepare data availability, ethical approvals and trial registration details when applicable for the next stage.", "confirmation_id": "plos_full"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper", "cover"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Format-free initial submission", "remediation": "Supply the files specified for this submission route."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Format-free initial submission", "remediation": "Verify current guidance, submission type, author approvals, declarations and correspondence between the checked source and submitted files.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

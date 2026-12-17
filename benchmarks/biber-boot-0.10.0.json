@@ -1,0 +1,81 @@
+{
+  "guest": "Ubuntu 22.04.5 LTS aarch64",
+  "kernel": "5.15.0-203-generic",
+  "systemd": {
+    "Result": "success",
+    "ExecMainStartTimestamp": "Thu 2026-12-17 19:27:09 CST",
+    "ExecMainExitTimestamp": "Thu 2026-12-17 19:27:50 CST",
+    "ExecMainStatus": "0",
+    "User": "qtcheck",
+    "UnitFileState": "enabled"
+  },
+  "exe_sha256": "3eba1412cd3d21a76d5503a36264a7573b4dd254734eac971fcc2edcfa57c924",
+  "worker_boot_matches": true,
+  "started_at": "2026-12-17T11:27:10.163460418+00:00",
+  "finished_at": "2026-12-17T11:27:50.169023100+00:00",
+  "cycles": [
+    [
+      "updated",
+      "generated"
+    ],
+    [
+      "unchanged",
+      "reused"
+    ]
+  ],
+  "exports": {
+    "2025": {
+      "pdf_sha256": "7da7fd9f693a7811f2b6df75695c18ef6ab26f26da90855fc9437abdcf46f077",
+      "docx_sha256": "eb4f0aa7d4f5a77021aa873e081fdfd1908071553f8540f87a787dc2d0c5c2c6",
+      "receipt_sha256": "c3a21f2ea08e719efbbffd7ce402ada267ed5a9489c6aa4648d5b739ec33ce4a",
+      "revision": "5f4be82e0aeef27826ce6e5f82520c728e864badfcf2e6e783da67ac8d8c30c0"
+    },
+    "2026": {
+      "pdf_sha256": "5a01bca9406cc8a3fa0fe159c2bd7dffae086bdde9a084ea5453314beae3fd21",
+      "docx_sha256": "c6ab8f58435427cce92c0f7aadf179c4263c3ef53ce4584d91bb1d3b99667f4f",
+      "receipt_sha256": "c282d93d6ee0cb99f3db57c2c95deb7d6d1aea700fd5a9e54f7136e375e768dd",
+      "revision": "3bca26b47fd44572860153b8b09d9feaad5db67efc0643ec6761a90822178074"
+    }
+  },
+  "second_restart": {
+    "boot_id_sha256": "4009db4aa3a6ed2f7e3e0b012c835be04bbad9c28aa7144d5214f7ba2520170b",
+    "started_at": "2026-12-17T11:28:22.048349419+00:00",
+    "finished_at": "2026-12-17T11:28:52.907848636+00:00",
+    "cycles": [
+      [
+        "unchanged",
+        "reused"
+      ],
+      [
+        "unchanged",
+        "reused"
+      ]
+    ],
+    "retained_revision": "3bca26b47fd44572860153b8b09d9feaad5db67efc0643ec6761a90822178074"
+  },
+  "before_boot_id_sha256": "baa217cdfb0ef6fdc404f9b5845d877bf85f08e3dce666af182280fea6747793",
+  "after_boot_id_sha256": "17442bff34cf4212b3ba6beb8dac84132f76c50fe1f6a4ce85d523c3077fb096",
+  "version": "0.10.0",
+  "fixture": "Fictional bibliography. Same approved HTTPS URL, synthetic 2025 baseline and public 2026 fixture.",
+  "tools": {
+    "Tectonic": "0.17.0",
+    "Biber": "2.17",
+    "Pandoc": "3.15"
+  },
+  "verified_text": [
+    "Zero reached.",
+    "Reading command available.",
+    "Control is in the upper band.",
+    "Anonymous reviewer 1.",
+    "External reviewer 2.",
+    "Width check passed."
+  ],
+  "readback": {
+    "pdf": "pdftotext",
+    "docx": "pandoc -t plain",
+    "years": [
+      "2025",
+      "2026"
+    ]
+  }
+}

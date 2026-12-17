@@ -1,4 +1,5 @@
 //! A single native process for local paper tasks and check commands.
+mod aanda;
 mod bib_watch;
 mod documents;
 mod evidence;
@@ -40,6 +41,8 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Compile a trusted A&A v9.4 paper offline and check author placement in the PDF.
+    AandaBuild(aanda::Build),
     /// Import pinned HTTPS biblatex resources into an offline TeX project.
     BiberImport(remote_bib::Import),
     /// Verify, refresh, monitor or restore a previously imported bibliography.
@@ -166,6 +169,7 @@ fn run() -> Result<u8> {
     keep_standard_pipes_local().context("isolating standard pipes from child processes")?;
     let mut failure = 1;
     let ok = match Cli::parse().command {
+        Action::AandaBuild(a) => a.run(),
         Action::BiberImport(a) => a.run(),
         Action::BiberRefresh(a) => a.run(),
         Action::BiberWatch(a) => a.run(),

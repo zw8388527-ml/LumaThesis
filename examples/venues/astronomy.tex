@@ -1,24 +1,42 @@
-% Syntax example only. Actual typesetting requires the A&A class aa.cls.
+% Fictional data and addresses for the A&A v9.4 layout test.
 \documentclass{aa}
+\usepackage{graphicx}
+\usepackage{txfonts}
 \begin{document}
 \title{Interval checks for a synthetic observing log}
-\author{Example Author}
-\institute{Example Observatory}
+\author{A. Meridian\inst{1}\corrauth{meridian@example.org}
+   \and B. Transit\inst{2}\email{transit@example.org}}
+\institute{Example Observatory, North Station
+   \and Example Observatory, South Station}
 \date{}
 \abstract
-  {}
-  {We ask whether a shared offset affects intervals.}
+  {Two instruments may record the same event with a clock offset.}
+  {We test whether an offset applied to both readings changes the interval.}
   {We add one minute to two simulated observation times.}
   {The separation stays at four minutes.}
   {A common offset cancels when computing a difference.}
-\keywords{methods: numerical - time - techniques: miscellaneous}
+\keywords{methods: analytical -- time -- techniques: miscellaneous}
 \maketitle
+
 \section{Introduction}
-This example uses fictional readings.
+This synthetic log separates a common clock offset from a change in
+the measured interval. We use two fictional observations of the same
+field. Both times refer to a single clock and a common origin.
+
 \section{Methods}
-The times in minutes are two and six.
+The first exposure begins two minutes after the start of the log and
+the second begins six minutes after the start. For a constant offset
+$c$, the adjusted interval is
+\begin{equation}
+  \Delta t = (t_2 + c) - (t_1 + c) = t_2 - t_1 .
+\end{equation}
+
 \section{Results}
-The adjusted times are three and seven.
+With $c=1$ minute the adjusted times are three and seven minutes.
+The interval is four minutes in both logs, as predicted.
+
 \section{Conclusions}
-No real observations are involved.
+The check detects a change in the separation between exposures.
+A common shift of both timestamps remains invisible to this test.
+A drifting clock would require a separate calibration.
 \end{document}

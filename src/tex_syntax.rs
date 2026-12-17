@@ -106,7 +106,7 @@ fn block(bytes: &[u8], pos: &mut usize, open: u8, close: u8) -> Result<Range<usi
     bail!("unclosed TeX argument")
 }
 
-fn kind(command: &str) -> Result<Option<Kind>> {
+pub(crate) fn kind(command: &str) -> Result<Option<Kind>> {
     use Kind::*;
     let kind = match command {
         "input" => Input,
@@ -134,7 +134,12 @@ fn kind(command: &str) -> Result<Option<Kind>> {
 
     Ok(Some(kind))
 }
-fn arg_range(bytes: &[u8], command: &str, kind: Kind, pos: &mut usize) -> Result<Range<usize>> {
+pub(crate) fn arg_range(
+    bytes: &[u8],
+    command: &str,
+    kind: Kind,
+    pos: &mut usize,
+) -> Result<Range<usize>> {
     use Kind::*;
     let mut pos0 = *pos;
     if bytes.get(pos0) == Some(&b'*') {
@@ -313,6 +318,32 @@ impl Definition {
     }
 
     pub(crate) fn apply(&self, text: &str, pos: &mut usize) -> Result<String> {
+        self.substitute(text, pos, false)
+    }
+
+    // Runtime expansion serializes a token stream back to TeX. Joining
+    // \directory and "name" must never create a new control \directoryname.
+    pub(crate) fn apply_runtime(&self, text: &str, pos: &mut usize) -> Result<String> {
+        self.substitute(text, pos, true)
+    }
+
+    fn substitute(&self, text: &str, pos: &mut usize, runtime: bool) -> Result<String> {
+        fn separate(out: &mut String, right: &str) {
+            if !right.starts_with(|c: char| c.is_ascii_alphabetic() || c == '@') {
+                return;
+            }
+            let mut suffix = out.bytes().rev().take(257).peekable();
+            let mut letters = 0;
+            while suffix
+                .next_if(|b| b.is_ascii_alphabetic() || *b == b'@')
+                .is_some()
+            {
+                letters += 1;
+            }
+            if letters > 0 && suffix.next() == Some(b'\\') {
+                out.push(' ');
+            }
+        }
         let bytes = text.as_bytes();
         let mut args = Vec::new();
         if let Some(default) = self.default.as_ref() {
@@ -341,7 +372,14 @@ impl Definition {
                     index > 0 && index as usize <= args.len(),
                     "invalid TeX parameter number"
                 );
-                out.push_str(args[index as usize - 1]);
+                let value = args[index as usize - 1];
+                if runtime {
+                    separate(&mut out, value);
+                }
+                out.push_str(value);
+                if runtime {
+                    separate(&mut out, body.as_str());
+                }
             } else if ch == '\\' {
                 out.push(ch);
                 if let Some(c) = body.next() {

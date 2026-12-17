@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "Conservation Physiology", "article_type": "Research Article, flexible initial submission as PDF", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://academic.oup.com/conphys/pages/General_Instructions", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["pdf"], "source_ids": ["guide"]},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["Explain the biological and conservation relevance of the findings for a broad audience."], "avoid": [], "evidence_expectations": ["Abstract and title"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Place the research question in context."], "avoid": [], "evidence_expectations": ["Related literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain how the results were obtained."], "avoid": [], "evidence_expectations": ["Methods and supporting material"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Tie the findings to underlying evidence."], "avoid": [], "evidence_expectations": ["Tables, figures or data"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Interpret the findings within their scope."], "avoid": [], "evidence_expectations": ["Claims tied to results"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "supplement", "role": "supplementary_file", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf", ".zip", ".docx", ".xlsx"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["guide"], "source_locator": "Title Page"},
+      {"area": "abstract", "status": "known", "source_ids": ["guide"], "source_locator": "Abstract"},
+      {"area": "body", "status": "known", "source_ids": ["guide"], "source_locator": "New submissions"},
+      {"area": "required_sections", "status": "known", "source_ids": ["guide"], "source_locator": "Research Articles, Toolbox"},
+      {"area": "figures", "status": "known", "source_ids": ["guide"], "source_locator": "New submissions"},
+      {"area": "tables", "status": "known", "source_ids": ["guide"], "source_locator": "Tables"},
+      {"area": "references", "status": "known", "source_ids": ["guide"], "source_locator": "References"},
+      {"area": "attachments", "status": "known", "source_ids": ["guide"], "source_locator": "New submissions"},
+      {"area": "required_materials", "status": "known", "source_ids": ["guide"], "source_locator": "New submissions"}
+    ],
+    "rules": [
+      {"id": "title-present", "area": "title", "metric": "word_count", "scope": "title", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title Page", "remediation": "Provide the article title."},
+      {"id": "abstract-present", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Provide the research abstract."},
+      {"id": "line-numbers", "area": "body", "metric": "count", "scope": "line_number_markers", "operator": "min", "limit": 1, "unit": "markers", "verification": "advisory", "source_ids": ["guide"], "source_locator": "New submissions", "remediation": "Inspect the final document for mandatory continuous line numbering, including when numbering is added outside TeX."},
+      {"id": "abstract-size", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "max", "limit": 300, "unit": "words", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Prepare one English abstract of up to 300 words before revision."},
+      {"id": "abstract-paragraphs", "area": "abstract", "metric": "count", "scope": "abstract_paragraphs", "operator": "exact", "limit": 1, "unit": "paragraphs", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "For revision use one paragraph for the English abstract."},
+      {"id": "abstract-citations", "area": "abstract", "metric": "count", "scope": "abstract_citations", "operator": "max", "limit": 0, "unit": "markers", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "For revision check that the English abstract avoids citations."},
+      {"id": "terms-min", "area": "title", "metric": "count", "scope": "keywords", "operator": "min", "limit": 3, "unit": "terms", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Keywords", "remediation": "For revision place at least three terms under the abstract."},
+      {"id": "terms-max", "area": "title", "metric": "count", "scope": "keywords", "operator": "max", "limit": 10, "unit": "terms", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Keywords", "remediation": "For revision keep the keyword list within ten terms."},
+      {"id": "lay-summary-present", "area": "title", "metric": "word_count", "scope": "lay_summary", "operator": "min", "limit": 1, "unit": "words", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Lay Summary", "remediation": "Include a plain-language summary on the title page for revision."},
+      {"id": "lay-summary-length", "area": "title", "metric": "word_count", "scope": "lay_summary", "operator": "max", "limit": 50, "unit": "words", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Lay Summary", "remediation": "Aim for about fifty words in the lay summary. This is not a strict maximum."},
+      {"id": "parts", "area": "required_sections", "metric": "section_order", "scope": "required_sections", "operator": "required", "limit": ["Introduction", "Materials and Methods", "Results", "Discussion"], "unit": "headings", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Research Articles, Toolbox", "remediation": "Review the structure and relevant ethics declarations before revision."},
+      {"id": "cp_numbering", "area": "body", "metric": "confirmation", "scope": "body", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "New submissions", "remediation": "Confirm continuous line numbering on every page of the initial manuscript and check English usage.", "confirmation_id": "cp_numbering"},
+      {"id": "cp_authors", "area": "title", "metric": "confirmation", "scope": "title", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Title Page", "remediation": "Check corresponding author ORCID links and title page details, including the total word count.", "confirmation_id": "cp_authors"},
+      {"id": "cp_figures", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "New submissions", "remediation": "Verify all images are adequate for review. Prepare alternative text and legends for revision.", "confirmation_id": "cp_figures"},
+      {"id": "cp_tables", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Tables", "remediation": "Review table legibility, units and definitions of abbreviations in legends.", "confirmation_id": "cp_tables"},
+      {"id": "cp_refs", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "References", "remediation": "Verify the literature cited and prepare references for the revision style.", "confirmation_id": "cp_refs"},
+      {"id": "cp_extra", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "New submissions", "remediation": "Supply supplementary files separately from the initial manuscript.", "confirmation_id": "cp_extra"},
+      {"id": "cp_ethics", "area": "required_sections", "metric": "confirmation", "scope": "required_sections", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Ethical Declarations", "remediation": "Review all approvals and applicable ethical declarations in Materials and Methods.", "confirmation_id": "cp_ethics"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "New submissions", "remediation": "Supply the files specified for this submission route."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "New submissions", "remediation": "Verify current guidance, submission type, author approvals, declarations and correspondence between the checked source and submitted files.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

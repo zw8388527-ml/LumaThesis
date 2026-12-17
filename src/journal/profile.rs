@@ -2,6 +2,15 @@ use super::*;
 
 #[derive(Clone, Copy, clap::ValueEnum)]
 pub enum Venue {
+    #[value(alias = "research-notes-of-the-aas")]
+    Rnaas,
+    #[value(alias = "bg")]
+    Biogeosciences,
+    #[value(alias = "journal-of-statistical-software")]
+    Jss,
+    PlosMedicine,
+    #[value(alias = "conphys")]
+    ConservationPhysiology,
     #[value(alias = "physical-review-letters")]
     Prl,
     #[value(alias = "physical-review-b")]
@@ -30,6 +39,13 @@ pub enum Venue {
 impl Venue {
     pub(super) fn source(self) -> &'static str {
         match self {
+            Self::Rnaas => include_str!("../../examples/venues/rnaas.json"),
+            Self::Biogeosciences => include_str!("../../examples/venues/biogeosciences.json"),
+            Self::Jss => include_str!("../../examples/venues/jss.json"),
+            Self::PlosMedicine => include_str!("../../examples/venues/plos-medicine.json"),
+            Self::ConservationPhysiology => {
+                include_str!("../../examples/venues/conservation-physiology.json")
+            }
             Self::Prl => include_str!("../../examples/venues/prl.json"),
             Self::Prb => include_str!("../../examples/venues/prb.json"),
             Self::Aanda => include_str!("../../examples/venues/aanda.json"),
@@ -332,6 +348,17 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                             | "abstract_displays"
                             | "aanda_abstract"
                             | "aanda_keywords"
+                            | "aanda_class"
+                            | "aanda_correspondents"
+                            | "aanda_author_orcids"
+                            | "jss_class"
+                            | "jss_addresses"
+                            | "jss_plain_metadata"
+                            | "jss_keywords"
+                            | "invalid_labels"
+                            | "section_depth"
+                            | "short_summary_paragraphs"
+                            | "short_summary_list_items"
                             | "joss_metadata"
                             | "key_points"
                             | "longest_key_point"
@@ -344,6 +371,7 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                         scope,
                         "title"
                             | "short_title"
+                            | "short_summary"
                             | "abstract"
                             | "author_summary"
                             | "significance_statement"
@@ -392,6 +420,14 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                     && limit.as_u64().is_some_and(|n| n > 0)
                     && verification == "machine_verifiable",
                 format!("{label} requires a positive integer maximum for aps_counts."),
+            ),
+            "rnaas_word_count" => a.require(
+                operator == "max"
+                    && scope == "rnaas_counts"
+                    && area == "body"
+                    && limit.as_u64().is_some_and(|n| n > 0)
+                    && verification == "machine_verifiable",
+                format!("{label} requires a positive integer maximum for rnaas_counts."),
             ),
             "agu_publication_units" => a.require(
                 operator == "max"

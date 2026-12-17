@@ -4,7 +4,7 @@ pub(crate) mod files;
 mod host;
 mod kernel;
 mod legacy_api;
-pub(crate) use legacy_api::{render_runtime, verify_frozen};
+pub(crate) use legacy_api::{read_runtime_pdf, render_runtime, verify_frozen};
 mod migration;
 mod production;
 mod protocol;

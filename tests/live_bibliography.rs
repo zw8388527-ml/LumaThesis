@@ -22,6 +22,10 @@ fn run(dir: &Path, program: &str, args: &[&str]) -> String {
 }
 
 fn import(dir: &Path) -> String {
+    import_source(dir, include_str!("../examples/remote-biber/runtime.tex"))
+}
+
+fn import_source(dir: &Path, source: &str) -> String {
     let pins = include_str!("../examples/remote-biber/pins.json");
     let mapping: std::collections::BTreeMap<String, String> = serde_json::from_str(pins).unwrap();
     let digest = mapping.values().next().unwrap();
@@ -32,11 +36,7 @@ fn import(dir: &Path) -> String {
         include_str!("../examples/journal/refs.bib").replace("\r\n", "\n"),
     )
     .unwrap();
-    fs::write(
-        dir.join("runtime.tex"),
-        include_str!("../examples/remote-biber/runtime.tex"),
-    )
-    .unwrap();
+    fs::write(dir.join("runtime.tex"), source).unwrap();
     fs::write(dir.join("pins.json"), pins).unwrap();
     let result = |command| {
         let mut args = vec![command];
@@ -50,6 +50,64 @@ fn import(dir: &Path) -> String {
     assert_eq!(report["sources"][0]["file"], file);
     assert_eq!(report["key_count"], 1);
     file
+}
+
+#[test]
+#[ignore = "requires cached Tectonic, Biber, Poppler and Pandoc"]
+fn rebuild_resolves_a_dynamic_chapter_inside_the_authorized_class_and_package() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/runtime-tex");
+    let biblatex = include_str!("../examples/remote-biber/runtime.tex")
+        .lines()
+        .skip(1)
+        .take(2)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let main = include_str!("../examples/runtime-tex/deep.tex")
+        .replace(
+            r"\begin{document}",
+            &format!("{biblatex}\n\\begin{{document}}"),
+        )
+        .replace(
+            r"\end{document}",
+            r"\newpage
+Reference~\cite{fixture}.
+\printbibliography
+\end{document}",
+        );
+    import_source(dir, &main);
+    let mut cmd = vec!["biber-refresh"];
+    cmd.extend(ARGS);
+    cmd.extend(["--rebuild", "--allow-engine"]);
+    fs::create_dir(dir.join("chapters")).unwrap();
+    for name in ["qtreading.cls", "qtrules.sty", "chapters/observations.tex"] {
+        fs::copy(example.join(name), dir.join(name)).unwrap();
+        cmd.extend(["--include", name]);
+    }
+    let refresh = || serde_json::from_str::<Value>(&run(dir, EXE, &cmd)).unwrap();
+    let first = refresh();
+    let build = &first["build"];
+    assert_eq!(build["status"], "generated");
+    for text in [
+        run(dir, "pdftotext", &[build["pdf"].as_str().unwrap(), "-"]),
+        run(
+            dir,
+            "pandoc",
+            &["-t", "plain", build["docx"].as_str().unwrap()],
+        ),
+    ] {
+        let content = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        for token in [
+            "Zero reached.",
+            "Sample is in the lower band.",
+            "External reviewer 2.",
+            "2026",
+        ] {
+            assert!(content.contains(token), "{content}");
+        }
+    }
+    assert_eq!(refresh()["build"]["status"], "reused");
 }
 
 #[test]

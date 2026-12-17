@@ -63,3 +63,55 @@ quilltrace biber-watch startup uninstall --output local.tex --scope boot
 - 启动前检查可执行文件、原稿、授权清单、初始回执、额外附件、账户、路径和启动选项。经验证的活动书目允许正常切换。程序升级、工具路径变化或授权材料改变后，请先停止并卸载原登记，再审核和登记新版本。输入不符时在联网和构建前退出，尚未进入监听阶段的错误请查看系统服务日志。
 - 文件或任务重名时不会覆盖。手动修改管理器中的定义可能导致拒绝卸载，请用系统管理工具核对。若项目目录已经移动，可在 `--output` 指定登记时的原始规范绝对路径来定位旧任务。
 - macOS 使用 Apple 推荐的[按用户或系统管理进程](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)方式。Linux 采用 [systemd 单元及启用链接](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html)管理，系统任务使用 [User 运行身份](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)。登录任务由用户管理器启动，其生命周期受系统登录和驻留设置影响。QuillTrace 不改动这些设置。
+
+## 怎样确认服务在这次开机后自行启动
+
+`startup status` 检查登记。`biber-watch status` 返回实际运行记录。由系统管理入口启动的任务会记录 `startup.label`、`startup.scope` 与核实过的 `startup.account`。直接用 `biber-watch start` 启动的工作进程在这里返回 null。手动执行系统任务也会产生记录，因此还应比对系统启动时间、任务调度日志、生成文件和书目变更。
+
+### Linux 实测与复核
+
+在 Ubuntu 22.04.5 LTS ARM64 虚拟机中，测试前用一个不能交互登录的普通账户生成标为 2025 年的虚构基线书目及两份文档。之后由管理员登记两轮联网检查，使用固定 GitHub 提交中的 2026 年虚构样例。重启前未手动启动服务。重启后，systemd 按原账户加载服务，第一轮更新书目并生成 PDF、DOCX，第二轮复用相同的文档。分别用 pdftotext 与 Pandoc 回读两份文档的年份并核对摘要。
+
+[0.10.0 实测记录](benchmarks/biber-boot-0.10.0.json)保留系统启动标识的 SHA-256、进程状态、两轮检查、文件摘要与回读条件。发布构建复测时，稿件还包含 160 步递归、动态子文件和本地类与宏包。第二次重启后，两轮都复用了更新后的书目和文档。
+
+联网的系统级任务在 [network-online.target](https://systemd.io/NETWORK_ONLINE/) 之后调度，可能增加等待时间。此目标无法保证远端可达。离线或用户登录任务不增加这个依赖。Linux 上能读到内核启动标识时，状态中还会记录 `startup.boot_id`。以下命令仅查看已有配置和运行记录。先保存重启前的标识，然后在测试环境重启后再次读取，确认标识已改变且与本次服务记录相同。请将示意名称换成登记结果中的 `label`。
+
+~~~sh
+cat /proc/sys/kernel/random/boot_id
+systemctl show '任务名称.service' -p User -p ExecMainStartTimestamp -p Result -p ExecMainStatus
+journalctl -b -u '任务名称.service'
+quilltrace biber-watch status --output /srv/paper/local.tex
+~~~
+
+### Windows 可重复的重启验证
+
+请在允许重启的专用测试机上，使用管理员 PowerShell 7.2 或更高版本，进入此版本源码根目录。测试创建独立的 Program Files 子目录，仅给 LocalService 程序读取执行权限和样稿目录修改权限。不会更改现有项目或自动重启电脑。联网的开机触发器延迟 30 秒，给网络连接留出准备时间。
+
+1. 用 `Exercise` 注册临时开机任务，调用[任务计划程序运行接口](https://learn.microsoft.com/en-us/windows/win32/taskschd/registeredtask-run)，核实身份、状态和退出码，随后移除任务和临时样稿。该模式无需重启。省略 `-AllowNetwork` 时只核对离线基线。
+
+~~~powershell
+$exe = 'C:\Program Files\QuillTrace\quilltrace.exe'
+.\scripts\biber-reboot.ps1 -Mode Exercise -Exe $exe -AllowNetwork
+~~~
+
+2. 真正重启前先用 `Prepare` 登记任务。请为下方参数填入受信任、LocalService 可以读取执行的 Tectonic、Biber、Pandoc 和 pdftotext 所在目录。缓存应与 Tectonic 版本匹配，并已具备 article、biblatex 等资源。脚本会将缓存复制到测试目录。只对已审阅的项目开启网络、编译和自动接受书目更新。
+
+~~~powershell
+$tools = @('C:\Tools\TeX', 'C:\Tools\Pandoc', 'C:\Tools\Poppler\bin')
+.\scripts\biber-reboot.ps1 -Mode Prepare -Exe $exe -ToolPath $tools -TectonicCache 'C:\Tools\TeXCache' -AllowNetwork -AllowEngine
+~~~
+
+3. 保存输出的 32 位测试 ID。正常重启测试机，不手动运行计划任务。重启后用管理员 PowerShell 在相同源码目录执行下列命令。检查阶段不会启动任务，若本次系统启动时间早于登记或没有新任务记录，验证会失败。
+
+~~~powershell
+$id = '替换为测试 ID'
+.\scripts\biber-reboot.ps1 -Mode Check -TestId $id
+~~~
+
+4. 检查器会核对 LocalService 身份、任务时间与退出码、两轮更新及复用记录、文件摘要、PDF 和 Word 中的 2026 年文献。需要保留报告时，先复制生成目录。运行下列命令清除该 ID 的测试任务和测试目录，含缓存、报告与样稿。若任务仍在写入，请等待结束再清理。
+
+~~~powershell
+.\scripts\biber-reboot.ps1 -Mode Cleanup -TestId $id
+~~~
+
+测试使用同一条虚构文献，先将本地年份设为 2025，再读取固定 GitHub 地址的 2026 样例。真实论文的编辑质量和引用准确性需要作者复核。

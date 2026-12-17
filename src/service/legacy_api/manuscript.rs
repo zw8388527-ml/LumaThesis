@@ -6,7 +6,7 @@ use super::*;
 use crate::tex_syntax as syntax;
 use project::Project;
 use regex::Regex;
-pub(crate) use runtime::{render_runtime, verify_frozen};
+pub(crate) use runtime::{read_runtime_pdf, render_runtime, verify_frozen};
 use std::{
     collections::HashSet,
     process::{Command, Stdio},

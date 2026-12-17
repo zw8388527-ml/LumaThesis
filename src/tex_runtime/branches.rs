@@ -55,6 +55,78 @@ fn token(s: &str, pos: usize) -> Result<usize> {
     }
 }
 
+// Number of operands before the two braced alternatives. Let the actual
+// kernel or package evaluate these, including tests nested in \ifboolexpr.
+pub(super) fn arguments(cmd: &str) -> usize {
+    match cmd {
+        "ifthenelse" | "IfFileExists" | "ifdef" | "ifundef" | "ifdefempty" | "ifdefvoid"
+        | "ifdefmacro" | "ifdefparam" | "ifdefprotected" | "ifdefltxprotect" | "ifcsdef"
+        | "ifcsundef" | "ifcsempty" | "ifcsvoid" | "ifcsmacro" | "ifcsparam" | "ifcsprotected"
+        | "ifcsltxprotect" | "ifblank" | "ifstrempty" | "iftoggle" | "ifbool" | "ifboolexpr"
+        | "ifnumodd" | "IfBooleanTF" | "IfNoValueTF" | "IfValueTF" | "IfBlankTF"
+        | "IfPackageLoadedTF" | "IfClassLoadedTF" | "@ifundefined" | "@ifpackageloaded"
+        | "@ifclassloaded" | "IfInteger" | "IfDecimal" | "IfFormatAtLeastTF" | "IfHookExistsTF"
+        | "IfHookEmptyTF" | "ifltxcounter" | "ifdefcounter" | "ifcscounter" | "ifdefdimen"
+        | "ifcsdimen" | "ifdeflength" | "ifcslength" => 1,
+        "ifdefstring"
+        | "ifcsstring"
+        | "ifstrequal"
+        | "ifdefstrequal"
+        | "ifcsequal"
+        | "ifdefequal"
+        | "ifcsstrequal"
+        | "ifinlist"
+        | "ifinlistcs"
+        | "ifnumequal"
+        | "ifnumgreater"
+        | "ifnumless"
+        | "ifdimequal"
+        | "ifdimgreater"
+        | "ifdimless"
+        | "IfStrEq"
+        | "IfEq"
+        | "IfSubStr"
+        | "IfBeginWith"
+        | "IfEndWith"
+        | "IfPackageLoadedWithOptionsTF"
+        | "IfClassLoadedWithOptionsTF"
+        | "IfPackageAtLeastTF"
+        | "IfClassAtLeastTF"
+        | "@ifpackagewith"
+        | "@ifclasswith"
+        | "@ifpackagelater"
+        | "@ifclasslater" => 2,
+        "ifnumcomp" | "ifdimcomp" => 3,
+        _ => 0,
+    }
+}
+
+// etoolbox can take a command token directly (e.g. \ifdefmacro\foo).
+// Do not mistake a predicate operand for an invocation of that command.
+pub(super) fn controls(cmd: &str) -> usize {
+    match cmd {
+        "ifdefequal" | "ifdefstrequal" => 2,
+        "ifdef" | "ifundef" | "ifdefempty" | "ifdefvoid" | "ifdefmacro" | "ifdefparam"
+        | "ifdefprotected" | "ifdefltxprotect" | "ifdefstring" | "ifdefcounter" | "ifdefdimen"
+        | "ifdeflength" => 1,
+        _ => 0,
+    }
+}
+
+pub(super) fn control_arg(s: &str, pos: &mut usize) -> Result<()> {
+    *pos = skip(s, *pos);
+    if s[*pos..].starts_with('{') {
+        group(s, pos)?;
+    } else {
+        ensure!(
+            s[*pos..].starts_with('\\'),
+            "expected a runtime control operand"
+        );
+        *pos = token(s, *pos)?;
+    }
+    Ok(())
+}
+
 fn predicate(cmd: &str, s: &str, start: usize) -> Result<usize> {
     let pos = match cmd {
         "ifnum" | "ifdim" => {
@@ -127,6 +199,7 @@ struct Parser<'a> {
     name: &'a str,
     nodes: &'a mut Vec<Test>,
     flags: &'a BTreeSet<String>,
+    max_depth: usize,
 }
 
 impl Parser<'_> {
@@ -187,7 +260,10 @@ impl Parser<'_> {
         limit: usize,
         depth: usize,
     ) -> Result<(usize, usize, String)> {
-        ensure!(depth <= 48, "runtime conditions nested too deeply");
+        ensure!(
+            depth <= self.max_depth,
+            "runtime conditions nested too deeply"
+        );
         while let Some(cap) = COMMAND.captures_at(self.s, pos) {
             let t = cap.get(0).unwrap();
             if t.start() >= limit {
@@ -215,14 +291,7 @@ impl Parser<'_> {
                     .strip_prefix('\\')
                     .context("expected predicate after \\unless")?;
             }
-            let groups = match cmd {
-                "ifthenelse" | "IfFileExists" | "ifdef" | "ifundef" | "ifdefempty"
-                | "ifdefvoid" | "ifcsdef" | "ifcsundef" | "@ifundefined" | "ifblank"
-                | "ifstrempty" | "iftoggle" => 1,
-                "ifdefstring" | "ifstrequal" | "ifdefstrequal" | "ifcsequal" => 2,
-                "ifboolexpr" => 1,
-                _ => 0,
-            };
+            let groups = arguments(cmd);
             let primitive = matches!(
                 cmd,
                 "if" | "ifcat"
@@ -273,7 +342,10 @@ impl Parser<'_> {
             let mut bodies = Vec::new();
             let mut implicit = false;
             if groups > 0 {
-                for _ in 0..groups {
+                for _ in 0..controls(cmd) {
+                    control_arg(self.s, &mut pos)?;
+                }
+                for _ in controls(cmd)..groups {
                     let arg = group(self.s, &mut pos)?;
                     if cmd == "IfFileExists" {
                         safe_name(self.s[arg].trim())?;
@@ -326,7 +398,18 @@ pub(super) fn collect(
     flags: &BTreeSet<String>,
     nodes: &mut Vec<Test>,
 ) -> Result<()> {
+    collect_limited(name, s, flags, nodes, 48)
+}
+
+pub(super) fn collect_limited(
+    name: &str,
+    s: &str,
+    flags: &BTreeSet<String>,
+    nodes: &mut Vec<Test>,
+    max_depth: usize,
+) -> Result<()> {
     let (_, _, end) = Parser {
+        max_depth,
         s,
         name,
         nodes,

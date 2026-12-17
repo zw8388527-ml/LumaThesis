@@ -259,9 +259,10 @@ impl Start {
         result
     }
 
-    pub(super) fn supervised(&self, pinned: &str) -> Result<bool> {
+    pub(super) fn supervised(&self, pinned: &str, launch: Value) -> Result<bool> {
         self.watch(
             Uuid::new_v4(),
+            Some(launch),
             |_| {
                 ensure!(
                     super::startup::approval(self)? == pinned,
@@ -280,6 +281,7 @@ impl Start {
         let id = Uuid::from_slice(&launch[..16])?;
         self.watch(
             id,
+            None,
             |digest| {
                 ensure!(
                     digest.as_bytes() == &launch[16..],
@@ -299,6 +301,7 @@ impl Start {
     fn watch(
         &self,
         id: Uuid,
+        launch: Option<Value>,
         validate: impl FnOnce(&str) -> Result<()>,
         acknowledge: impl FnOnce() -> Result<()>,
     ) -> Result<bool> {
@@ -313,7 +316,10 @@ impl Start {
         let file = File::create_new(&lock)?;
         fs2::FileExt::try_lock_exclusive(&file)?;
         let stop = ctl.marker(id, "stop");
+        // Record the checked service identity. A plan run by hand still needs
+        // independent OS evidence to prove it was started by a real reboot.
         let mut log = json!({
+            "startup":launch,
             "contract":CONTRACT, "run_id":id.to_string(), "pid":std::process::id(),
             "output":ctl.output, "started_at":chrono::Utc::now().to_rfc3339(),
             "watch_seconds":self.watch_seconds, "cycles":self.cycles, "cycle":0,
@@ -321,6 +327,13 @@ impl Start {
             "state":"starting","last":null,"history":[],"rebuild":self.refresh.rebuild,
         });
         let result = (|| -> Result<bool> {
+            #[cfg(target_os = "linux")]
+            if log["startup"].is_object()
+                && let Ok(raw) = fs::read_to_string("/proc/sys/kernel/random/boot_id")
+                && let Ok(boot) = Uuid::parse_str(raw.trim())
+            {
+                log["startup"]["boot_id"] = json!(boot.to_string());
+            }
             crate::save_json(&ctl.state, &log)?;
             acknowledge()?;
             let mut schedule = Schedule::default();

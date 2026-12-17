@@ -511,3 +511,245 @@ fn recursion_can_stop_on_a_live_tex_counter() {
     assert_eq!(src.matches("Done.").count(), 1);
     assert!(!src.contains("QtRuntimeRecursionBoundary"));
 }
+
+#[test]
+fn unapproved_path_components_and_unscheduled_package_code_stay_out_of_probes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::write(d.join("private.tex"), "not granted").unwrap();
+    for (source, reason) in [
+        (r"\def\name{private}\input{\name}", "--include"),
+        (
+            r"\newcommand{\partfile}[1]{\input{#1}}\partfile{private.tex}",
+            "--include",
+        ),
+        (r"\def\base{..}\input{\base/private}", "unsafe path"),
+        (
+            r"\def\file{private}\let\file\other\input{\file}",
+            "ambiguous",
+        ),
+        (r"\def\base{/tmp}\input{\base/private}", "unsafe path"),
+        (
+            r"\def\base{https://example.com}\addbibresource{\base/sample.bib}",
+            "unsafe path",
+        ),
+        (
+            r"\def\base{private}\def\base{other}\input{\base}",
+            "ambiguous path",
+        ),
+        (r"\def\file{\file}\input{\file}", "cyclic"),
+        (r"\input{\file}\def\file{private}", "unknown"),
+        (r"\iftrue\def\file{private}\fi\input{\file}", "ambiguous"),
+        (
+            r"\def\ext{tex}\IfFileExists{private.\ext}{Yes}{No}",
+            "--include",
+        ),
+        (r"\input{section\arabic{page}}", "counter"),
+        (r"\def\lib{private}\usepackage{\lib}", "unsafe path"),
+        (r"\NewDocumentCommand{\readout}{d<>}{#1}", "xparse"),
+    ] {
+        fs::write(d.join("main.tex"), source).unwrap();
+        blocked(d, &["--allow-engine"], reason);
+    }
+    fs::write(d.join("main.tex"), r"\usepackage{reading}").unwrap();
+    for (body, msg) in [
+        (r"\iffalse\write18{never}\fi\endinput", "unsupported I/O"),
+        (r"\endinput\def\hidden{not final}", "unsupported runtime"),
+        (
+            r"\AtBeginDocument{\input{../escape}}\endinput",
+            "unsafe path",
+        ),
+    ] {
+        fs::write(d.join("reading.sty"), body).unwrap();
+        blocked(d, &["--allow-engine", "--include", "reading.sty"], msg);
+    }
+}
+
+fn check_exports(d: &Path, expected: &[&str]) {
+    for (bin, args) in [
+        ("pdftotext", &["out/main.pdf", "-"][..]),
+        ("pandoc", &["-t", "plain", "out/main.docx"][..]),
+    ] {
+        let output = Command::new(bin)
+            .args(args)
+            .current_dir(d)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout)
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut tail = text.as_str();
+        for phrase in expected {
+            tail = tail
+                .split_once(phrase)
+                .unwrap_or_else(|| panic!("{bin} omitted {phrase} from {text}"))
+                .1;
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs cached Tectonic, etoolbox, xparse, xstring, Pandoc and pdftotext"]
+fn class_style_paths_and_package_decisions_are_exported_together() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::create_dir(d.join("chapters")).unwrap();
+    let inputs = [
+        ("main.tex", include_str!("../examples/runtime-tex/deep.tex")),
+        (
+            "qtrules.sty",
+            include_str!("../examples/runtime-tex/qtrules.sty"),
+        ),
+        (
+            "qtreading.cls",
+            include_str!("../examples/runtime-tex/qtreading.cls"),
+        ),
+        (
+            "chapters/observations.tex",
+            include_str!("../examples/runtime-tex/chapters/observations.tex"),
+        ),
+    ];
+    for (file, src) in inputs {
+        fs::write(d.join(file), src).unwrap();
+    }
+    let result = run(
+        d,
+        &[
+            "--allow-engine",
+            "--include",
+            "chapters/observations.tex",
+            "--include",
+            "qtrules.sty",
+            "--include",
+            "qtreading.cls",
+            "--word",
+        ],
+    );
+    assert!(result.status.success(), "{result:?}");
+    let r: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(r["original_pdf_sha256"], r["pdf_sha256"]);
+    assert_eq!(r["macro_calls"]["countsteps"], 161);
+    assert_eq!(r["delayed_actions"]["begindocument"], 1);
+    assert_eq!(r["package_commands"]["rating"], "newrobustcmd");
+    assert_eq!(r["package_commands"]["reading"], "NewDocumentCommand");
+    assert_eq!(
+        r["dynamic_paths"]["main.tex"],
+        serde_json::json!(["chapters/observations.tex", "chapters/observations.tex"])
+    );
+    for (file, src) in inputs {
+        assert_eq!(fs::read_to_string(d.join(file)).unwrap(), src);
+        let frozen = fs::read_to_string(d.join("out").join(file)).unwrap();
+        for absent in [
+            "QtRuntime",
+            "Missing",
+            "mismatch",
+            "\\ifnum",
+            "\\IfFileExists",
+            "\\ifboolexpr",
+        ] {
+            assert!(!frozen.contains(absent), "{frozen}");
+        }
+    }
+    check_exports(
+        d,
+        &[
+            "A reproducible reading",
+            "After 160 steps: Zero reached.",
+            "Rules loaded.",
+            "Sample is in the lower band.",
+            "Control is in the upper band.",
+            "Flagged reading 1.",
+            "Ordinary reading 2.",
+            "Anonymous reviewer 1.",
+            "External reviewer 2.",
+            "Prefix check passed.",
+            "Width check passed.",
+        ],
+    );
+}
+
+#[test]
+#[ignore = "needs cached Tectonic, Pandoc and pdftotext"]
+fn depth_limit_with_live_and_decreasing_guards_is_inclusive() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let src = r"\documentclass{article}
+\def\rdown#1{\ifnum#1>0 \rdown{\number\numexpr#1-1\relax}\else Reached zero.\fi}
+\newcounter{remaining}
+\setcounter{remaining}{511}
+\def\tick{\ifnum\value{remaining}>0 \addtocounter{remaining}{-1}\tick\else Counter complete.\fi}
+\begin{document}\rdown{511} \tick\end{document}";
+    fs::write(
+        d.join("main.tex"),
+        src.replace(r"\rdown{511}", r"\rdown{512}"),
+    )
+    .unwrap();
+    blocked(d, &["--allow-engine"], "first runtime probe");
+    fs::write(d.join("main.tex"), src).unwrap();
+    let result = run(d, &["--allow-engine", "--word"]);
+    assert!(result.status.success(), "{result:?}");
+    let r: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(r["recursion_limit"], 512);
+    for name in ["tick", "rdown"] {
+        assert_eq!(r["macro_calls"][name], 512);
+    }
+    assert_eq!(r["decisions"].as_array().unwrap().len(), 1024);
+    assert_eq!(r["original_pdf_sha256"], r["pdf_sha256"]);
+    check_exports(d, &["Reached zero. Counter complete."]);
+}
+
+#[test]
+#[ignore = "needs cached Tectonic, Pandoc and pdftotext"]
+fn dynamic_inputs_change_later_bindings_and_counter_paths_follow_source_order() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::write(
+        d.join("main.tex"),
+        r"\documentclass{article}
+\def\settings{setup}
+\input{\settings}
+\newcounter{sample}
+\begin{document}
+\setcounter{sample}{1}
+\input{\prefix\arabic{sample}}
+\stepcounter{sample}
+\input{\prefix\number\value{sample}.tex}
+\end{document}",
+    )
+    .unwrap();
+    fs::write(
+        d.join("setup.tex"),
+        r"\def\prefix{dyn}\expandafter\def\csname reading1\endcsname{First reading.}",
+    )
+    .unwrap();
+    fs::write(d.join("dyn1.tex"), r"\csname reading1\endcsname").unwrap();
+    fs::write(
+        d.join("dyn2.tex"),
+        r"\ifnum\value{sample}=2 Second reading.\else Unexpected.\fi",
+    )
+    .unwrap();
+    let result = run(
+        d,
+        &[
+            "--allow-engine",
+            "--word",
+            "--include",
+            "dyn1.tex",
+            "--include",
+            "dyn2.tex",
+            "--include",
+            "setup.tex",
+        ],
+    );
+    assert!(result.status.success(), "{result:?}");
+    let r: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(
+        r["dynamic_paths"]["main.tex"],
+        serde_json::json!(["setup", "dyn1", "dyn2.tex"])
+    );
+    assert_eq!(r["original_pdf_sha256"], r["pdf_sha256"]);
+    check_exports(d, &["First reading.", "Second reading."]);
+}

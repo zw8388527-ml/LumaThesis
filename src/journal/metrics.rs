@@ -40,9 +40,10 @@ fn group(s: &str, start: usize, open: u8, close: u8) -> Option<(&str, usize)> {
     None
 }
 pub(super) fn arguments<'a>(s: &'a str, name: &str) -> Vec<(&'a str, Range<usize>)> {
+    static COMMAND: LazyLock<Regex> = LazyLock::new(|| re(r"\\([a-zA-Z@]+)\*?"));
     let mut out = Vec::new();
     let mut skip = 0;
-    for cap in re(r"\\([a-zA-Z@]+)\*?").captures_iter(s) {
+    for cap in COMMAND.captures_iter(s) {
         let m = cap.get(0).unwrap();
         if m.start() < skip
             || &cap[1] != name
@@ -114,9 +115,8 @@ fn keywords(raw: &str) -> usize {
 
 // Return only the count. Avoid copying author identifiers into a diagnostic.
 fn orcid_markers(src: &str) -> usize {
-    re(r"(?i)\b\d{4}-\d{4}-\d{4}-\d{3}[0-9x]\b")
-        .find_iter(src)
-        .count()
+    static MARKER: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\b\d{4}-\d{4}-\d{4}-\d{3}[0-9x]\b"));
+    MARKER.find_iter(src).count()
 }
 
 fn paragraphs(raw: &str) -> usize {
@@ -179,14 +179,105 @@ fn abstract_arguments(s: &str, first: Range<usize>) -> (Vec<&str>, Range<usize>)
     (more, first.start..end)
 }
 
-fn tex(raw: &str, refs: usize, astronomy: bool) -> Value {
+// The portal text is not a manuscript section. Count what will be pasted,
+// preserving interior spaces, and report only numbers in the audit.
+pub(super) fn short_summary(raw: &str, data: &mut Value) {
+    let s = raw.trim();
+    data["short_summary_paragraphs"] = json!(paragraphs(s));
+    data["short_summary_list_items"] = json!(
+        re(r"(?m)^[\t ]*(?:[-+*•]|\d+[.)])[\t ]+")
+            .find_iter(s)
+            .count()
+    );
+    data["short_summary"] = json!(s);
+}
+
+fn template_fields(s: &str, scopes: &BTreeSet<&str>, data: &mut Value) {
+    let class = |name| {
+        let classes = arguments(s, "documentclass");
+        usize::from(classes.len() == 1 && classes[0].0.trim() == name)
+    };
+    if scopes.contains("aanda_class")
+        || scopes.contains("aanda_correspondents")
+        || scopes.contains("aanda_author_orcids")
+    {
+        let authors = arguments(s, "author");
+        let mut correspondents = 0;
+        let mut orcids = 0;
+        for (names, _) in authors {
+            correspondents += arguments(names, "corrauth")
+                .iter()
+                .filter(|(value, _)| !value.trim().is_empty())
+                .count();
+            orcids += orcid_markers(names);
+        }
+        data["aanda_class"] = json!(class("aa"));
+        data["aanda_correspondents"] = json!(correspondents);
+        data["aanda_author_orcids"] = json!(orcids);
+    }
+    if scopes.iter().any(|name| name.starts_with("jss_")) {
+        let nonempty = |name| {
+            arguments(s, name)
+                .iter()
+                .filter(|(v, _)| !untex(v).is_empty())
+                .count()
+        };
+        data["jss_class"] = json!(class("jss"));
+        data["jss_addresses"] = json!(nonempty("Address"));
+        data["jss_keywords"] = json!(
+            arguments(s, "Keywords")
+                .iter()
+                .map(|(t, _)| keywords(&untex(t)))
+                .sum::<usize>()
+        );
+        // Only require plain alternatives for marked-up titles and terms.
+        let plain = [("title", "Plaintitle"), ("Keywords", "Plainkeywords")]
+            .iter()
+            .all(|(name, alt)| {
+                !arguments(s, name).iter().any(|(v, _)| v.contains('\\'))
+                    || arguments(s, alt)
+                        .iter()
+                        .any(|(v, _)| !v.trim().is_empty() && !v.contains('\\'))
+            });
+        data["jss_plain_metadata"] = json!(usize::from(plain));
+    }
+    if scopes.contains("invalid_labels") {
+        let mut seen = BTreeSet::new();
+        data["invalid_labels"] = json!(
+            arguments(s, "label")
+                .into_iter()
+                .filter(|(v, _)| v.is_empty()
+                    || v.contains(char::is_whitespace)
+                    || !seen.insert(*v))
+                .count()
+        );
+    }
+    if scopes.contains("section_depth") {
+        data["section_depth"] = json!(
+            [
+                "section",
+                "subsection",
+                "subsubsection",
+                "paragraph",
+                "subparagraph"
+            ]
+            .iter()
+            .rposition(|name| !arguments(s, name).is_empty())
+            .map_or(0, |i| i + 1)
+        );
+    }
+}
+
+fn tex(raw: &str, refs: usize, scopes: &BTreeSet<&str>) -> Value {
+    let astronomy = scopes.contains("aanda_abstract");
+    let jss = scopes.iter().any(|name| name.starts_with("jss_"));
     let comments = re(r"(?m)(^|[^\\])(?:\\\\)*%.*$");
     let s = comments.replace_all(raw, "$1");
     let title = arguments(&s, "title")
         .first()
         .map(|(t, _)| untex(t))
         .unwrap_or_default();
-    let short_title = ["shorttitle", "runningtitle", "ShortHeadings"]
+    let short_title = ["shorttitle", "runningtitle", "ShortHeadings", "Shorttitle"]
         .into_iter()
         .find_map(|name| arguments(&s, name).first().map(|(t, _)| untex(t)))
         .or_else(|| {
@@ -196,7 +287,8 @@ fn tex(raw: &str, refs: usize, astronomy: bool) -> Value {
         })
         .unwrap_or_default();
     let abs = re(r"(?s)\\begin\s*\{abstract\}(.*?)\\end\s*\{abstract\}");
-    let args = arguments(&s, "abstract");
+    let abstract_command = if jss { "Abstract" } else { "abstract" };
+    let args = arguments(&s, abstract_command);
     let mut valid_aanda = false;
     let combined;
     let (raw_summary, summary_pos) = if let Some((t, range)) = args.first() {
@@ -251,7 +343,10 @@ fn tex(raw: &str, refs: usize, astronomy: bool) -> Value {
             .enumerate()
             .find(|(_, (t, _))| names.contains(&heading(&untex(t)).as_str()))
             .map(|(i, (_, r))| {
-                let end = headings.get(i + 1).map_or(s.len(), |(_, next)| next.start);
+                let mut end = headings.get(i + 1).map_or(s.len(), |(_, next)| next.start);
+                if summary_pos >= r.end {
+                    end = end.min(summary_pos);
+                }
                 let value = &s[r.end..end];
                 let stop = re(r"\\(?:end\s*\{document\}|begin\s*\{thebibliography\}|bibliography\b|printbibliography\b)")
                     .find(value).map_or(value.len(), |m|m.start());
@@ -286,7 +381,7 @@ fn tex(raw: &str, refs: usize, astronomy: bool) -> Value {
         )
         .map(|t| keywords(&untex(&separators.replace_all(t, ","))))
         .sum::<usize>();
-    let aa_sep = re(r"\s+-\s+|\\(?:sep|and)\b");
+    let aa_sep = re(r"\s+(?:--?|–)\s+|\\(?:sep|and)\b");
     let aa_kw = arguments(&s, "keywords")
         .iter()
         .map(|(t, _)| keywords(&untex(&aa_sep.replace_all(t, ","))))
@@ -301,7 +396,7 @@ fn tex(raw: &str, refs: usize, astronomy: bool) -> Value {
         .map_or_else(|| s.to_string(), |c| c[1].to_owned());
     let embedded_graphics = n_graphics(&doc);
     let footnotes = re(r"\\footnote(?:text|mark)?\b").find_iter(&doc).count();
-    let doc_args = arguments(&doc, "abstract");
+    let doc_args = arguments(&doc, abstract_command);
     let spans = doc_args
         .iter()
         .map(|(_, range)| {
@@ -333,7 +428,7 @@ fn tex(raw: &str, refs: usize, astronomy: bool) -> Value {
     let lines = re(r"\\linenumbers\b|\\documentclass\s*\[[^\]]*\blinenumbers\b")
         .find_iter(&s)
         .count();
-    json!({"title":title,"abstract":summary,"body":body,"full_text":spaces(&format!("{title} {summary} {body}")),
+    let mut data = json!({"title":title,"abstract":summary,"body":body,"full_text":spaces(&format!("{title} {summary} {body}")),
         "abstract_displays":abstract_displays(raw_summary), "aanda_abstract":usize::from(valid_aanda),
         "aanda_keywords":aa_kw,"lay_summary":section(&["lay summary"]),
         "plain_language_summary":plain_language_summary,"methods":methods,
@@ -347,7 +442,9 @@ fn tex(raw: &str, refs: usize, astronomy: bool) -> Value {
         "footnotes":footnotes,
         "sections":sections,"figures":figures,"tables":tables,"display_items":figures+tables,
         "references":refs+re(r"\\bibitem(?:\[[^\]]*\])?\{").find_iter(&s).count(),
-        "counting_method":"deterministic TeX plain-text extraction with balanced macro arguments; body excludes abstract, bibliography, figure and table content"})
+        "counting_method":"deterministic TeX plain-text extraction with balanced macro arguments; body excludes abstract, bibliography, figure and table content"});
+    template_fields(&s, scopes, &mut data);
+    data
 }
 fn markdown(raw: &str) -> Value {
     let mut sections = vec![];
@@ -365,6 +462,7 @@ fn markdown(raw: &str) -> Value {
     let mut short_title = "";
     let mut kw = 0;
     let mut abstract_headings = 0;
+    let mut section_depth = 0;
     let mut abstract_level = None;
     let mut references = 0;
     let header = re(r"^(#{1,6})\s+(.+?)\s*$");
@@ -372,6 +470,8 @@ fn markdown(raw: &str) -> Value {
     for line in raw.lines() {
         if let Some(c) = header.captures(line) {
             let level = c[1].len();
+            // Level one is the manuscript title in the Markdown convention.
+            section_depth = section_depth.max(level - 1);
             if method_level.is_some_and(|n| level <= n) {
                 method_level = None;
             }
@@ -457,14 +557,19 @@ fn markdown(raw: &str) -> Value {
         "labelled_summary":spaces(&labelled_summary.replace("**", "")),
         "abstract_citations":citations(&summary),"keywords":kw,
         "abstract_graphics":images.find_iter(&summary).count(),"embedded_graphics":figures,
-        "abstract_headings":abstract_headings,"footnotes":re(r"\[\^[^\]]+\]").find_iter(raw).count(),
+        "abstract_headings":abstract_headings,"section_depth":section_depth,"footnotes":re(r"\[\^[^\]]+\]").find_iter(raw).count(),
         "sections":sections,"figures":figures,"tables":tables,"display_items":figures+tables,
         "references":references,"counting_method":"deterministic Markdown heading/plain-text extraction"})
 }
-pub(super) fn metrics(path: &Path, data: &[u8], refs: usize, astronomy: bool) -> Result<Value> {
+pub(super) fn metrics(
+    path: &Path,
+    data: &[u8],
+    refs: usize,
+    scopes: &BTreeSet<&str>,
+) -> Result<Value> {
     let raw = std::str::from_utf8(data)?.trim_start_matches('\u{feff}');
     match extension(path).as_str() {
-        "tex" => Ok(tex(raw, refs, astronomy)),
+        "tex" => Ok(tex(raw, refs, scopes)),
         "md" | "txt" => Ok(markdown(raw)),
         _ => anyhow::bail!(
             "Compliance manuscript format is not deterministically analyzable. Supply .tex, .md or .txt source."

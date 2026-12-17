@@ -1,0 +1,38 @@
+% Fictional format-checking fixture. Adapt class, declarations, numbering
+% and study design to the destination before preparing an actual paper.
+\documentclass{article}
+\title{Counting clear intervals in a simulated light record}
+\author{Example Author}
+\date{}
+\let\keywords\textit
+\begin{document}
+\maketitle
+\begin{abstract}
+A clock reports four simulated light readings at fixed intervals.
+Two readings exceed a predetermined threshold. Counting distinct
+runs gives one continuous interval above the threshold.
+\end{abstract}
+\noindent\keywords{light, time series, threshold}
+\section{Introduction}
+Two bright readings need not represent two distinct events.
+\section{Materials and Methods}
+I count new runs above five units in the artificial record in
+Table~\ref{tab:light}. At the start, the signal is below five.
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrrrr}
+\hline
+Reading number & 1 & 2 & 3 & 4 \\
+Light intensity (arbitrary units) & 2 & 7 & 6 & 3 \\
+\hline
+\end{tabular}
+\caption{Artificial readings at equal intervals.}
+\label{tab:light}
+\end{table}
+\section{Results}
+Readings two and three exceed five and form one run.
+\section{Discussion}
+This count depends on the sampling interval and threshold.
+\section{Conclusions}
+Counting runs separates event frequency from the number of bright readings.
+\end{document}

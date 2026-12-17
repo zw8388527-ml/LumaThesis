@@ -337,7 +337,7 @@ impl Startup {
                 mut setup,
                 approval: expected,
             } => {
-                let (_, job) = setup.prepare()?;
+                let (target, job) = setup.prepare()?;
                 ensure!(
                     job.args.last() == Some(&expected),
                     "startup approval changed, review and re-register"
@@ -367,7 +367,9 @@ impl Startup {
                         return Ok(cmd.status()?.success());
                     }
                 }
-                return setup.start.supervised(&job.inputs);
+                let launch = json!({"scope":target.scope.name(), "label":target.label()?,
+                    "account":job.account});
+                return setup.start.supervised(&job.inputs, launch);
             }
         };
         println!("{}", serde_json::to_string_pretty(&report)?);

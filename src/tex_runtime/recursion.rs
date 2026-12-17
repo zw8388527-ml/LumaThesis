@@ -5,6 +5,7 @@ use super::*;
 use regex::Regex;
 use std::sync::LazyLock;
 
+pub(super) const DEPTH: usize = 512;
 pub(super) const TRAP: &str = "\\QtRuntimeRecursionBoundary";
 
 // Strip acyclic leaves from the call graph. The remaining macros are

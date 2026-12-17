@@ -11,10 +11,10 @@
 | 参考写作与作者语言 | `followwriting` 检查逐段证据，`revision-audit` 计算改动，`author-voice-check` 检查语言和授权记录。相似度与自然语言规则可能与上游不同。 |
 | 引文 | `citation-bank-check`、`citation-quality-audit`、`citation-verification-en` 支持本地元数据审计和可选 Crossref 核验。离线检查不会冒充联网查证，真实接口响应仍需复核。 |
 | 自动绘图 | [FigMirror](FIGURES.md) 生成、校验并排名数据图和示意图。支持 1 至 8 个面板、坐标或网格排布。节点关系、图表数据及参考证据需显式提供。自动选择受证据与阈值约束，无法替代人工视觉审稿。 |
-| 期刊 | [期刊审计](JOURNAL.md) 支持模板排版、规则、投稿包、返修和转投检查。示例覆盖四类 TeX 文档类，另有[16 份期刊初投资料](VENUES.md)。其他期刊的细则依赖提供的模板和证据。使用提供的刊物资料，不自动获取最新投稿政策。 |
+| 期刊 | [期刊审计](JOURNAL.md) 支持模板排版、规则、投稿包、返修和转投检查。示例覆盖四类 TeX 文档类，另有 [A&A 9.4 编译检查](AANDA.md)和[21 份期刊初投资料](VENUES.md)。其他期刊的细则依赖提供的模板和证据。使用提供的刊物资料，不自动获取最新投稿政策。 |
 | 图表 | `figure-story-check`、`figure-reference-check`、`preserve-figure-revision` 处理声明、来源和历史。几何检查读取静态 SVG，未执行上游 Matplotlib 脚本与散点偏移检测。对照 PDF 使用 144 dpi 栅格化 PDF 输入，SVG 保留矢量。裁切不适合脱敏。 |
 | 审稿 | `results-validation-check` 和 `evidence-grounded-review` 验证可追溯性。人工与 AI 意见可做对齐及汇总。校验合规的 BLOCKED 记录本身也能成功，务必看 synthesis。 |
-| 稿件与交付 | `word-guard`、`latex-guard`、`manuscript-export`、`publication-surface-check` 支持正文及常见结构。[多文件 TeX](TEX.md) 支持带参宏、嵌套输入、静态条件、[显式启用的运行时求值](RUNTIME_TEX.md)和[远程书目更新、恢复及 PDF 与 Word 自动重建](BIBER.md)。支持[系统自启](STARTUP.md)、受限递归和跨文件动态名称。复杂分组、动态路径、任意宏包回调、Word 页眉页脚、模板专属表格修复和 PDF 链接仍需人工检查。 |
+| 稿件与交付 | `word-guard`、`latex-guard`、`manuscript-export`、`publication-surface-check` 支持正文及常见结构。[多文件 TeX](TEX.md) 支持带参宏、嵌套输入、静态条件、[显式启用的运行时求值](RUNTIME_TEX.md)和[远程书目更新、恢复及 PDF 与 Word 自动重建](BIBER.md)。支持[系统自启](STARTUP.md)、受限递归、动态宏名、可解析的已授权文件路径和部分本地类及宏包。复杂分组、依赖运行时副作用的路径、任意宏包回调、Word 页眉页脚、模板专属表格修复和 PDF 链接仍需人工检查。 |
 | 视觉诊断 | `visual-readiness-check` 检查页面像素、图表资产和审阅记录。未逐项移植原版背景色检测。页眉页脚探针使用 Poppler 的单词边界，拒绝旋转页面。 |
 | 旧版检查 | `artifact-check` 识别上游旧输出目录，覆盖缺失项、阶段依赖、语言、部分内容及哈希。完整引文、作者语言和图表检查需单独执行。其他旧版工具见 `--help`。 |
 | 本地工作台 | 任务保存在独立的 `.quilltrace/task.json` 中。支持版本、反馈、下载和预览。保留原单篇工作方式。 |

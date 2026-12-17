@@ -1,0 +1,29 @@
+% Fictional metadata and computation to exercise the JSS submission template.
+% Compile in a separate directory containing the journal's current jss.cls.
+\documentclass[article]{jss}
+\author{Example Author\\Example Institute}
+\Plainauthor{Example Author}
+\title{Counting Bright Intervals in \proglang{R}}
+\Plaintitle{Counting Bright Intervals in R}
+\Shorttitle{Counting Bright Intervals}
+\Abstract{This example computes the number of distinct runs above
+a threshold. Four simulated readings contain two bright values but
+only one bright interval.}
+\Keywords{time series, threshold crossing, \proglang{R}}
+\Plainkeywords{time series, threshold crossing, R}
+\Address{Example Author\\Example Institute\\
+E-mail: \email{author@example.org}}
+\begin{document}
+\section{Counting runs}
+This fictional example uses four artificial light readings.
+Each new run starts with a transition from a low to a high value.
+The initial state is low.
+\begin{Code}
+x <- c(2, 7, 6, 3)
+high <- x > 5
+sum(high & !c(FALSE, head(high, -1)))
+\end{Code}
+Only the second observation starts a bright interval.
+The third observation continues the same interval.
+The calculation assumes equally spaced observations.
+\end{document}

@@ -2,6 +2,32 @@
 //! A log cannot establish the origin or visual correctness of the rendered PDF.
 use super::*;
 
+pub(crate) fn blocking_issue(line: &str) -> Option<&'static str> {
+    let issue = if line.starts_with("Overfull \\hbox") || line.starts_with("Overfull \\vbox") {
+        "overfull_box"
+    } else if line.starts_with("LaTeX Font Warning:")
+        || line.starts_with("(Font)") && line.contains("tried instead")
+        || line.starts_with("Package fontspec Warning:")
+    {
+        "font_warning"
+    } else if line.starts_with("Missing character:") {
+        "missing_glyph"
+    } else if line.starts_with("LaTeX Warning:") && line.contains("undefined")
+        || line.starts_with("Package biblatex Warning: Please (re)run Biber")
+        || line.starts_with("Package natbib Warning:") && line.contains("undefined")
+    {
+        "unresolved_reference"
+    } else if line.starts_with("! ")
+        || line.contains("LaTeX Error:")
+        || line.contains("Fatal error occurred")
+    {
+        "engine_error"
+    } else {
+        return None;
+    };
+    Some(issue)
+}
+
 pub(super) fn inspect(a: &mut Audit, path: &Path) -> Result<()> {
     let bytes = read(None, path, 16 << 20)?;
     let log = std::str::from_utf8(&bytes).context("expected a UTF-8 TeX log")?;
@@ -43,26 +69,7 @@ pub(super) fn inspect(a: &mut Audit, path: &Path) -> Result<()> {
     let mut underfull = 0;
     for (index, line) in log.lines().enumerate() {
         let line = line.trim_start();
-        let issue = if line.starts_with("Overfull \\hbox") || line.starts_with("Overfull \\vbox") {
-            "overfull_box"
-        } else if line.starts_with("LaTeX Font Warning:")
-            || line.starts_with("(Font)") && line.contains("tried instead")
-            || line.starts_with("Package fontspec Warning:")
-        {
-            "font_warning"
-        } else if line.starts_with("Missing character:") {
-            "missing_glyph"
-        } else if line.starts_with("LaTeX Warning:") && line.contains("undefined")
-            || line.starts_with("Package biblatex Warning: Please (re)run Biber")
-            || line.starts_with("Package natbib Warning:") && line.contains("undefined")
-        {
-            "unresolved_reference"
-        } else if line.starts_with("! ")
-            || line.contains("LaTeX Error:")
-            || line.contains("Fatal error occurred")
-        {
-            "engine_error"
-        } else {
+        let Some(issue) = blocking_issue(line) else {
             if line.starts_with("Underfull \\") {
                 underfull += 1;
             }

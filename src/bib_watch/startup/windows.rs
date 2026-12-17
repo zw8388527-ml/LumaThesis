@@ -38,8 +38,13 @@ fn task(label: &str, job: &Job) -> Result<String> {
     let exe = escape(&job.exe);
     let args = escape(&raw);
     let (trigger, logon) = if job.account == LOCAL_SERVICE {
+        let delay = if job.args.iter().any(|a| a == "--allow-network") {
+            "<Delay>PT30S</Delay>"
+        } else {
+            ""
+        };
         (
-            "<BootTrigger><Enabled>true</Enabled></BootTrigger>".into(),
+            format!("<BootTrigger><Enabled>true</Enabled>{delay}</BootTrigger>"),
             "",
         )
     } else {

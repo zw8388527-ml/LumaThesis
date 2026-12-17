@@ -4,7 +4,7 @@
 
 ## 选用期刊资料
 
-[期刊初投规范](VENUES.md)提供 PRL、PRB Letters、A&A、JAMIA Open、JOSS、GRL、ApJL、Nucleic Acids Research、Nature Communications、IEEE Access、JMLR、Bioinformatics、PNAS、PLOS One、PLOS Computational Biology 和 Scientific Reports 的分刊资料和示例。运行 `quilltrace publication-cycle venue-profile plos-one` 查看内置 JSON，或以 `examples/venues/plos-one.json` 为资料检查自己的稿件。资料中的来源、适用阶段和人工复核项需要结合实际稿件核实。
+[期刊初投规范](VENUES.md)列出了 21 种期刊的分刊资料、样稿与官方依据。0.10.0 新增 RNAAS、Biogeosciences、Journal of Statistical Software、PLOS Medicine 和 Conservation Physiology，并调整了 A&A 9.4 的作者栏与关键词预检。运行 `quilltrace publication-cycle venue-profile plos-one` 查看内置 JSON，或以 `examples/venues/plos-one.json` 为资料检查自己的稿件。资料中的来源、适用阶段和人工复核项需要结合实际稿件核实。
 
 ## 从写作预检到打包
 

@@ -546,6 +546,8 @@ const ASTRONOMY: &str = include_str!("../examples/venues/astronomy.tex");
 const SOFTWARE: &str = include_str!("../examples/venues/paper.md");
 const SOFTWARE_BIB: &str = include_str!("../examples/venues/paper.bib");
 const DISCIPLINES: &str = include_str!("../examples/venues/disciplines.tex");
+const NOTES: &str = include_str!("../examples/venues/notes.tex");
+const STATISTICS: &str = include_str!("../examples/venues/statistics.tex");
 
 fn reviewed(root: &Path, venue: &str) -> Value {
     let mut p = profile(root, venue);
@@ -561,6 +563,10 @@ fn reviewed(root: &Path, venue: &str) -> Value {
         "joss" => ("paper.md", SOFTWARE),
         "prl" | "prb" | "jamia-open" => ("example.tex", LETTERS),
         "aanda" => ("example.tex", ASTRONOMY),
+        "jss" => ("statistics.tex", STATISTICS),
+        "rnaas" | "biogeosciences" | "plos-medicine" | "conservation-physiology" => {
+            ("notes.tex", NOTES)
+        }
         _ => ("example.tex", DISCIPLINES),
     };
     assert_eq!(
@@ -606,7 +612,16 @@ fn reviewed(root: &Path, venue: &str) -> Value {
         }
         let id = req["id"].as_str().unwrap();
         let (name, body) = match (venue, id) {
-            ("apjl" | "joss", "paper") => (filename, sample.to_owned()),
+            ("apjl" | "joss" | "rnaas", "paper") => (filename, sample.to_owned()),
+            ("jss", "software") => (
+                "study.R",
+                "runs <- function(x) sum(x > 5 & !c(FALSE, head(x > 5, -1)))\n".to_owned(),
+            ),
+            ("jss", "replication") => (
+                "replicate.R",
+                "source('study.R')\nstopifnot(runs(c(2, 7, 6, 3)) == 1)\n".to_owned(),
+            ),
+            ("plos-medicine", "cover") => ("letter.pdf", pdf(1)),
             ("joss", "bibliography") => ("paper.bib", SOFTWARE_BIB.to_owned()),
             (_, "graphical") => ("graphic.pdf", pdf(1)),
             _ => ("paper.pdf", pdf(2)),
@@ -620,6 +635,8 @@ fn reviewed(root: &Path, venue: &str) -> Value {
     json!({"schema_version":"1.0","project_root":".","target_name":p["target"]["name"],"target_profile_sha256":sha(p.to_string()),
         "author_confirmations":confirmations, "items":items,
         "compliance_inputs":{"manuscript_path":filename,"expanded_sha256":draft["details"]["expanded_sha256"],
+        "short_summary":"Two bright readings belong to one event.",
+        "rnaas_counts":{"title":8,"abstract":100,"text":1300,"headings":15,"captions":42,"acknowledgements":5,"references":30},
         "aps_counts":{"text_words":3000,"single_equation_rows":1,"double_equation_rows":1,"figures":[{"columns":1,"width":2,"height":1},{"columns":2,"width":2,"height":1}],"tables":[{"columns":1,"lines":1},{"columns":2,"lines":1}]},
         "short_title":"Offset example", "publication_counts":{"words":4500,"figures":2,"tables":1}}})
 }
@@ -655,6 +672,11 @@ fn discipline_profiles_check_all_nine_areas_and_recheck_the_packaged_files() {
         "aanda",
         "jamia-open",
         "joss",
+        "jss",
+        "rnaas",
+        "biogeosciences",
+        "plos-medicine",
+        "conservation-physiology",
     ] {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
@@ -977,4 +999,176 @@ fn software_paper_requires_real_markdown_sections_and_matching_file_names() {
             .iter()
             .any(|n| n.as_str().unwrap().contains("source_sha256"))
     );
+}
+
+#[test]
+fn aanda_94_counts_contacts_only_inside_author_fields_and_keeps_keyword_hyphens() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    profile(d, "aanda");
+    let report = check(d, "t.tex", ASTRONOMY, true);
+    for id in ["aa-class", "aa-contact", "aa-orcids"] {
+        assert_eq!(rule(&report, id)["status"], "advisory_pass");
+    }
+    let src = r"\documentclass[longauth]{aa}
+\title{Title}\author{A. Example\and B. Example\orcidlink{0000-0000-0000-000X}}
+% \author{Test\corrauth{example@invalid}}
+\institute{\corrauth{wrong@example.org}}
+\abstract{}{Aim}{Method}{Result}{}
+\keywords{X-ray -- binary stars -- high-energy physics}
+\section{Other} 0000-0000-0000-0001";
+    let report = check(d, "t.tex", src, true);
+    assert_eq!(rule(&report, "aa-contact")["observed"], 0);
+    assert_eq!(rule(&report, "aa-orcids")["observed"], 1);
+    assert_eq!(rule(&report, "keywords")["observed"], 3);
+    assert!(!report.to_string().contains("wrong@example.org"));
+    assert!(!report.to_string().contains("0000-0000-0000-000X"));
+}
+
+#[test]
+fn research_notes_count_every_component_and_exclude_simultaneous_figures_and_tables() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let mut p = reviewed(d, "rnaas");
+    let report = inspect_plan(d, &p, true);
+    assert_eq!(rule(&report, "note-total")["observed"], 1500);
+    p["compliance_inputs"]["rnaas_counts"]["references"] = json!(31);
+    let report = inspect_plan(d, &p, false);
+    assert_eq!(rule(&report, "note-total")["observed"], 1501);
+    for value in [json!(-1), json!(null), json!(u32::MAX), json!(1.5)] {
+        p["compliance_inputs"]["rnaas_counts"]["references"] = value;
+        assert_eq!(
+            rule(&inspect_plan(d, &p, false), "note-total")["status"],
+            "pending"
+        );
+    }
+    p["compliance_inputs"]["rnaas_counts"]
+        .as_object_mut()
+        .unwrap()
+        .remove("references");
+    assert_eq!(
+        rule(&inspect_plan(d, &p, false), "note-total")["blocking"],
+        true
+    );
+    let both = NOTES.replace(
+        r"\begin{document}",
+        r"\begin{document}\linenumbers\begin{figure}\end{figure}",
+    );
+    let report = check(d, "both.tex", &both, false);
+    assert_eq!(rule(&report, "line-numbers")["blocking"], true);
+    assert_eq!(rule(&report, "display-limit")["observed"], 2);
+    assert_eq!(rule(&report, "note-total")["status"], "deferred_to_final");
+}
+
+#[test]
+fn biogeosciences_form_counts_unicode_spaces_and_checks_plain_prose_independently() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let mut p = reviewed(d, "biogeosciences");
+    p["compliance_inputs"]["short_summary"] = json!(format!("{} {}", "光".repeat(498), "α"));
+    let report = inspect_plan(d, &p, true);
+    assert_eq!(rule(&report, "short-summary")["observed"], 500);
+    assert!(!report.to_string().contains("光光光"));
+    p["compliance_inputs"]["short_summary"] = json!("光".repeat(501));
+    assert_eq!(
+        rule(&inspect_plan(d, &p, false), "short-summary")["status"],
+        "fail"
+    );
+    for (value, rule_id) in [
+        ("First.\n\nSecond.", "summary-paragraphs"),
+        ("- First\n- Second", "summary-lists"),
+        ("   ", "summary-paragraphs"),
+    ] {
+        p["compliance_inputs"]["short_summary"] = json!(value);
+        assert_eq!(rule(&inspect_plan(d, &p, false), rule_id)["blocking"], true);
+    }
+    p["compliance_inputs"]
+        .as_object_mut()
+        .unwrap()
+        .remove("short_summary");
+    assert_eq!(
+        rule(&inspect_plan(d, &p, false), "short-summary")["status"],
+        "pending"
+    );
+    let extra = NOTES.replace(
+        r"\end{document}",
+        r"\paragraph{Deep}\label{tab:light}\label{a b}\end{document}",
+    );
+    let report = check(d, "deep.tex", &extra, false);
+    assert_eq!(rule(&report, "heading-depth")["observed"], 4);
+    assert_eq!(rule(&report, "label-errors")["observed"], 2);
+    assert_eq!(
+        rule(&report, "short-summary")["status"],
+        "deferred_to_final"
+    );
+    let report = check(
+        d,
+        "deep.md",
+        "# Title\n## Abstract\nA paper.\n## Introduction\n##### Too deep\nText.",
+        false,
+    );
+    assert_eq!(rule(&report, "heading-depth")["observed"], 4);
+}
+
+#[test]
+fn jss_distinguishes_template_fields_and_requires_replication_materials() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let mut p = reviewed(d, "jss");
+    let report = inspect_plan(d, &p, true);
+    assert_eq!(rule(&report, "jss-terms")["observed"], 3);
+    assert_eq!(rule(&report, "plain-fields")["status"], "advisory_pass");
+    p["items"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|item| item["requirement_id"] != "replication");
+    let report = inspect_plan(d, &p, false);
+    assert_eq!(
+        rule(&report, "required-files")["observed"]["missing"],
+        json!(["replication"])
+    );
+    let src = STATISTICS
+        .replace(r"\Plaintitle", r"\titlewithmarkup")
+        .replace(r"\Keywords", r"\keywords")
+        .replace(r"\Address", r"\address")
+        .replace("{jss}", "{article}");
+    let report = check(d, "bad.tex", &src, false);
+    for id in ["jss-template", "jss-terms", "jss-address"] {
+        assert_eq!(rule(&report, id)["blocking"], true);
+    }
+    assert_eq!(rule(&report, "plain-fields")["status"], "advisory_fail");
+}
+
+#[test]
+fn format_free_submission_keeps_later_style_requirements_nonblocking() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let mut p = reviewed(d, "plos-medicine");
+    let src = "# Title\n## Abstract\n### Background\nQuestion.\n### Methods and Findings\nResults.\n### Conclusions\nInterpretation.";
+    let report = check(d, "abstract.md", src, true);
+    assert_eq!(rule(&report, "abstract-labels")["status"], "advisory_pass");
+    let long = format!("# Title\n## Abstract\n{}", "word ".repeat(501));
+    let report = check(d, "abstract.md", &long, true);
+    for id in ["preferred-length", "revision-length", "abstract-labels"] {
+        assert_eq!(rule(&report, id)["status"], "advisory_fail");
+    }
+    p["items"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|item| item["requirement_id"] != "cover");
+    assert_eq!(
+        rule(&inspect_plan(d, &p, false), "required-files")["blocking"],
+        true
+    );
+    profile(d, "conservation-physiology");
+    let sample = r"\documentclass{article}\title{Title}\begin{document}
+\section*{Lay Summary}Five words for general readers.
+\begin{abstract}Short text.\end{abstract}\keywords{alpha, beta, gamma}
+\section{Introduction}Body\end{document}";
+    let report = check(d, "cp.tex", sample, true);
+    assert_eq!(rule(&report, "lay-summary-length")["observed"], 5);
+    assert_eq!(rule(&report, "terms-min")["status"], "advisory_pass");
+    let report = check(d, "cp.tex", &sample.replace(", gamma", ""), true);
+    assert_eq!(rule(&report, "terms-min")["status"], "advisory_fail");
+    assert_eq!(rule(&report, "line-numbers")["status"], "advisory_fail");
 }

@@ -4,14 +4,15 @@
 
 **QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
 
-## 0.9.0
+## 0.10.0
 
-[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.9.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
+[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.10.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
 
-- [TeX 运行时条件](RUNTIME_TEX.md)新增有终止条件的直接递归和相互递归、跨文件动态宏名、文档钩子及延迟赋值。先运行有限制的跟踪稿，最终以原稿 PDF 的哈希复核导出结果。
-- [书目自动更新](BIBER.md)可在后台监听获准的 HTTPS 地址。可选在书目切换前同时生成并验证 PDF 与 Word，失败时保留上一个版本。联网、跟踪新内容与执行引擎均需显式授权。
-- [开机与登录启动](STARTUP.md)支持 Windows 任务计划程序、macOS launchd 和 Linux systemd。使用 `biber-watch startup plan` 预览，再按项目决定是否登记。
-- [期刊预检](VENUES.md)新增 Physical Review Letters、Physical Review B 的 Letters、Astronomy & Astrophysics、JAMIA Open 和 Journal of Open Source Software，共 16 种期刊、305 条规则。程序检查 118 条，另外有 48 条建议和 139 条作者确认项。
+- [TeX 运行时条件](RUNTIME_TEX.md)可处理最多 512 层的受控递归，按工程内显式授权的文件解析动态路径，并支持部分本地类、宏包及 xparse 参数。用[深层递归样稿](examples/runtime-tex/deep.tex)复核原稿和冻结稿的 PDF 摘要。
+- [A&A 9.4 模板](AANDA.md)新增 `aanda-build`，检查常规论文和长作者名单的实际分页、单位与附录顺序。类文件需由作者自行提供。
+- [书目自动更新](BIBER.md)可在后台监听获准的 HTTPS 地址。选择自动重建后，程序先生成并验证 PDF 与 Word，成功后才切换书目。联网、跟踪新内容与执行引擎均需显式授权。
+- [开机与登录启动](STARTUP.md)支持 Windows 任务计划程序、macOS launchd 和 Linux systemd。可核对启动账户与任务名称。附带[Windows 重启验证脚本](scripts/biber-reboot.ps1)。
+- [期刊预检](VENUES.md)新增 Research Notes of the AAS、Biogeosciences、Journal of Statistical Software、PLOS Medicine 和 Conservation Physiology。21 种期刊共 405 条规则，其中 148 条可自动检查、74 条为建议、183 条需作者确认。
 - [版式复核](JOURNAL.md)增加了对最终 TeX 日志的检查。IEEE 样稿指定 T1 Times 字族，Elsevier 样稿保留带日期的页脚并去除尾随空白。
 - [科研绘图](FIGURES.md)支持最多八个面板，按坐标自由摆放或跨行列组合数据图和节点示意图。组合图与单个面板均可导出 SVG、PDF 和 PNG。
 - [多文件 TeX](TEX.md)支持带参宏、嵌套宏、图件和路径展开。使用本地 Biber 处理 biblatex 书目，重建后可核对并撤回修订。

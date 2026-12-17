@@ -72,6 +72,13 @@ if (-not $Exe) {
     } finally { Pop-Location }
 }
 $Exe = (Resolve-Path -LiteralPath $Exe).Path
+if ($IsWindows -and $env:GITHUB_ACTIONS -eq 'true' -and
+    $env:GITHUB_REPOSITORY -eq 'zw8388527-ml/QuillTrace' -and
+    $env:GITHUB_WORKFLOW -eq 'Windows x64') {
+    # This workflow runs on windows-latest. No reboot, user login, or TeX engine.
+    & (Join-Path $PSScriptRoot 'biber-reboot.ps1') -Mode Exercise -Exe $Exe -AllowNetwork -TimeoutSeconds 150
+    Write-Host 'Task Scheduler registered, ran, verified and removed the LocalService test task.'
+}
 if ($IsWindows) {
     $WindowsExe = $Exe
 } elseif (-not $WindowsExe) {

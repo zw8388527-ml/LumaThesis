@@ -1,4 +1,4 @@
-//! Follow unconditional, literal inputs in TeX reading order. This visitor
+//! Follow unconditional inputs and local packages in TeX reading order. This visitor
 //! sees only the caller's approved in-memory sources. It never opens a file.
 use super::*;
 use regex::Regex;
@@ -44,9 +44,9 @@ impl Scope {
             }
             "\\fi" => self.branches = self.branches.saturating_sub(1),
             "\\repeat" => self.branches = self.branches.saturating_sub(1),
-            "\\ifthenelse" | "\\ifdef" | "\\ifundef" | "\\ifblank" | "\\ifboolexpr"
-            | "\\ifstrequal" => (),
-            _ if token.starts_with("\\if") => self.branches += 1,
+            _ if token.starts_with("\\if") && branches::arguments(&token[1..]) == 0 => {
+                self.branches += 1
+            }
             _ => (),
         }
     }
@@ -56,6 +56,7 @@ struct Ordered<'a, F> {
     sources: &'a BTreeMap<String, String>,
     output: BTreeMap<String, String>,
     pending: BTreeSet<String>,
+    loaded: BTreeSet<String>,
     bytes: usize,
     visits: usize,
     map: F,
@@ -77,7 +78,15 @@ impl<F: FnMut(&str, &str) -> Result<String>> Ordered<'_, F> {
         let links: BTreeMap<_, _> =
             tex_syntax::runtime_inputs(&clean.replace("\\csname", "\\QtName"))?
                 .into_iter()
-                .filter(|r| matches!(r.kind, tex_syntax::Kind::Input | tex_syntax::Kind::Include))
+                .filter(|r| {
+                    matches!(
+                        r.kind,
+                        tex_syntax::Kind::Input
+                            | tex_syntax::Kind::Include
+                            | tex_syntax::Kind::Package
+                            | tex_syntax::Kind::Class
+                    )
+                })
                 .map(|r| (r.span.start, r))
                 .collect();
         let mut out = String::new();
@@ -88,18 +97,44 @@ impl<F: FnMut(&str, &str) -> Result<String>> Ordered<'_, F> {
                 if scope.top()
                     && let Some(link) = links.get(&t.start())
                 {
-                    let path = link.names[0].strip_prefix("./").unwrap_or(&link.names[0]);
-                    let file = if path.ends_with(".tex") {
-                        path.to_owned()
-                    } else {
-                        format!("{path}.tex")
+                    use tex_syntax::Kind;
+                    let ext = match link.kind {
+                        Kind::Package => ".sty",
+                        Kind::Class => ".cls",
+                        _ => ".tex",
                     };
-                    if self.sources.contains_key(&file) {
-                        ensure!(at <= t.start(), "overlapping TeX inputs");
-                        out.push_str(&(self.map)(name, &source[at..link.span.end])?);
-                        ensure!(out.len() <= 8 << 20, "ordered TeX source too large");
-                        at = link.span.end;
-                        self.visit(&file)?;
+                    ensure!(at <= t.start(), "overlapping TeX inputs");
+                    let piece = (self.map)(name, &source[at..link.span.end])?;
+                    // A path expression sees the declarations up to this
+                    // exact input. Only follow its authorized literal result.
+                    let names = if link.names.iter().any(|s| s.contains('\\')) {
+                        let visible = tex_syntax::visible(&piece)?.replace("\\csname", "\\QtName");
+                        let mapped = tex_syntax::runtime_inputs(&visible)?
+                            .pop()
+                            .context("lost ordered input after expansion")?;
+                        ensure!(
+                            mapped.kind == link.kind && mapped.span.end == piece.len(),
+                            "ambiguous ordered input"
+                        );
+                        mapped.names
+                    } else {
+                        link.names.clone()
+                    };
+                    out.push_str(&piece);
+                    ensure!(out.len() <= 8 << 20, "ordered TeX source too large");
+                    at = link.span.end;
+                    for n in names {
+                        let path = n.strip_prefix("./").unwrap_or(&n);
+                        let file = if path.ends_with(ext) {
+                            path.to_owned()
+                        } else {
+                            format!("{path}{ext}")
+                        };
+                        if self.sources.contains_key(&file)
+                            && (ext == ".tex" || self.loaded.insert(file.clone()))
+                        {
+                            self.visit(&file)?;
+                        }
                     }
                 }
                 scope.visit(t.as_str(), &clean[t.end()..]);
@@ -127,6 +162,7 @@ pub(super) fn transform(
         sources,
         output: BTreeMap::new(),
         pending: BTreeSet::new(),
+        loaded: BTreeSet::new(),
         bytes: 0,
         visits: 0,
         map,

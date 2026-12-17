@@ -147,6 +147,16 @@ fn supervised_argv_survives_a_new_working_directory_and_rejects_drift() {
         .unwrap());
     assert_eq!(status["state"], "completed");
     assert_eq!(status["last"]["status"], "verified");
+    for key in ["label", "scope", "account"] {
+        assert_eq!(status["startup"][key], plan[key]);
+    }
+    #[cfg(target_os = "linux")]
+    assert_eq!(
+        status["startup"]["boot_id"],
+        fs::read_to_string("/proc/sys/kernel/random/boot_id")
+            .unwrap()
+            .trim()
+    );
     fs::write(p.project.join("pins.json"), "{}").unwrap();
     let blocked = p.launch(&plan, &[]);
     assert!(
@@ -219,17 +229,27 @@ fn startup_requires_explicit_account_scope_and_tool_authorization() {
     {
         user = "LocalService".into();
     }
-    let service = ok(p.startup("plan", &["--scope", "boot", "--user", &user]));
+    let service = ok(p.startup(
+        "plan",
+        &["--scope", "boot", "--user", &user, "--allow-network"],
+    ));
     let conf = service["native"]["configuration"].as_str().unwrap();
     #[cfg(windows)]
     validate_task(&service, 8);
     #[cfg(target_os = "macos")]
     assert!(conf.contains("<key>UserName</key>") && conf.contains("RunAtLoad"));
     #[cfg(target_os = "linux")]
-    assert!(conf.contains("User=") && conf.contains("multi-user.target"));
+    assert!(
+        conf.contains("User=")
+            && conf.contains("multi-user.target")
+            && conf.contains("After=network-online.target")
+    );
     #[cfg(windows)]
     assert!(
-        conf.contains("<BootTrigger>") && conf.contains("S-1-5-19") && !conf.contains("S-1-5-18")
+        conf.contains("<BootTrigger>")
+            && conf.contains("<Delay>PT30S</Delay>")
+            && conf.contains("S-1-5-19")
+            && !conf.contains("S-1-5-18")
     );
     assert!(!p.project.join("local.biber.lock").exists());
 }

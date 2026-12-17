@@ -41,6 +41,32 @@ fn aps_equivalents(counts: &Value) -> Option<f64> {
     words.is_finite().then_some(words)
 }
 
+// A Note includes caption and reference words, which are absent from our
+// ordinary body estimate. Require an explicit breakdown from the final draft.
+fn rnaas_words(counts: &Value) -> Option<u32> {
+    let fields = [
+        "title",
+        "abstract",
+        "text",
+        "headings",
+        "captions",
+        "acknowledgements",
+        "references",
+    ];
+    if counts.as_object()?.len() != fields.len() {
+        return None;
+    }
+    let mut total = 0u32;
+    for key in fields {
+        let n = u32::try_from(counts[key].as_u64()?).ok()?;
+        if n == 0 && matches!(key, "title" | "abstract" | "text") {
+            return None;
+        }
+        total = total.checked_add(n)?;
+    }
+    Some(total)
+}
+
 fn count_attachments(profile: &Value, ready: &BTreeSet<&str>) -> usize {
     ready
         .iter()
@@ -219,16 +245,12 @@ pub(super) fn check(
             }
         }
     }
-    let (expanded, tex_inputs) = inputs::expand(manuscript, &raw)?;
-    let astronomy = list(&profile.value["compliance"]["rules"])
-        .iter()
-        .any(|r| r["scope"] == "aanda_abstract");
-    let mut data = metrics::metrics(manuscript, &expanded, references, astronomy)?;
-    if list(&profile.value["compliance"]["rules"])
-        .iter()
-        .any(|r| r["scope"] == "joss_metadata")
-        && extension(manuscript) == "md"
-    {
+    let target = &profile.value;
+    let rules = list(&target["compliance"]["rules"]);
+    let scopes: BTreeSet<_> = rules.iter().map(|r| text(r, "scope")).collect();
+    let (expanded, tex_inputs) = inputs::expand_for_profile(manuscript, &raw, &scopes)?;
+    let mut data = metrics::metrics(manuscript, &expanded, references, &scopes)?;
+    if scopes.contains("joss_metadata") && extension(manuscript) == "md" {
         metrics::software_paper(std::str::from_utf8(&expanded)?, &mut data);
     }
     // Some portals ask for a selection separate from the keywords in the file.
@@ -237,9 +259,7 @@ pub(super) fn check(
     if let Some(plan) = plan {
         let meta = &plan.value["compliance_inputs"];
         if let Some(selection) = meta.get("submission_keywords")
-            && list(&profile.value["compliance"]["rules"])
-                .iter()
-                .any(|r| r["scope"] == "submission_keywords")
+            && scopes.contains("submission_keywords")
         {
             let mut terms = BTreeSet::new();
             ensure!(
@@ -256,6 +276,14 @@ pub(super) fn check(
         if text(&data, "short_title").is_empty() {
             data["short_title"] = json!(text(meta, "short_title"));
         }
+        if let Some(summary) = meta.get("short_summary")
+            && scopes.iter().any(|name| name.starts_with("short_summary"))
+        {
+            metrics::short_summary(
+                summary.as_str().context("short_summary must be a string")?,
+                &mut data,
+            );
+        }
         if final_phase && initial {
             a.require(
                 meta["expanded_sha256"] == digest(&expanded),
@@ -265,8 +293,6 @@ pub(super) fn check(
     }
     let mut pages = None;
     let mut pdf_hash = None;
-    let target = &profile.value;
-    let rules = list(&target["compliance"]["rules"]);
     if rules.iter().any(|r| r["metric"] == "page_count") {
         let count = || -> Result<(u32, String)> {
             let path = rendered
@@ -295,6 +321,7 @@ pub(super) fn check(
         plan.and_then(|p| p.value["compliance_inputs"].get("publication_counts"));
     let aps_counts = plan.and_then(|p| p.value["compliance_inputs"].get("aps_counts"));
     let aps_words = aps_counts.and_then(aps_equivalents);
+    let note = plan.and_then(|p| p.value["compliance_inputs"].get("rnaas_counts"));
     for r in rules {
         let id = text(r, "id");
         let verification = text(r, "verification");
@@ -315,6 +342,8 @@ pub(super) fn check(
                 )
                 || (metric == "aps_word_equivalents" && aps_counts.is_none())
                 || (metric == "agu_publication_units" && publication_counts.is_none())
+                || (metric == "rnaas_word_count" && note.is_none())
+                || (scope.starts_with("short_summary") && data["short_summary"].is_null())
                 || (scope == "short_title" && text(&data, "short_title").is_empty())
                 || (scope == "submission_keywords" && data[scope] == 0 && plan.is_none())
                 || scope == "attachments");
@@ -398,6 +427,7 @@ pub(super) fn check(
             observed = match metric {
                 "aps_word_equivalents" => json!(aps_words),
                 "agu_publication_units" => json!(publication_counts.and_then(publication_units)),
+                "rnaas_word_count" => json!(note.and_then(rnaas_words)),
                 "word_count" => json!(words.find_iter(text(&data, scope)).count()),
                 "characters_with_spaces" => {
                     let t = text(&data, scope);

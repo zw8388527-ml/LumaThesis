@@ -33,7 +33,7 @@ quilltrace tex-resolve examples/runtime-tex/repeated.tex --allow-engine --word -
 
 普通带参宏支持连续参数、花括号调用、可选首参及多层调用。准备副本时，程序把带条件的宏及其外层包装按每次调用展开，留下保留参数形式的空声明供存在性测试使用。请修改原始稿件来改变这些宏的行为。多次从主文件或子文件字面调用同一份获准的 `\input` 时，后续调用会使用 `qt-repeat-序号.tex`，便于分别保留不同页面的选项。不要让自己的文件与这些名称冲突。
 
-动态名称要求目标在此前声明。程序按照源稿里的顶层 `\input` 和 `\include` 顺序共享名称，文件名和 `--include` 参数顺序不决定可见性。参数只授权读取相应文件。条件分支、局部分组、动态路径和从未读入的附件不能向外提供名称。可用 `\expandafter\def\csname …\endcsname`、相应的 `\gdef`、`\edef`、`\xdef` 和常用的 `\newcommand` 写法。名称由字母开头，限 96 个 ASCII 字母或数字。支持已知字面量、简单常量拼接、单个带花括号的字面选择参数和 `\ifcsname` 测试。带数字的名称会编码成字母别名。未知目标、生成文件操作和无法消除的名称构造会中止解析。仅支持用词法规则可以拆解的写法。
+动态名称要求目标在此前声明。程序按照源稿里的顶层 `\input` 和 `\include` 顺序共享名称，文件名和 `--include` 参数顺序不决定可见性。参数只授权读取相应文件。能够预先解析并核准的顶层动态输入也可提供名称。条件分支、局部分组和从未读入的附件不能向外提供名称。可用 `\expandafter\def\csname …\endcsname`、相应的 `\gdef`、`\edef`、`\xdef` 和常用的 `\newcommand` 写法。名称由字母开头，限 96 个 ASCII 字母或数字。支持已知字面量、简单常量拼接、单个带花括号的字面选择参数和 `\ifcsname` 测试。带数字的名称会编码成字母别名。未知目标、生成文件操作和无法消除的名称构造会中止解析。仅支持用词法规则可以拆解的写法。
 
 ## 递归、跨文件名称和延迟执行
 
@@ -47,6 +47,30 @@ quilltrace tex-resolve examples/runtime-tex/advanced.tex --include definitions.t
 - 文档阶段支持顶层 `\AtBeginDocument`、`\AtEndDocument` 及 `\AddToHook` 的 `begindocument/before`、`begindocument`、`begindocument/end`、`enddocument`。开始阶段可以再登记结束操作。用户可用 `\NewHook` 声明字面名称，用 `\AddToHook` 和 `\AddToHookNext` 分别登记常规及一次性操作，在 `\UseHook` 处展开。一次性操作只在下一次调用时执行。暂不解析自定义标签顺序和任意宏包回调。
 - `\aftergroup` 支持把单个命令或简单字符排到对应分组结束后。同组多个操作按登记顺序执行。`\afterassignment` 需要紧接显式宏定义或以 `\relax` 终止的简单寄存器赋值。`\edef` 和 `\xdef` 的无参数替换文本可以包含纯字面文字和以 `\noexpand` 或 `\unexpanded` 保护的命令。混合立即求值和受保护的控制序列会被拒绝。
 - `runtime.json` 中 `recursive_macros` 列出探测时发现的递归调用，`delayed_actions` 给出各类延迟操作的准备数量。`macro_calls` 还会计入为未执行分支准备的调用，实际分支执行次数请看 `decisions` 的 `executions` 与 `sequence`。
+
+## 深层递归、动态路径和本地宏包
+
+下面的[样稿](examples/runtime-tex/deep.tex)在本地[文档类](examples/runtime-tex/qtreading.cls)中声明章节目录，主稿用带参宏拼出文件名，先检查文件是否存在，再引入[章节](examples/runtime-tex/chapters/observations.tex)。[宏包](examples/runtime-tex/qtrules.sty)提供文档钩子、评分规则和可选参数。运行前请先审阅三个附件，并在 Tectonic 缓存中准备好 etoolbox、xparse、xstring。
+
+~~~sh
+quilltrace tex-resolve examples/runtime-tex/deep.tex --include qtreading.cls --include qtrules.sty --include chapters/observations.tex --allow-engine --word --output deep-output
+~~~
+
+在生成的 PDF 和 Word 中，计数从 160 递减至零。两次读数得到 lower 和 upper，星号和普通调用分别输出 Flagged 和 Ordinary，省略审稿人姓名时输出 Anonymous。打开 `runtime.json` 可以核对 `macro_calls.countsteps` 的 161 次调用、`dynamic_paths` 里的文件名和 `package_commands` 里的宏声明类型。
+
+### 路径如何取得授权
+
+- `--include` 必须列出实际文件。程序只在这些已读入内存的文件中按源稿顺序解析名称，支持 `\input`、`\include`、`\subfile`、`\IfFileExists`、`\graphicspath`、`\includegraphics`、`\bibliography` 和 `\addbibresource` 的常见花括号形式。动态文件名必须对应一个已授权的输入。检查可选但缺失的附件时，请给 `\IfFileExists` 使用字面文件名。
+- 可以拼接先前在顶层定义的字面量并调用带花括号参数的简单宏。显式设置整数值的计数器可以用 `\arabic{sample}` 或 `\number\value{sample}` 读取，支持顶层加减和递增。例如，`\setcounter{sample}{2}\input{run\arabic{sample}.tex}` 需要 `--include run2.tex`。不能用排版时才确定的页码选文件。
+- 不解析由任意脚本、环境变量、目录遍历或外部网址构造的路径。文件名中不得使用绝对路径、上级目录或链接。禁用宏包、类和书目样式名称的动态拼接。路径子表达式最多嵌套 32 层，解析结果最多 512 字节。为避免误用，重复定义、分组内的局部定义和有条件的定义均不能提供路径分量。
+
+### 宏包与条件
+
+可以指定项目自己的 `.sty` 和 `.cls`。通过 `\documentclass`、`\LoadClass`、`\usepackage` 和 `\RequirePackage` 在顶层按顺序加载。本地宏包接受文件末尾的 `\endinput`，其余源码与主稿受相同检查。请避免提供与系统类或系统宏包同名的本地文件。
+
+- etoolbox 支持 `\newrobustcmd` 系列和常用的布尔、列表、整数与尺寸测试，包括 `\ifboolexpr`、`\ifbool`、`\iftoggle`、`\ifnumcomp` 和 `\ifdimcomp`。
+- xparse 的 `\NewDocumentCommand`、`\RenewDocumentCommand` 和 `\ProvideDocumentCommand` 支持以花括号传入的 `m`，首参可选 `O{默认值}`、`o` 或 `s` 之一。可用 `\IfBooleanTF`、`\IfNoValueTF` 和 `\IfValueTF` 选择分支。参数总数最多 9 个。暂不支持任意分隔符、参数处理器和多个可选参数。
+- 还可使用 `\IfPackageLoadedTF`、`\IfClassLoadedTF` 等内核测试，以及 xstring 的 `\IfStrEq`、`\IfBeginWith`、`\IfEndWith` 等双分支命令。请给出完整的花括号参数。宏包和命令须由所用 TeX 环境提供。更改类别码、直接文件操作、复杂宏定义生成器和依赖安装脚本的包可能无法通过检查。
 
 ## 复核流程
 
@@ -73,8 +97,8 @@ quilltrace tex-resolve local.tex --include qt-bib-1cbc26ff5153cc33fbd0f5c38a077b
 ## 支持范围与限制
 
 - 识别 `\ifnum`、`\ifdim`、`\ifodd`、`\ifcase`、`\ifdefined`、`\ifcsname`、`\ifx`、`\unless`、显式 `\newif` 开关，以及若干模式、引擎和盒子测试。支持常见的绝对尺寸、裸寄存器、`\value{page}`、`\numexpr` 和 `\dimexpr` 表达式。请给表达式加上终止符 `\relax`。
-- 也识别常用带花括号的 `\ifthenelse`、`\IfFileExists` 和部分 etoolbox 条件。判断值由真实引擎提供，Rust 需要能辨认操作数和分支边界。条件必须在单一文件内闭合，暂不支持任意参数语法、运行时拼接文件路径、跨文件局部绑定或无界递归。普通循环需用尾部测试结束，如 `\ifnum\value{sample}<4\repeat`。无法在调用处展开的延迟执行、带副作用的分支、循环中反复调用同一子文件及改变符号含义的局部重定义可能被拒绝。
-- 条件宏展开限制为 32 层、16384 次调用和累计 32 MiB。最多登记 4096 个文档钩子及分组、赋值延迟操作。每次普通循环至多 4096 轮，每次跟踪至多 65536 个事件。每个工程至多 128 个文件（含重复输入副本）、128 MiB、2048 个条件，条件至多嵌套 48 层。接受小写扩展名 `.tex`、`.bib`、`.png`、`.jpg`、`.jpeg`、`.pdf`。本地文件名使用字母、数字、点、短横线、下划线或加号。样式和类从受信的本地引擎缓存读取。书目与源码单个至多 8 MiB，图件单个至多 64 MiB。每次外部工具调用限时 90 秒。
+- 也识别常用带花括号的 `\ifthenelse`、`\IfFileExists` 和部分 etoolbox 条件。判断值由真实引擎提供，Rust 需要能辨认操作数和分支边界。条件必须在单一文件内闭合，暂不支持任意参数语法、依赖排版结果选择文件、跨文件局部绑定或无界递归。普通循环需用尾部测试结束，如 `\ifnum\value{sample}<4\repeat`。无法在调用处展开的延迟执行、带副作用的分支、循环中反复调用同一子文件及改变符号含义的局部重定义可能被拒绝。
+- 条件宏展开限制为 512 层、16384 次调用和累计 32 MiB。递归深度包含终止层和外层包装宏。例如，不经过包装宏的 511 次递减加上终止判断刚好占用 512 层。最多登记 4096 个文档钩子及分组、赋值延迟操作。每次普通循环至多 4096 轮，每次跟踪至多 65536 个事件。每个工程至多 128 个文件（含重复输入副本）、128 MiB、2048 个条件，常规条件嵌套限制为 48 层。处理递归调用时为展开后的条件保留至多 1024 层。接受小写扩展名 `.tex`、`.sty`、`.cls`、`.bib`、`.png`、`.jpg`、`.jpeg`、`.pdf`。本地文件名使用字母、数字、点、短横线、下划线或加号。未指定的系统样式和类从受信的本地引擎缓存读取。书目与源码单个至多 8 MiB，图件单个至多 64 MiB。每次外部工具调用限时 90 秒。
 - 运行需要显式提供 `--allow-engine`。Tectonic 使用 `--untrusted --only-cached`，但 TeX 可以运行程序逻辑，临时目录与静态指令检查无法代替系统级隔离。请只处理已审核且可信的源稿、附件和宏包。原始 PDF 与冻结 PDF 的一致性只对本次构建环境和输入成立，不能证明论文内容正确或符合投稿规范。
 
 ## 本地测试

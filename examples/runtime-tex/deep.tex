@@ -1,0 +1,14 @@
+\documentclass{qtreading}
+\usepackage{qtrules}
+\def\analysisfile{observations}
+\newcommand{\chapterfile}[1]{\chapterroot/#1.tex}
+\newcommand{\appendreading}[1]{\input{\chapterfile{#1}}}
+\newcommand{\countsteps}[1]{\ifnum#1>0 \countsteps{\number\numexpr#1-1\relax}\else Zero reached.\fi}
+\begin{document}
+\section{Recursion and package rules}
+After 160 steps: \countsteps{160}
+
+\IfPackageLoadedTF{qtrules}{Rules loaded.}{Missing rules.}
+\ifdefmacro\reading{Reading command available.}{Missing reading command.}
+\IfFileExists{\chapterfile{\analysisfile}}{\appendreading{\analysisfile}}{Missing chapter.}
+\end{document}

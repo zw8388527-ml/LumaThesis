@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "Journal of Statistical Software", "article_type": "Article, direct upload of software and replication material", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://www.jstatsoft.org/authors", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "style", "url": "https://www.jstatsoft.org/style", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "template", "url": "https://www.jstatsoft.org/public/journals/1/jss-article-tex.zip", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["pdf"], "source_ids": ["guide"]},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["Identify the software, statistical methods and intended readers clearly."], "avoid": [], "evidence_expectations": ["Abstract and title"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Place the research question in context."], "avoid": [], "evidence_expectations": ["Related literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain how the results were obtained."], "avoid": [], "evidence_expectations": ["Methods and supporting material"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Tie the findings to underlying evidence."], "avoid": [], "evidence_expectations": ["Tables, figures or data"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Interpret the findings within their scope."], "avoid": [], "evidence_expectations": ["Claims tied to results"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "software", "role": "software_source", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".zip", ".gz", ".r", ".py", ".jl", ".txt"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "replication", "role": "replication_material", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".zip", ".gz", ".r", ".py", ".jl", ".txt"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["template"], "source_locator": "article.tex, Article metainformation"},
+      {"area": "abstract", "status": "known", "source_ids": ["template"], "source_locator": "article.tex, Article metainformation"},
+      {"area": "required_sections", "status": "known", "source_ids": ["style"], "source_locator": "Article template"},
+      {"area": "required_materials", "status": "known", "source_ids": ["guide"], "source_locator": "Software Preparation"},
+      {"area": "attachments", "status": "known", "source_ids": ["guide"], "source_locator": "Software Preparation"},
+      {"area": "body", "status": "known", "source_ids": ["style"], "source_locator": "How should code be formatted in the manuscript?"},
+      {"area": "figures", "status": "known", "source_ids": ["style"], "source_locator": "Graphics and figure captions"},
+      {"area": "tables", "status": "known", "source_ids": ["style"], "source_locator": "How to format figure/table captions?"},
+      {"area": "references", "status": "known", "source_ids": ["style"], "source_locator": "Style guide, important style guidelines"}
+    ],
+    "rules": [
+      {"id": "title-present", "area": "title", "metric": "word_count", "scope": "title", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["template"], "source_locator": "article.tex, Article metainformation", "remediation": "Provide the article title."},
+      {"id": "abstract-present", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["template"], "source_locator": "article.tex, Article metainformation", "remediation": "Provide the research abstract."},
+      {"id": "jss-template", "area": "required_sections", "metric": "count", "scope": "jss_class", "operator": "exact", "limit": 1, "unit": "class declarations", "verification": "machine_verifiable", "source_ids": ["style"], "source_locator": "Article template", "remediation": "Use the official jss document class for this TeX route."},
+      {"id": "jss-terms", "area": "title", "metric": "count", "scope": "jss_keywords", "operator": "min", "limit": 1, "unit": "terms", "verification": "machine_verifiable", "source_ids": ["template"], "source_locator": "article.tex, Article metainformation", "remediation": "Supply at least one term in the capitalized Keywords command."},
+      {"id": "jss-address", "area": "required_sections", "metric": "count", "scope": "jss_addresses", "operator": "min", "limit": 1, "unit": "addresses", "verification": "machine_verifiable", "source_ids": ["template"], "source_locator": "article.tex, Article metainformation", "remediation": "Add the Address command for at least one author."},
+      {"id": "plain-fields", "area": "title", "metric": "count", "scope": "jss_plain_metadata", "operator": "exact", "limit": 1, "unit": "metadata checks", "verification": "advisory", "source_ids": ["template"], "source_locator": "article.tex, Article metainformation", "remediation": "Supply unformatted alternatives for TeX markup in the title or keyword list."},
+      {"id": "paper-size", "area": "required_materials", "metric": "package_bytes", "scope": "paper", "operator": "max", "limit": 50000000, "unit": "bytes", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Software Preparation", "remediation": "Keep each direct upload within 50 MB. For larger files use the separate instructions-and-link route."},
+      {"id": "software-size", "area": "attachments", "metric": "package_bytes", "scope": "software", "operator": "max", "limit": 50000000, "unit": "bytes", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Software Preparation", "remediation": "Keep each direct upload within 50 MB. For larger files use the separate instructions-and-link route."},
+      {"id": "replication-size", "area": "attachments", "metric": "package_bytes", "scope": "replication", "operator": "max", "limit": 50000000, "unit": "bytes", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Software Preparation", "remediation": "Keep each direct upload within 50 MB. For larger files use the separate instructions-and-link route."},
+      {"id": "jss_style", "area": "title", "metric": "confirmation", "scope": "title", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["style"], "source_locator": "Style guide, important style guidelines", "remediation": "Review title case for the main title, sentence case for headings, and correct highlighting of software names and code.", "confirmation_id": "jss_style"},
+      {"id": "jss_code", "area": "body", "metric": "confirmation", "scope": "body", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["style"], "source_locator": "How should code be formatted in the manuscript?", "remediation": "Check line breaks, operator spacing and text width in code examples and output. Explain code in prose.", "confirmation_id": "jss_code"},
+      {"id": "jss_figure", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["style"], "source_locator": "Graphics and figure captions", "remediation": "Check readable labels, size, sentence-case captions below figures and cross references.", "confirmation_id": "jss_figure"},
+      {"id": "jss_table", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["style"], "source_locator": "How to format figure/table captions?", "remediation": "Place captions beneath tables. Review sentence case, final punctuation and cross references.", "confirmation_id": "jss_table"},
+      {"id": "jss_refs", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["style"], "source_locator": "Style guide, important style guidelines", "remediation": "Verify BibTeX entries and citations for all packages discussed. Check labels used for figures, tables and equations.", "confirmation_id": "jss_refs"},
+      {"id": "jss_license", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Software Preparation", "remediation": "Check ASCII sources, comments, installation help and GPL-compatible licensing for the software.", "confirmation_id": "jss_license"},
+      {"id": "jss_replication", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Requirements", "remediation": "Confirm all results can be reproduced with the supplied materials. Prefer a standalone, commented replication script.", "confirmation_id": "jss_replication"},
+      {"id": "jss_pdf", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["style"], "source_locator": "Style guide, important style guidelines", "remediation": "Verify the source compiles with pdfLaTeX using the current JSS style. Compare the complete PDF with the checked manuscript.", "confirmation_id": "jss_pdf"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper", "software", "replication"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Requirements", "remediation": "Supply the files specified for this submission route."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Requirements", "remediation": "Verify current guidance, submission type, author approvals, declarations and correspondence between the checked source and submitted files.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

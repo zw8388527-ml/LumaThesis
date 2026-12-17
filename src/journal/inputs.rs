@@ -7,6 +7,11 @@ use crate::{
 use std::{borrow::Cow, io::Read};
 
 const MAX: usize = 32 << 20;
+// JSS 3.6, 2026-04-28, article template linked in examples/venues/jss.json.
+const JSS_CLASS: (&str, &str) = (
+    "jss.cls",
+    "2be72971ed31651bd67fa1faef9f492b81aec1786bb039689176ed279a66cca7",
+);
 
 struct Inputs {
     dir: PathBuf,
@@ -14,9 +19,19 @@ struct Inputs {
     hashes: BTreeMap<String, String>,
     count: usize,
     remaining: usize,
+    aanda: bool,
+    jss: bool,
 }
 
 pub(super) fn expand<'a>(path: &Path, raw: &'a [u8]) -> Result<(Cow<'a, [u8]>, Vec<Value>)> {
+    expand_for_profile(path, raw, &BTreeSet::new())
+}
+
+pub(super) fn expand_for_profile<'a>(
+    path: &Path,
+    raw: &'a [u8],
+    scopes: &BTreeSet<&str>,
+) -> Result<(Cow<'a, [u8]>, Vec<Value>)> {
     if extension(path) != "tex" {
         return Ok((Cow::Borrowed(raw), Vec::new()));
     }
@@ -31,6 +46,8 @@ pub(super) fn expand<'a>(path: &Path, raw: &'a [u8]) -> Result<(Cow<'a, [u8]>, V
         hashes: BTreeMap::new(),
         count: 0,
         remaining: MAX,
+        aanda: scopes.contains("aanda_class"),
+        jss: scopes.contains("jss_class"),
     };
     let mut out = String::new();
     project.append(raw, false, &mut out, &mut tex_syntax::Macros::default())?;
@@ -43,6 +60,56 @@ pub(super) fn expand<'a>(path: &Path, raw: &'a [u8]) -> Result<(Cow<'a, [u8]>, V
 }
 
 impl Inputs {
+    fn dependency(&mut self, name: &str) -> Result<Vec<u8>> {
+        let mut data = Vec::new();
+        files::open(&self.dir, name)
+            .with_context(|| format!("missing or unsafe TeX dependency: {name}"))?
+            .take(self.remaining as u64 + 1)
+            .read_to_end(&mut data)?;
+        let hash = digest(&data);
+        ensure!(
+            self.hashes
+                .insert(name.to_owned(), hash.clone())
+                .is_none_or(|old| old == hash),
+            "TeX dependency changed during audit"
+        );
+        Ok(data)
+    }
+
+    fn charge(&mut self, size: usize) -> Result<()> {
+        self.remaining = self
+            .remaining
+            .checked_sub(size)
+            .context("TeX input expansion exceeds 32 MiB")?;
+        Ok(())
+    }
+
+    // Keep reviewed publisher styles out of manuscript prose. This applies
+    // only to the named template for an opted-in profile. The manifest still
+    // records the original bytes, including the original line endings.
+    fn publisher_style(&mut self, kind: Kind, name: &str, data: &[u8]) -> Result<bool> {
+        let [aa, lineno] = crate::aanda::FILES;
+        let expected = match kind {
+            Kind::Class if self.aanda && name == aa.0 => aa.1,
+            Kind::Package if self.aanda && name == lineno.0 => lineno.1,
+            Kind::Class if self.jss && name == JSS_CLASS.0 => JSS_CLASS.1,
+            _ => return Ok(false),
+        };
+        if !pinned(data, expected) {
+            return Ok(false);
+        }
+        self.charge(data.len())?;
+        if name == aa.0 && self.dir.join(lineno.0).try_exists()? {
+            let companion = self.dependency(lineno.0)?;
+            self.charge(companion.len())?;
+            ensure!(
+                pinned(&companion, lineno.1),
+                "unexpected A&A line numbering package"
+            );
+        }
+        Ok(true)
+    }
+
     fn append(
         &mut self,
         raw: &[u8],
@@ -50,10 +117,7 @@ impl Inputs {
         out: &mut String,
         macros: &mut tex_syntax::Macros,
     ) -> Result<()> {
-        self.remaining = self
-            .remaining
-            .checked_sub(raw.len())
-            .context("TeX input expansion exceeds 32 MiB")?;
+        self.charge(raw.len())?;
         let text = std::str::from_utf8(raw)?.trim_start_matches('\u{feff}');
         let clean = tex_syntax::visible(text)?;
         let text = if subfile {
@@ -114,18 +178,11 @@ impl Inputs {
                     self.stack.insert(key.clone()),
                     "cyclic TeX dependency: {name}"
                 );
-                let mut data = Vec::new();
-                files::open(&self.dir, &name)
-                    .with_context(|| format!("missing or unsafe TeX dependency: {name}"))?
-                    .take(self.remaining as u64 + 1)
-                    .read_to_end(&mut data)?;
-                let hash = digest(&data);
-                ensure!(
-                    self.hashes
-                        .insert(name, hash.clone())
-                        .is_none_or(|old| old == hash),
-                    "TeX dependency changed during audit"
-                );
+                let data = self.dependency(&name)?;
+                if self.publisher_style(link.kind, &name, &data)? {
+                    self.stack.remove(&key);
+                    continue;
+                }
                 let mut child = String::new();
                 self.append(&data, link.kind == Kind::Subfile, &mut child, table)?;
                 self.stack.remove(&key);
@@ -148,9 +205,29 @@ impl Inputs {
     }
 }
 
+fn pinned(raw: &[u8], sha256: &str) -> bool {
+    raw.len() <= 1 << 20
+        && std::str::from_utf8(raw).is_ok_and(|s| digest(s.replace("\r\n", "\n")) == sha256)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_exact_publisher_bytes_are_exempt_from_local_macro_scanning() {
+        let expected = digest(b"same\nbytes\n");
+        assert!(pinned(b"same\r\nbytes\r\n", &expected));
+        assert!(!pinned(b"same\nbytes\nmore", &expected));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("main.tex");
+        for (class, scope) in [("aa", "aanda_class"), ("jss", "jss_class")] {
+            let src = format!(r"\documentclass{{{class}}}\begin{{document}}\end{{document}}");
+            std::fs::write(&path, &src).unwrap();
+            std::fs::write(dir.path().join(format!("{class}.cls")), r"\input{missing}").unwrap();
+            assert!(expand_for_profile(&path, src.as_bytes(), &BTreeSet::from([scope])).is_err());
+        }
+    }
 
     #[test]
     fn journal_counts_selected_prose_and_binds_active_dependencies_only() {

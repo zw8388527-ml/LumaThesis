@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use tex_syntax::Definition;
 
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\([A-Za-z@]+|.)").unwrap());
-fn declaration(cmd: &str) -> bool {
+pub(super) fn declaration(cmd: &str) -> bool {
     matches!(
         cmd,
         "newcommand"
@@ -38,6 +38,11 @@ struct Table {
 
 // Test operands naming a command aren't calls to that command.
 fn after_test(src: &str, cmd: &str, mut pos: usize) -> usize {
+    for _ in 0..branches::controls(cmd) {
+        if branches::control_arg(src, &mut pos).is_err() {
+            break;
+        }
+    }
     let n = match cmd {
         "ifdefined" | "newif" => 1,
         "ifx" => 2,
@@ -68,7 +73,20 @@ impl Table {
             ensure!(self.count <= 4096, "too many runtime macro definitions");
             for dep in TOKEN.captures_iter(&def.body) {
                 let d = &dep[1];
-                if d.starts_with("if") || d.starts_with("If") || d.starts_with("@if") || d == "loop"
+                if d.starts_with("if")
+                    || d.starts_with("If")
+                    || d.starts_with("@if")
+                    || d == "loop"
+                    || matches!(
+                        d,
+                        "input"
+                            | "include"
+                            | "subfile"
+                            | "graphicspath"
+                            | "includegraphics"
+                            | "addbibresource"
+                            | "bibliography"
+                    )
                 {
                     self.active.insert(name.clone());
                 }
@@ -146,11 +164,13 @@ impl Table {
                     self.recursive
                         .extend(stack[i..].iter().map(|(n, _)| n.clone()));
                 }
-                let mut body = self.defs[cmd].apply(src, &mut pos)?;
+                let mut body = self.defs[cmd].apply_runtime(src, &mut pos)?;
+                let has_argument = pos != token.end();
                 if pos == token.end() {
                     pos = super::branches::skip(src, pos);
                 }
-                if (stack.len() >= 32 || guard == Guard::Boundary) && self.candidates.contains(cmd)
+                if (stack.len() >= recursion::DEPTH || guard == Guard::Boundary)
+                    && self.candidates.contains(cmd)
                 {
                     out.push_str(&src[start..token.start()]);
                     out.push_str(recursion::TRAP);
@@ -158,18 +178,27 @@ impl Table {
                     start = pos;
                     continue;
                 }
-                ensure!(stack.len() < 32, "runtime macro nesting exceeds 32");
+                ensure!(
+                    stack.len() < recursion::DEPTH,
+                    "runtime macro nesting exceeds {}",
+                    recursion::DEPTH
+                );
                 if self.candidates.contains(cmd) {
                     body = recursion::fold(&body, &self.candidates)?;
                 }
                 // Avoid fusing the last control word of the expansion with
                 // letters in the calling source. The inserted space is eaten.
-                if src[pos..].starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '@')
-                    && body.rsplit_once('\\').is_some_and(|(_, s)| {
-                        !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphabetic() || c == b'@')
-                    })
-                {
-                    body.push(' ');
+                if body.rsplit_once('\\').is_some_and(|(_, s)| {
+                    !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphabetic() || c == b'@')
+                }) {
+                    let next = &src[pos..];
+                    if next.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '@') {
+                        body.push(' ');
+                    } else if next.starts_with(char::is_whitespace) && has_argument {
+                        // A real space after a braced argument would disappear
+                        // if pasted directly after the last control word.
+                        body.push_str("{}");
+                    }
                 }
                 self.bytes += body.len();
                 self.count += 1;

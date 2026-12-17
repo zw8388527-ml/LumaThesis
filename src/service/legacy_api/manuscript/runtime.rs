@@ -83,6 +83,25 @@ pub(crate) fn render_runtime(
     Ok((pdf, log, receipt))
 }
 
+/// Inspect the newly generated PDF under the compiler's tool timeout and
+/// PATH policy. Keep Poppler output separate from permitted manuscript files.
+pub(crate) fn read_runtime_pdf(root: &Path, main: &str) -> Result<String> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path().canonicalize()?;
+    let bytes = read(root, &root.join(main).with_extension("pdf"), 128 << 20)?;
+    build::staged(&dir, Path::new("paper.pdf"), &bytes)?;
+    build::tool(
+        &dir,
+        "pdftotext",
+        &["-enc", "UTF-8", "paper.pdf", "paper.txt"],
+    )?;
+    Ok(String::from_utf8(read(
+        &dir,
+        &dir.join("paper.txt"),
+        16 << 20,
+    )?)?)
+}
+
 pub(crate) fn verify_frozen(
     root: &Path,
     main: &str,

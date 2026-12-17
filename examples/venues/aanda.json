@@ -1,8 +1,9 @@
 {
   "schema_version": "1.0",
-  "target": {"name": "Astronomy & Astrophysics", "article_type": "Regular paper, direct PDF upload", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "target": {"name": "Astronomy & Astrophysics", "article_type": "Regular paper, direct PDF upload", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.2"},
   "sources": [
-    {"id": "guide", "url": "https://www.aanda.org/doc_journal/instructions/aadoc.pdf", "authority": "official", "checked_at": "2026-12-17"}
+    {"id": "guide", "url": "https://www.aanda.org/doc_journal/instructions/aadoc.pdf", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "template", "url": "https://www.overleaf.com/latex/templates/astronomy-and-astrophysics-template/ngdddtchkbcg", "authority": "official", "checked_at": "2026-12-17"}
   ],
   "format": {"manuscript_formats": ["pdf"], "source_ids": ["guide"], "abstract": {"word_limit": 300}},
   "five_part_preferences": {
@@ -43,7 +44,11 @@
       {"id": "aa_refs", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Author guide, references", "remediation": "Reconcile reference entries and citations with the current journal style.", "confirmation_id": "aa_refs"},
       {"id": "aa_upload", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Section 4, Uploading your manuscript file", "remediation": "Confirm that the single PDF is complete and check journal handling for electronic material.", "confirmation_id": "aa_upload"},
       {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Sections 3.2 and 4", "remediation": "Supply the files specified for this submission route."},
-      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Sections 3.2 and 4", "remediation": "Verify current guidance, submission type, author approvals, declarations and correspondence between the checked source and submitted files.", "confirmation_id": "venue_review"}
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Sections 3.2 and 4", "remediation": "Verify current guidance, submission type, author approvals, declarations and correspondence between the checked source and submitted files.", "confirmation_id": "venue_review"},
+      {"id": "aa-class", "area": "required_sections", "metric": "count", "scope": "aanda_class", "operator": "exact", "limit": 1, "unit": "class declarations", "verification": "advisory", "source_ids": ["template"], "source_locator": "A&A 9.4, aa.tex, class options and author block", "remediation": "Check the current aa class and compare the first page with the template."},
+      {"id": "aa-contact", "area": "title", "metric": "count", "scope": "aanda_correspondents", "operator": "min", "limit": 1, "unit": "corresponding address markers", "verification": "advisory", "source_ids": ["template"], "source_locator": "A&A 9.4, aa.tex, class options and author block", "remediation": "Use \\corrauth inside the \\author field for the corresponding author address."},
+      {"id": "aa-orcids", "area": "title", "metric": "count", "scope": "aanda_author_orcids", "operator": "max", "limit": 0, "unit": "ORCID markers in author fields", "verification": "advisory", "source_ids": ["template"], "source_locator": "A&A 9.4, aa.tex, class options and author block", "remediation": "Leave ORCID authentication to the submission system. Provide active coauthor addresses."},
+      {"id": "aa_longauth", "area": "title", "metric": "confirmation", "scope": "title", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["template"], "source_locator": "A&A 9.4, aa.tex, class options and author block", "remediation": "Use separate author entries joined by the \\and command. Verify contact addresses. With longauth check the abbreviated first page and full author and affiliation list after references.", "confirmation_id": "aa_longauth"}
     ]
   }
 }

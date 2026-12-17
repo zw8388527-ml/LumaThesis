@@ -1,6 +1,6 @@
-# 十六种期刊的初投稿件预检
+# 二十一种期刊的初投稿件预检
 
-QuillTrace 把可重复核对的技术要求、建议和需作者判断的事项分开报告。内置资料针对下表列出的初投路径，支持可分析的源稿。大部分示例使用 PDF 主稿，IEEE Access 要求同时提供相同的 TeX 主稿，ApJL 选择 TeX 源稿路径，JOSS 选择 Markdown 与独立文献库。十六套资料共 305 条规则，其中 118 条可由程序核验、48 条为建议、139 条需作者确认。资料版本 `2026-12-17.1` 表示项目核对日期与修订号。期刊可能更新网页，正式打包前请重新核对对应稿件类型、投稿系统和模板。
+QuillTrace 把可重复核对的技术要求、建议和需作者判断的事项分开报告。内置资料针对下表列出的初投路径，支持可分析的源稿。大部分示例使用 PDF 主稿，IEEE Access 要求同时提供相同的 TeX 主稿，ApJL 和 RNAAS 选择 TeX 源稿路径，JOSS 选择 Markdown 与独立文献库。二十一套资料共 405 条规则，其中 148 条可由程序核验、74 条为建议、183 条需作者确认。资料版本如 `2026-12-17.1` 表示项目核对日期与修订号。期刊可能更新网页，正式打包前请重新核对对应稿件类型、投稿系统和模板。
 
 ## 直接运行
 
@@ -31,7 +31,7 @@ quilltrace publication-cycle rules-check letter.json examples/venues/disciplines
 quilltrace publication-cycle rules-check letter.json examples/venues/incomplete.md --json
 ~~~
 
-下列命令可以直接使用仓库中的规则文件。[时间差示例](examples/venues/letters.tex)同时用于两本物理期刊和一本医学信息学期刊，展示写作阶段的差异。正式投稿前应按目标期刊调整稿件和模板。[天文学示例](examples/venues/astronomy.tex)做源稿检查时无需安装期刊类，实际排版需要准备最新版 `aa.cls`。[软件论文示例](examples/venues/paper.md)使用[虚构的引用条目](examples/venues/paper.bib)，特意保留了篇幅不足的提醒。
+下列命令可以直接使用仓库中的规则文件。[时间差示例](examples/venues/letters.tex)同时用于两本物理期刊和一本医学信息学期刊，展示写作阶段的差异。正式投稿前应按目标期刊调整稿件和模板。[天文学示例](examples/venues/astronomy.tex)做源稿检查时无需安装期刊类，实际排版参见 [A&A 9.4 编译说明](AANDA.md)。[软件论文示例](examples/venues/paper.md)使用[虚构的引用条目](examples/venues/paper.bib)，特意保留了篇幅不足的提醒。
 
 ~~~sh
 quilltrace publication-cycle rules-check examples/venues/prl.json examples/venues/letters.tex --json
@@ -39,6 +39,16 @@ quilltrace publication-cycle rules-check examples/venues/prb.json examples/venue
 quilltrace publication-cycle rules-check examples/venues/jamia-open.json examples/venues/letters.tex --json
 quilltrace publication-cycle rules-check examples/venues/aanda.json examples/venues/astronomy.tex --json
 quilltrace publication-cycle rules-check examples/venues/joss.json examples/venues/paper.md --json
+~~~
+
+[光照记录样稿](examples/venues/notes.tex)用四条虚构读数演示不同领域的结构检查。稿件以 article 类排版，默认不加行号，便于展示 RNAAS 与 Conservation Physiology 对行号的不同要求。[统计软件样稿](examples/venues/statistics.tex)使用 JSS 命令。实际投稿请按学科、文章类型和期刊模板修改正文与声明。把任一示例源文件换成 [incomplete.md](examples/venues/incomplete.md) 可观察缺少摘要时的阻断报告。
+
+~~~sh
+quilltrace publication-cycle rules-check examples/venues/rnaas.json examples/venues/notes.tex --json
+quilltrace publication-cycle rules-check examples/venues/biogeosciences.json examples/venues/notes.tex --json
+quilltrace publication-cycle rules-check examples/venues/plos-medicine.json examples/venues/notes.tex --json
+quilltrace publication-cycle rules-check examples/venues/conservation-physiology.json examples/venues/notes.tex --json
+quilltrace publication-cycle rules-check examples/venues/jss.json examples/venues/statistics.tex --json
 ~~~
 
 ## 选择资料
@@ -61,6 +71,11 @@ quilltrace publication-cycle rules-check examples/venues/joss.json examples/venu
 | [aanda](examples/venues/aanda.json) | Astronomy & Astrophysics 常规论文直传 PDF 路径。检查一参数或五参数摘要、300 词上限、摘要引文、至多 6 个关键词及直传文件至多 50 MB | 查阅 [A&A 作者指南](https://www.aanda.org/doc_journal/instructions/aadoc.pdf)第 3.2 节和第 4 节，复核受控关键词表、英文表达、模板和首面信息。文件超限时另行核查大文件通道。 |
 | [jamia-open](examples/venues/jamia-open.json) | JAMIA Open 的 Research and Applications，使用 LaTeX 编译的 PDF。摘要至多 250 词且无引文，关键词至多 5 个，图至多 6 幅，表至多 4 张。提示五项摘要标签、4,000 词正文与 200 词通俗摘要 | 按 [JAMIA Open 投稿要求](https://academic.oup.com/jamiaopen/pages/general_instructions)核实标题页词数、各图独立文件和替代文字、可编辑表格、相关论文及声明。通俗摘要初投为建议，返修需提供。 |
 | [joss](examples/venues/joss.json) | Journal of Open Source Software 的 Markdown 路径。检查开头的元数据标记、面向非专业读者的 Summary、软件论文各项标题、本地打包文件命名。750 至 1,750 词为篇幅提醒 | 按 [JOSS 论文格式](https://joss.readthedocs.io/en/latest/paper.html)和[评审标准](https://joss.readthedocs.io/en/latest/review_criteria.html)检查完整 YAML、设计取舍、研究影响和 AI 使用披露。作者另需核实真实公开仓库、许可、测试和文档。 |
+| [rnaas](examples/venues/rnaas.json) | Research Notes of the AAS 的 TeX 路径。核算 1,500 词总额度，检查图表合计最多一项及不使用行号的要求。提示摘要预留 150 词 | [RNAAS 写作指南](https://journals.aas.org/research-note-preparation-guidelines)说明 Notes 由编辑审核，不经过同行评审。作者需核实实际词数、图和题注能否排在同一页、长表数据、作者发文量和校对。 |
+| [biogeosciences](examples/venues/biogeosciences.json) | 研究论文，单栏竖版 PDF。正文小标题最多三级，检查上传短摘要的 500 字符限额和段落列表。主稿与适用的补充材料分别最多 50 MB。提醒重复标签、含空白的标签及脚注 | 按 [Biogeosciences 投稿说明](https://www.biogeosciences.net/submission.html)检查连续页码、行号、字体嵌入、图表位置、作者贡献、利益声明和数据仓储标识。 |
+| [jss](examples/venues/jss.json) | Journal of Statistical Software 的 Article 直传路径。检测 jss 类及专属字段，要求主稿 PDF、软件源码和复现材料。每份直传文件不超过 50 MB | 按 [JSS 作者指南](https://www.jstatsoft.org/authors)和[排版要求](https://www.jstatsoft.org/style)核实 pdfLaTeX 编译、许可证、源码格式和全部结果的复现情况。文件过大时查看期刊允许的下载说明与链接方案。 |
+| [plos-medicine](examples/venues/plos-medicine.json) | 研究论文，宽松格式初投。选择合并主稿 PDF 与单独投稿信。提示正题 200 字符、短题 70 字符、摘要三部分、推荐 300 词、返修上限 500 词及章节层级 | [PLOS Medicine 指南](https://journals.plos.org/plosmedicine/s/submission-guidelines)明确区分初投、进入同行评审的补充资料和返修格式。核对完整作者名单、图件与附件、伦理及注册事项。上述返修格式只作提醒。 |
+| [conservation-physiology](examples/venues/conservation-physiology.json) | Research Article 合并 PDF 初投。提示行号标记，预查返修时约 50 词的通俗摘要、至多 300 词的单段英文摘要、3 至 10 个关键词及各节顺序 | [Conservation Physiology 初投说明](https://academic.oup.com/conphys/pages/General_Instructions)要求英文、图件可供评阅、连续行号和独立补充文件。行号可能由模板或其他工具生成，正式阶段由作者核对实际文档。 |
 
 资料只覆盖所列路径。若选择其他允许格式、图件上传方式、特殊文章或返修，请复制资料，按实际指南调整规则、来源定位和适用条件。每条规则保留依据的 URL、核查日和对应章节。建议项即使超出限值也只产生警告。共同作者、伦理、商业利益、数据与代码开放等事项由作者据实核定。
 
@@ -108,9 +123,23 @@ quilltrace publication-cycle rules-check examples/venues/joss.json examples/venu
 
 ### 天文、医学信息学与软件论文
 
-- A&A 接受 `\abstract{一段文字}` 或 `\abstract{背景}{目标}{方法}{结果}{结论}`。后者须保留五对花括号，首尾可留空。检查全部参数中的词数和引用。关键词可用 `\and` 或两侧留白的短横线分隔，词内连字符不拆分。检查器只核对命令与字段，不能替代真实期刊类编译。
+- A&A 接受 `\abstract{一段文字}` 或 `\abstract{背景}{目标}{方法}{结果}{结论}`。后者须保留五对花括号，首尾可留空。检查全部参数中的词数和引用。关键词可用 `\and` 或两侧留白的短横线、双短横线及半字线分隔，词内连字符不拆分。[A&A 9.4 模板](https://www.overleaf.com/latex/templates/astronomy-and-astrophysics-template/ngdddtchkbcg)建议在 `\author` 内以 `\and` 分开各位作者，用 `\corrauth` 标识通讯作者，用 `\email` 提供其他作者的电邮地址。预检仅报告作者栏中的通讯地址标记数及疑似 ORCID 标记数，身份由投稿系统核验。使用 `longauth` 时对照[长作者样稿](examples/venues/astronomy-longauth.tex)复核首面和文献之后的完整署名与机构列表。
 - JAMIA Open 检查 Objectives、Materials and Methods、Results、Discussion、Conclusion 五个摘要标签及其顺序。用冒号标明标签，或为 Markdown 摘要添加下一级标题。通俗摘要使用 Lay Summary 标题。正文计数、标签顺序和章节识别仅作提示。表格和图像需在原文件及投稿系统中逐项复核。
 - JOSS 选择 `paper.md` 配合 `paper.bib` 的单层目录。摘要使用 Summary 标题。需列明需求、领域现状、软件设计、影响和 AI 使用披露等章节，即使没有用到 AI 也要说明。检查器仅识别开头 YAML 中的 `title`、`authors`、`affiliations` 和 `bibliography: paper.bib` 标记。字段请写在行首，题名写在一行并避免反引号。不会执行 YAML 指令或读取其中指定的路径。检查器跳过元数据与代码块中的伪标题。请用官方工具检查完整 YAML、参考文献与排版。系统不会把本地材料提交到期刊或代码托管服务。
+
+### 研究简报、上传摘要和统计软件
+
+**RNAAS 的总词数**由人工复核的七部分相加。下面的示例正好 1,500 词，放入计划的 `compliance_inputs.rnaas_counts` 中。题名、摘要、正文须为正整数。其他部分不存在时填写零。表内文字不计，图表题注、文献和致谢计入，不能将同一词同时计入两项。缺少明细时写作阶段暂缓，正式阶段阻止通过。正文估计无法替代最终词数，投稿时以编辑部计量为准。
+
+~~~json
+{"title":8,"abstract":100,"text":1300,"headings":15,"captions":42,"acknowledgements":5,"references":30}
+~~~
+
+**Biogeosciences 的短摘要**用于在线表单，独立于论文摘要。把准备粘贴的英文字符串放在 `compliance_inputs.short_summary` 中。去掉首尾空白后按 Unicode 字符统计，保留内部空格。空行区分段落，常见项目符号和编号列表会触发提示。空串、多段、超过 500 字符或检测到列表会阻止正式通过。实际表单计数可能有差异。TeX 标题层级从 `\section` 计为一级，Markdown 从两个井号计为一级。标签预检识别 `\label` 中的空值、重复值或含空白的值，仍需复核交叉引用。
+
+**JSS 的样稿**使用[官方 Article 模板](https://www.jstatsoft.org/public/journals/1/jss-article-tex.zip)的 `\title`、`\Abstract`、`\Keywords` 和 `\Address`，区分大小写。题名和关键词含 TeX 标记时，请复核 `\Plaintitle`、`\Plainkeywords`。正式打包的材料编号为 `paper`、`software` 和 `replication`。检查器核对文件、摘要和大小，不运行软件或解压复现包。资料中的扩展名只是本地示例，按实际软件及官方上传选项调整。虚构样稿已用官方 3.6 版类文件在 Ubuntu 中以 pdfLaTeX 禁用 shell escape 连续编译两轮。投稿前请另行验证实际稿件与复现包。
+
+A&A 与 JSS 源稿静态预检无需在本地安装期刊类。若稿件目录恰有同名类文件，相关资料只将以下精确版本识别为已核对的外部样式。A&A 9.4 采用[编译说明](AANDA.md)列出的哈希，JSS 3.6（2026-04-28）采用 `jss.cls` 的 SHA-256 `2be72971ed31651bd67fa1faef9f492b81aec1786bb039689176ed279a66cca7`。比对前统一 CRLF 换行，报告的 `details.tex_inputs` 保留实际字节摘要。原版 A&A 类旁的 `linenoaa.sty` 若存在也须匹配。未识别的类文件仍按本地依赖扫描，遇到不支持的动态条件可能中止。静态检查无法代替实际编译及对正式上传文件的核对。
 
 ## 从预检到本地打包
 

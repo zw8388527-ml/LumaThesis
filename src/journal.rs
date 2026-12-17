@@ -506,7 +506,7 @@ impl Input {
 mod inputs;
 mod metrics;
 mod rules;
-mod tex_log;
+pub(crate) mod tex_log;
 use rules::check;
 fn extension(p: &Path) -> String {
     p.extension()

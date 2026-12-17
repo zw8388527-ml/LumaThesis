@@ -1,0 +1,75 @@
+% Fictional author names, email addresses, reference, and data.
+% The v9.4 class places the full list when the appendix begins.
+\documentclass[longauth]{aa}
+\usepackage{graphicx}
+\usepackage{txfonts}
+\begin{document}
+\title{Phase coverage in a simulated observing campaign}
+\author{A. Alder\inst{1}\corrauth{alder@example.org}
+   \and B. Birch\inst{2}\email{birch@example.org}
+   \and C. Cedar\inst{1}\email{cedar@example.org}
+   \and D. Dogwood\inst{2}\email{dogwood@example.org}
+   \and E. Elm\inst{1}\email{elm@example.org}
+   \and F. Fir\inst{2}\email{fir@example.org}
+   \and G. Grove\inst{1}\email{grove@example.org}
+   \and H. Hazel\inst{2}\email{hazel@example.org}
+   \and I. Ivy\inst{1}\email{ivy@example.org}
+   \and J. Juniper\inst{2}\email{juniper@example.org}
+   \and K.~Kauri\inst{1}\email{kauri@example.org}}
+\institute{Fictional Observatory, Northern Array
+   \and Fictional Observatory, Southern Array}
+\date{}
+\abstract
+  {}
+  {We test whether a uniform cadence samples every phase of a short cycle.}
+  {We compare two schedules of six synthetic observations.}
+  {A two-hour cadence visits three of six phase bins.
+   Hourly sampling visits all six bins.}
+  {The number of visits alone cannot determine phase coverage.}
+\keywords{methods: numerical -- time -- techniques: photometric}
+\maketitle
+
+\section{Introduction}
+A periodic signal can be hard to reconstruct from observations that
+repeat at the same phases. We illustrate this effect using an invented
+schedule from a fictional handbook \citep{schedule}.
+
+\section{Methods}
+We divide a six-hour period into six equal bins. Each observation lasts
+a negligible fraction of an hour. The first visit falls at phase zero.
+The appendix gives the complete sequence of bin indices.
+
+\section{Results}
+A two-hour interval samples only the even bins, each twice. An hourly
+interval reaches every bin once.
+
+\section{Conclusions}
+In this example the shorter cadence doubles the number of sampled bins
+at fixed visit count. No telescope data were used.
+
+\begin{thebibliography}{1}
+\bibitem[Sample(2026)]{schedule}
+Sample, T. 2026, Simulated Schedules (fictional test reference)
+\end{thebibliography}
+
+\begin{appendix}
+\section{Bin sequences}
+The bin index is the integer hour of each visit modulo six.
+Each row in Table~\ref{tab:visits} represents six visits.
+The number of distinct entries in a row gives the phase coverage.
+
+\begin{table}[h]
+\caption{Synthetic phase bin indices for each observation.}
+\label{tab:visits}
+\centering
+\begin{tabular}{lrrrrrr}
+\hline\hline
+Interval & 1 & 2 & 3 & 4 & 5 & 6 \\
+\hline
+Two hours & 0 & 2 & 4 & 0 & 2 & 4 \\
+One hour  & 0 & 1 & 2 & 3 & 4 & 5 \\
+\hline
+\end{tabular}
+\end{table}
+\end{appendix}
+\end{document}

@@ -108,8 +108,13 @@ fn unit(job: &Job, label: &str, target: &str) -> String {
         .account
         .split_once(':')
         .map_or(String::new(), |(s, _)| format!("User={s}\n"));
+    let online = if !user.is_empty() && job.args.iter().any(|arg| arg == "--allow-network") {
+        "Wants=network-online.target\nAfter=network-online.target\n"
+    } else {
+        ""
+    };
     let body = format!(
-        "[Unit]\nDescription=QuillTrace Biber watcher {label}\n\n[Service]\nType=exec\n{user}ExecStart={args}\nUMask=0077\nNoNewPrivileges=yes\n\n[Install]\nWantedBy={target}\n"
+        "[Unit]\nDescription=QuillTrace Biber watcher {label}\n{online}\n[Service]\nType=exec\n{user}ExecStart={args}\nUMask=0077\nNoNewPrivileges=yes\n\n[Install]\nWantedBy={target}\n"
     );
     format!("# {label} {}\n{body}", digest(body.as_bytes()))
 }
@@ -324,6 +329,13 @@ mod tests {
         let s = unit(&job, "demo", "multi-user.target");
         assert!(s.contains("User=author\n"));
         assert!(s.contains("WantedBy=multi-user.target"));
+        assert!(!s.contains("network-online"));
+        let mut net = job;
+        net.args.push("--allow-network".into());
+        let online = unit(&net, "demo", "multi-user.target");
+        assert!(online.contains("Wants=network-online.target\nAfter=network-online.target\n"));
+        net.account = "503".into();
+        assert!(!unit(&net, "demo", "default.target").contains("network-online"));
         assert!(s.contains(r#""a b $$HOME %%i \\\"""#));
     }
 }
