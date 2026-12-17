@@ -1,0 +1,39 @@
+\documentclass{article}
+\usepackage[backend=biber,style=numeric]{biblatex}
+\addbibresource[location=remote]{https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/b3769ed0407bb1d91c44ec6fdfb4a7b90067d71b/examples/journal/refs.bib}
+\title{Tracing a reference through a conditional manuscript}
+\author{QuillTrace example}
+\date{}
+\begin{document}
+\maketitle
+\section{Source}
+The notebook cited here is a fictional fixture~\cite{fixture}.
+This example checks which passages survive a change of layout and whether
+the bibliography remains available after an offline rebuild.
+
+\ifdefined\printbibliography
+  The bibliography package is active.
+\else
+  No bibliography command was found.
+\fi
+
+\ifdim\linewidth>300pt
+  The wide layout includes a comparison note.
+\else
+  The narrow layout omits the comparison note.
+\fi
+
+\newpage
+\section{Reading order}
+\ifnum\value{page}=2
+  \ifodd\value{page}
+    This page is odd.
+  \else
+    The second page is even.
+  \fi
+\else
+  The section moved to a different page.
+\fi
+
+\printbibliography
+\end{document}

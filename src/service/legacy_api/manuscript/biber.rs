@@ -118,12 +118,23 @@ impl Project {
     }
 
     pub fn bibliography(&self, j: &Job, root: &Path, source: &Path, dest: &Path) -> Result<Value> {
+        self.bibliography_at(j, root, source, dest, None)
+    }
+
+    pub(super) fn bibliography_at(
+        &self,
+        j: &Job,
+        root: &Path,
+        source: &Path,
+        dest: &Path,
+        epoch: Option<u64>,
+    ) -> Result<Value> {
         let dir = source.parent().context("missing TeX directory")?;
         let name = source
             .file_name()
             .and_then(|s| s.to_str())
             .context("invalid TeX source")?;
-        build::tool(
+        build::tool_at(
             dir,
             "tectonic",
             &[
@@ -135,6 +146,7 @@ impl Project {
                 "tex",
                 name,
             ],
+            epoch,
         )?;
         let original = read(root, &source.with_extension("bcf"), MAX_TEX)
             .context("biblatex did not generate a BCF")?;

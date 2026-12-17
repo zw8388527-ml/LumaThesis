@@ -1,0 +1,48 @@
+% Fictional content for testing source checks in several workflows.
+% An actual submission needs the selected journal's template and real authors.
+\documentclass{article}
+\newenvironment{keywords}{\par\noindent\textbf{Keywords: }}{\par}
+\title{A synthetic ranking example with a shared offset}
+\author{Sample Author}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+\textbf{Motivation:} Can a common change in score origin affect ordering?
+\textbf{Results:} In a synthetic example the ordering is unchanged.
+\textbf{Availability and implementation:} All values are printed below.
+\textbf{Contact:} author@example.org.
+\textbf{Supplementary information:} No extra files accompany this example.
+\end{abstract}
+\begin{keywords}
+ranking, synthetic data, translation, scores, ordering
+\end{keywords}
+
+\section*{Significance Statement}
+Different scales can describe the same comparisons. Shifting the origin of
+a score by a shared amount leaves the order of the observations unchanged.
+This example shows how a reader can check that property by hand.
+
+\section{Introduction}
+We illustrate the effect of a constant offset on a fictional ranking.
+\section{System and methods}
+The scores are three distinct integers.
+\section{Algorithm}
+Compare neighboring scores before and after translation.
+\section{Implementation}
+Adding ten to each of one, four and seven yields eleven, fourteen and seventeen.
+\section{Results}
+Both differences remain three.
+\section{Discussion}
+The illustration covers a uniform offset only.
+\section{Materials and methods}
+We used exact integer addition and subtraction.
+\section*{Data Availability}
+The implementation section specifies every value.
+\section*{Funding}
+The example is fictional.
+\section*{References}
+The example contains only invented observations.
+\section*{Biographies}
+The listed author is a fictional character.
+\end{document}

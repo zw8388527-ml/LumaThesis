@@ -1,6 +1,9 @@
 //! Import explicitly approved online BibTeX sources as pinned local files.
 //! Normal manuscript status, edits, restores and builds never call a downloader.
+mod records;
+mod refresh;
 mod transport;
+pub use refresh::Refresh;
 
 use crate::{service::files, tex_syntax};
 use anyhow::{Context, Result, ensure};

@@ -1,0 +1,117 @@
+//! A cached public bibliography, runtime-dependent text, and the two exports.
+use serde_json::Value;
+use std::{fs, path::Path, process::Command};
+
+const EXE: &str = env!("CARGO_BIN_EXE_quilltrace");
+const ARGS: [&str; 5] = [
+    "runtime.tex",
+    "--pins",
+    "pins.json",
+    "--output",
+    "local.tex",
+];
+
+fn run(dir: &Path, program: &str, args: &[&str]) -> String {
+    let out = Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{program} {args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn import(dir: &Path) -> String {
+    let pins = include_str!("../examples/remote-biber/pins.json");
+    let mapping: std::collections::BTreeMap<String, String> = serde_json::from_str(pins).unwrap();
+    let digest = mapping.values().next().unwrap();
+    let file = format!("qt-bib-{digest}.bib");
+    // GitHub's pinned blob uses LF even when the test checkout uses CRLF.
+    fs::write(
+        dir.join(&file),
+        include_str!("../examples/journal/refs.bib").replace("\r\n", "\n"),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("runtime.tex"),
+        include_str!("../examples/remote-biber/runtime.tex"),
+    )
+    .unwrap();
+    fs::write(dir.join("pins.json"), pins).unwrap();
+    let result = |command| {
+        let mut args = vec![command];
+        args.extend(ARGS);
+        serde_json::from_str::<Value>(&run(dir, EXE, &args)).unwrap()
+    };
+    let initial = result("biber-import");
+    let report = result("biber-refresh");
+    assert_eq!(report["status"], "verified");
+    assert_eq!(report["revision"], initial["output_sha256"]);
+    assert_eq!(report["sources"][0]["file"], file);
+    assert_eq!(report["key_count"], 1);
+    file
+}
+
+#[test]
+fn runtime_example_is_offline_after_import() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let file = import(dir);
+    let local = fs::read_to_string(dir.join("local.tex")).unwrap();
+    assert!(local.contains(&file));
+    assert!(local.contains(r"\ifdim\linewidth"));
+    assert!(!local.contains("https://"));
+    let source = fs::read_to_string(dir.join("runtime.tex")).unwrap();
+    assert!(source.contains("https://"));
+}
+
+#[test]
+#[ignore = "requires Tectonic with cached biblatex, Biber, Poppler and Pandoc"]
+fn runtime_resolves_a_localized_bibliography_for_both_exports() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let bib = import(dir);
+    let original = fs::read(dir.join("local.tex")).unwrap();
+    run(
+        dir,
+        EXE,
+        &[
+            "tex-resolve",
+            "local.tex",
+            "--allow-engine",
+            "--include",
+            &bib,
+            "--word",
+            "--output",
+            "resolved",
+        ],
+    );
+    assert_eq!(original, fs::read(dir.join("local.tex")).unwrap());
+    for text in [
+        run(dir, "pdftotext", &["resolved/local.pdf", "-"]),
+        run(dir, "pandoc", &["-t", "plain", "resolved/local.docx"]),
+    ] {
+        let s = text
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_ascii_lowercase();
+        for expected in [
+            "the second page is even",
+            "the wide layout",
+            "bibliography package is active",
+            "synthetic notebook",
+            "2026",
+        ] {
+            assert!(s.contains(expected), "{expected}: {s}");
+        }
+        for absent in [
+            "different page",
+            "narrow layout",
+            "this page is odd",
+            "no bibliography command",
+        ] {
+            assert!(!s.contains(absent), "{absent}: {s}");
+        }
+    }
+}

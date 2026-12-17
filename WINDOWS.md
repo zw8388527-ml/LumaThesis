@@ -1,6 +1,6 @@
 # QuillTrace Windows x64 插件
 
-请优先下载 [QuillTrace 0.6.0 发布包](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.6.0-windows-x64.zip)。CI 的 MSVC 构建用于独立验证，与更新频道的交叉编译包摘要不同。
+请优先下载 [QuillTrace 0.7.0 发布包](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.7.0-windows-x64.zip)。CI 的 MSVC 构建用于独立验证，与更新频道的交叉编译包摘要不同。
 
 此包包含原生 Rust 可执行文件、本地 Web 工作台、MCP 服务、六个论文技能和工作台技能。插件使用自己的本地市场 `quilltrace-local`。与原项目的 Windows 包相互独立。无需系统 Python，文稿转换等可选功能仍需相应外部工具。
 
@@ -8,7 +8,7 @@
 
 ## 第一次使用
 
-1. 从可信来源取得 ZIP，先在 PowerShell 中用 `Get-FileHash .\QuillTrace-0.6.0-windows-x64.zip -Algorithm SHA256` 与发布者提供的校验值核对。将压缩包完整解压到新的目录。包内清单可检查文件是否损坏，无法证明下载来源。
+1. 从可信来源取得 ZIP，先在 PowerShell 中用 `Get-FileHash .\QuillTrace-0.7.0-windows-x64.zip -Algorithm SHA256` 与发布者提供的校验值核对。将压缩包完整解压到新的目录。包内清单可检查文件是否损坏，无法证明下载来源。
 2. 双击 `Verify.cmd` 核对清单。只使用本地网页时，双击 `Launch.cmd`。浏览器将打开工作台。先保留命令行窗口。点击 `Stop.cmd` 可以停止当前用户的工作台。
 3. 需要在 Codex 中使用技能和 MCP 时，先关闭工作台，确认 `codex plugin --help` 可用。双击 `Install.cmd` 安装并注册到当前用户的 Codex。正式 Windows 包会启用自动更新。只需离线安装时请改用下文的命令并加上 `--no-auto-update`。打开新对话，使用 `$quilltrace:paper-spine-web` 进入工作台，或用 `$quilltrace:paper-spine` 处理论文。
 4. 用 `Doctor.cmd` 核对安装文件、任务目录、版本和注册状态。网页仅监听本机，带访问凭证的链接请勿分享。文件和审核记录均留在本机。
@@ -38,6 +38,17 @@ $profile = "$env:LOCALAPPDATA\QT-Lab\Profile"
 版本目录中包含 `.agents/plugins/marketplace.json`、`plugins/quilltrace/.codex-plugin/plugin.json`、`plugins/quilltrace/.mcp.json` 和七个技能目录。安装时写入本机绝对路径，之后不应移动它们。插件内六个论文技能带有命名空间。需要单独安装到其他宿主时另用 `quilltrace skills install <目录>`。
 
 其他 MCP 客户端可直接执行 `quilltrace.exe plugin mcp --dest <安装目录>`，或将 `plugin doctor` 返回的 `executable` 用作程序，依次传入 `mcp`、`--profile-root` 和返回的 `profile_root`。协议为标准输入输出，每行一条 JSON 消息。默认目录也可以使用 `MCP.cmd`。
+
+## TeX 与书目
+
+进入已导入书目的工作目录后可用 PowerShell 调用程序。下例中 `$qt` 是已安装的 quilltrace.exe 绝对路径。第一个命令只核对已有快照，第二个命令在前台每小时联网核对一次已批准的地址。用 Ctrl+C 停止。
+
+~~~powershell
+& $qt biber-refresh runtime.tex --output local.tex --pins pins.json
+& $qt biber-refresh runtime.tex --output local.tex --pins pins.json --allow-network --watch-seconds 3600
+~~~
+
+若要允许相同来源发布与已固定摘要不同的内容，需额外指定 `--follow-updates`。详见[书目版本和恢复](https://github.com/zw8388527-ml/QuillTrace/blob/main/BIBER.md)。[运行时条件](https://github.com/zw8388527-ml/QuillTrace/blob/main/RUNTIME_TEX.md)依赖本机 Tectonic 及缓存，处理 biblatex 还需匹配的 Biber，导出 Word 需要 Pandoc。这些工具需另行准备。以下程序更新功能与书目更新相互独立。
 
 ## 在线更新
 
@@ -86,7 +97,7 @@ cargo build --release --locked
 .\target\release\quilltrace.exe plugin pack --exe .\target\release\quilltrace.exe --output .\QuillTrace-windows-x64.zip
 ```
 
-上例只打本地测试包。正式频道要求先签名 EXE，再用 `plugin pack --exe 已签名的程序 --output .\distribution\QuillTrace-0.6.0-windows-x64.zip --channel-output .\distribution\channel.json` 生成频道。按[发布签名流程](https://github.com/zw8388527-ml/QuillTrace/blob/main/SIGNING.md)签署频道，与版本化 ZIP、`channel.json` 和 `channel.json.sig` 一同提交。稳定版本的三段数字各占三位，0.6.0 的序号为 6000。请为每次发布使用新版本号。只需要便携包时，可省略 `--channel-output` 并自定 ZIP 文件名。
+上例只打本地测试包。正式频道要求先签名 EXE，再用 `plugin pack --exe 已签名的程序 --output .\distribution\QuillTrace-0.7.0-windows-x64.zip --channel-output .\distribution\channel.json` 生成频道。按[发布签名流程](https://github.com/zw8388527-ml/QuillTrace/blob/main/SIGNING.md)签署频道，与版本化 ZIP、`channel.json` 和 `channel.json.sig` 一同提交。稳定版本的三段数字各占三位，0.7.0 的序号为 7000。请为每次发布使用新版本号。只需要便携包时，可省略 `--channel-output` 并自定 ZIP 文件名。
 
 开发者可在 Windows x64、PowerShell 7.2 或更新版上运行以下冒烟测试。脚本自动构建，使用临时安装目录和任务目录，检查 ZIP、工作台、MCP 握手与健康工具、更新、回退和卸载。不会注册到真实的 Codex 账户。
 

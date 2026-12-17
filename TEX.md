@@ -135,6 +135,22 @@ job/
 
 成功后可核对修订目录下的 `biber/control.bcf`、`biber/control.bbl`、`biber/source-*.bib` 和 `rebuild-receipt.json` 中的 `build.biber`。回执记录 Biber 版本、输入映射和产物 SHA-256。撤回时根据备份中的源文件与文献库重新构建，主稿目录中无需保留中间文件。Word 仍使用 Pandoc 的 citeproc 排版，文献样式可能与 PDF 不同。
 
+## 运行时条件与已导入的远程书目
+
+写作和期刊审计默认使用静态展开。遇到页码、版心尺寸或宏包定义的条件时，可单独调用 [tex-resolve](RUNTIME_TEX.md) 生成一个新目录，保留原始工程。完成后将需要审阅或导出的稿件指向该目录的 TeX。源文件、书目、字体或版式改变后应重新求值。
+
+[联合样例](examples/remote-biber/runtime.tex)使用一条虚构的文献记录。把该文件与同目录的 `pins.json` 复制到一个新目录，检查过示例内容后在该目录运行以下命令。首条命令需要联网，后续构建可离线完成。若网络使用特殊的 DNS 代理，请先阅读[下载限制](BIBER.md)。
+
+~~~sh
+quilltrace biber-import runtime.tex --pins pins.json --output local.tex --allow-network
+quilltrace biber-refresh runtime.tex --pins pins.json --output local.tex
+quilltrace tex-resolve local.tex --allow-engine --word --include qt-bib-1cbc26ff5153cc33fbd0f5c38a077b55489073445451c7618c0e605a45d093bc.bib --output resolved
+~~~
+
+打开 `resolved/local.pdf` 和 `resolved/local.docx` 核对选择结果。示例默认使用较宽版心，第二页应显示偶数页的段落。`resolved/runtime.json` 记录源文件与输出的摘要、运行时选择和使用的书目。最后一条命令的 `--include` 取自当前 `biber-refresh` 输出的 `sources[].file`。更新过书目时要使用该轮报告中的文件名，并改用新的输出目录。
+
+`biber-refresh` 切换的是导入副本当前引用的书目。它不自动重写已有的 PDF、Word 或先前解析好的工程。编辑正文前宜保留独立副本。需要长时间自动检查时见[监听与回退说明](BIBER.md)。
+
 ## 读取和保存
 
 ```sh

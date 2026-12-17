@@ -1,0 +1,28 @@
+\documentclass{article}
+\usepackage{ifthen}
+\begin{document}
+\section{Measuring the layout}
+\ifdefined\ifthenelse
+  The comparison package is loaded.
+\else
+  No package.
+\fi
+
+\ifdim\linewidth>300pt
+  \IfFileExists{note.tex}{\input{note}}{The note was omitted.}
+\else
+  Narrow page.
+\fi
+
+\newpage
+\section{Checking the page}
+\ifcase\value{page}
+  Page zero.
+\or
+  First page.
+\or
+  \ifthenelse{\isodd{\value{page}}}{Odd leaf.}{Even leaf.}
+\else
+  Later page.
+\fi
+\end{document}

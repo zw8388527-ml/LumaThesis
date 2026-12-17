@@ -1,10 +1,12 @@
 mod biber;
 mod build;
 mod project;
+mod runtime;
 use super::*;
 use crate::tex_syntax as syntax;
 use project::Project;
 use regex::Regex;
+pub(crate) use runtime::{render_runtime, verify_frozen};
 use std::{
     collections::HashSet,
     process::{Command, Stdio},

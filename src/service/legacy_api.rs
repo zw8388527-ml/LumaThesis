@@ -1,5 +1,6 @@
 //! File-based 1.0 integration jobs are deliberately separate from imported Product Kernel jobs.
 mod manuscript;
+pub(crate) use manuscript::{render_runtime, verify_frozen};
 mod publication;
 mod workflow;
 

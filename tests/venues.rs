@@ -340,3 +340,203 @@ fn journal_audit_counts_only_active_conditional_tex_and_preserves_its_inputs() {
         clean["details"]["expanded_sha256"]
     );
 }
+
+const EXTENDED: &str = include_str!("../examples/venues/submission.tex");
+
+#[test]
+fn four_additional_profiles_check_drafts_and_never_auto_approve() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    for venue in ["ieee-access", "jmlr", "bioinformatics", "pnas"] {
+        profile(d, venue);
+        let report = run(d, &["profile-check", "profile.json"], true);
+        assert_eq!(report["details"]["compliance_coverage_count"], 9);
+        let ok = check(d, "main.tex", EXTENDED, true);
+        assert_eq!(rule(&ok, "venue_review")["status"], "deferred_to_final");
+        assert_eq!(rule(&ok, "required-files")["status"], "deferred_to_final");
+        let bad = check(
+            d,
+            "bad.md",
+            include_str!("../examples/venues/incomplete.md"),
+            false,
+        );
+        assert_eq!(rule(&bad, "abstract-present")["blocking"], true);
+        let final_without_plan = run(
+            d,
+            &[
+                "rules-check",
+                "profile.json",
+                "main.tex",
+                "--phase",
+                "final",
+            ],
+            false,
+        );
+        assert_eq!(
+            rule(&final_without_plan, "required-files")["blocking"],
+            true
+        );
+        assert_eq!(
+            rule(&final_without_plan, "venue_review")["status"],
+            "needs_author_confirmation"
+        );
+    }
+}
+
+#[test]
+fn access_portal_keywords_and_the_checked_source_are_independent_of_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let p = profile(d, "ieee-access");
+    for n in [2, 3, 10, 11] {
+        let terms = (0..n)
+            .map(|i| format!("term {i}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let src = format!(
+            r"\title{{A title}}\begin{{abstract}}Text\end{{abstract}}\begin{{IEEEkeywords}}{terms}\end{{IEEEkeywords}}\bibliography{{refs}}\begin{{IEEEbiographynophoto}}{{Author}}Bio.\end{{IEEEbiographynophoto}}"
+        );
+        let a = check(d, "access.tex", &src, (3..=10).contains(&n));
+        assert_eq!(rule(&a, "keywords-min")["observed"], n);
+        assert_eq!(rule(&a, "biographies")["status"], "advisory_pass");
+    }
+    let paper = pdf(1);
+    fs::write(d.join("draft.pdf"), &paper).unwrap();
+    let manuscript = "# Title\n## Abstract\nText";
+    let draft = check(d, "draft.md", manuscript, true);
+    assert_eq!(rule(&draft, "keywords-min")["status"], "deferred_to_final");
+    fs::write(d.join("wrong.tex"), EXTENDED).unwrap();
+    let plan = json!({"schema_version":"1.0","project_root":".","target_name":p["target"]["name"],
+        "target_profile_sha256":sha(p.to_string()),"items":[
+            {"requirement_id":"paper","status":"ready","source_path":"draft.pdf","source_sha256":sha(&paper)},
+            {"requirement_id":"source","status":"ready","source_path":"wrong.tex","source_sha256":sha(EXTENDED)}],
+        "compliance_inputs":{"manuscript_path":"draft.md","expanded_sha256":draft["details"]["expanded_sha256"],
+            "submission_keywords":["ranking","scores","mathematics"]}});
+    fs::write(d.join("plan.json"), plan.to_string()).unwrap();
+    let result = run(
+        d,
+        &[
+            "rules-check",
+            "profile.json",
+            "draft.md",
+            "--plan",
+            "plan.json",
+            "--phase",
+            "final",
+        ],
+        false,
+    );
+    assert_eq!(rule(&result, "keywords-min")["observed"], 3);
+    assert_eq!(rule(&result, "paper-bytes")["observed"], paper.len());
+    assert_eq!(rule(&result, "required-files")["status"], "pass");
+    assert!(result["findings"].to_string().contains("source upload"));
+}
+
+#[test]
+fn pnas_significance_statement_lengths_exclude_the_next_section() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    profile(d, "pnas");
+    for n in [0, 1, 120, 121] {
+        let s = "word ".repeat(n);
+        let md = format!(
+            "# Title\nKeywords: a; b; c\n## Abstract\nText.\n## Significance Statement\n{s}\n## Introduction\nUncounted next paragraph."
+        );
+        let tex = format!(
+            r"\title{{Title}}\keywords{{a | b | c}}\begin{{abstract}}Text.\end{{abstract}}\significancestatement{{{s}}}\section{{Introduction}}Uncounted next paragraph."
+        );
+        for (name, src) in [("paper.md", md), ("paper.tex", tex)] {
+            let report = check(d, name, &src, (1..=120).contains(&n));
+            assert_eq!(rule(&report, "significance-max")["observed"], n);
+            assert_eq!(rule(&report, "keywords-min")["observed"], 3);
+        }
+    }
+    for n in [250, 251] {
+        let md = format!(
+            "# Title\nKeywords: a, b, c\n## Abstract\n{}\n## Significance Statement\nBrief.",
+            "term ".repeat(n)
+        );
+        let report = check(d, "paper.md", &md, n <= 250);
+        assert_eq!(rule(&report, "abstract-length")["observed"], n);
+    }
+}
+
+#[test]
+fn bioinformatics_abstract_advice_is_separate_from_blocking_rules() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    profile(d, "bioinformatics");
+    let good = check(d, "main.tex", EXTENDED, true);
+    assert_eq!(rule(&good, "abstract-parts")["status"], "advisory_pass");
+    let md = "# Study\n## Abstract\n### Motivation\nQuestion.\n### Results\nObservations.\n### Availability and implementation\nDetails.\n### Contact\nAddress.\n### Supplementary information\nNone.\n## Data availability\nStatement.";
+    assert_eq!(
+        rule(&check(d, "main.md", md, true), "abstract-parts")["status"],
+        "advisory_pass"
+    );
+    let bad = md
+        .replace("### Results", "### Counterresults")
+        .replace("Question.", &"long ".repeat(151));
+    let report = check(d, "main.md", &bad, true);
+    assert_eq!(
+        rule(&report, "abstract-parts")["observed"]["first_out_of_order_or_missing"],
+        "Results"
+    );
+    assert_eq!(rule(&report, "abstract-length")["status"], "advisory_fail");
+}
+
+#[test]
+fn jmlr_uses_five_terms_and_requires_a_letter_justification_over_fifty_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let p = profile(d, "jmlr");
+    for (terms, title, words, ok) in [
+        ("a,b,c,d,e", 50, 200, true),
+        ("a,b,c,d", 50, 200, false),
+        ("a,b,c,d,e,f", 50, 200, false),
+        ("a,b,c,d,e", 51, 200, false),
+        ("a,b,c,d,e", 50, 201, false),
+    ] {
+        let src = format!(
+            r"\title{{Title}}\ShortHeadings{{{}}}{{Authors}}\abstract{{{}}}\begin{{keywords}}{terms}\end{{keywords}}",
+            "A".repeat(title),
+            "word ".repeat(words)
+        );
+        let report = check(d, "draft.tex", &src, ok);
+        assert_eq!(
+            rule(&report, "keywords-exact")["observed"],
+            terms.split(',').count()
+        );
+        assert_eq!(rule(&report, "running-title")["observed"], title);
+    }
+    let draft = check(d, "main.tex", EXTENDED, true);
+    let installed = Command::new("pdfinfo").arg("-v").output().is_ok();
+    for (n, confirm, expect) in [
+        (50, false, "not_applicable"),
+        (51, false, "needs_author_confirmation"),
+        (51, true, "pass"),
+    ] {
+        let paper = pdf(n);
+        fs::write(d.join("paper.pdf"), &paper).unwrap();
+        let plan = json!({"schema_version":"1.0","project_root":".","target_name":p["target"]["name"],
+            "target_profile_sha256":sha(p.to_string()),"items":[{"requirement_id":"paper","status":"ready","source_path":"paper.pdf","source_sha256":sha(paper)}],
+            "author_confirmations":[{"id":"length-justification","status":if confirm{"confirmed"}else{"pending"}}],
+            "compliance_inputs":{"manuscript_path":"main.tex","expanded_sha256":draft["details"]["expanded_sha256"],"short_title":"Example"}});
+        fs::write(d.join("plan.json"), plan.to_string()).unwrap();
+        let report = run(
+            d,
+            &[
+                "rules-check",
+                "profile.json",
+                "main.tex",
+                "--phase",
+                "final",
+                "--plan",
+                "plan.json",
+            ],
+            false,
+        );
+        let result = rule(&report, "length-justification");
+        assert_eq!(result["status"], if installed { expect } else { "pending" });
+        assert_eq!(result["blocking"], !installed || (n > 50 && !confirm));
+    }
+}

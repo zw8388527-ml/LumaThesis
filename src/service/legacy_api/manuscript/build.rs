@@ -6,6 +6,10 @@ use std::collections::HashMap;
 const LIMIT: usize = 128 << 20;
 
 pub(super) fn tool(dir: &Path, name: &str, args: &[&str]) -> Result<()> {
+    tool_at(dir, name, args, None)
+}
+
+pub(super) fn tool_at(dir: &Path, name: &str, args: &[&str], epoch: Option<u64>) -> Result<()> {
     use std::io::Seek;
     let mut errors = tempfile::tempfile()?;
     let paths = std::env::var_os("PATH").context("missing executable search path")?;
@@ -21,6 +25,14 @@ pub(super) fn tool(dir: &Path, name: &str, args: &[&str]) -> Result<()> {
         let filtered = std::env::split_paths(&paths)
             .filter(|p| p.is_absolute() && !p.join(executable("biber")).is_file());
         command.env("PATH", std::env::join_paths(filtered)?);
+        if let Some(epoch) = epoch {
+            // Runtime probes use an identical clock, cached resources only
+            // and the same filtered PATH as the static manuscript build.
+            command
+                .env("SOURCE_DATE_EPOCH", epoch.to_string())
+                .env_remove("TEXINPUTS")
+                .env_remove("BIBINPUTS");
+        }
     } else if name == "biber" {
         for key in [
             "BIBINPUTS",
@@ -246,7 +258,7 @@ impl Project {
         Ok(())
     }
 
-    fn word(&self) -> Result<Vec<u8>> {
+    pub(super) fn word(&self) -> Result<Vec<u8>> {
         let tmp = tempfile::tempdir()?;
         let root = tmp.path().canonicalize()?;
         let mut args = vec![

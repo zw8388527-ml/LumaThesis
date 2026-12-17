@@ -573,3 +573,80 @@ pub(super) fn references(text: &str) -> Result<Vec<Reference>> {
     })?;
     Ok(result)
 }
+
+// Before resolving a dynamic condition, inspect both alternatives without
+// executing definitions. Only literal file operations can reach the probe.
+pub(crate) fn runtime_inputs(clean: &str) -> Result<Vec<Reference>> {
+    let mut result = Vec::new();
+    let mut tested = 0;
+    for token in COMMAND.captures_iter(clean) {
+        let cmd = &token[1];
+        let k = kind(cmd)?;
+        ensure!(
+            !matches!(
+                cmd,
+                "endlinechar"
+                    | "escapechar"
+                    | "tracingonline"
+                    | "batchmode"
+                    | "scrollmode"
+                    | "message"
+                    | "errmessage"
+                    | "typeout"
+                    | "inputlineno"
+                    | "readfile"
+                    | "inputfile"
+                    | "InputIfFileExists"
+                    | "openout"
+                    | "verbatiminput"
+                    | "directlua"
+                    | "write18"
+                    | "CatchFileDef"
+                    | "CatchFileEdef"
+                    | "filecontents"
+                    | "newread"
+                    | "newwrite"
+                    | "includeonly"
+                    | "lstinputlisting"
+                    | "endinput"
+                    | "font"
+                    | "fontspec"
+                    | "setmainfont"
+                    | "setsansfont"
+                    | "setmonofont"
+                    | "pdfmdfivesum"
+                    | "pdffilesize"
+                    | "pdffiledump"
+                    | "pdffilemoddate"
+                    | "inputencoding"
+            ),
+            "unsupported runtime TeX command: \\{cmd}"
+        );
+        if tested > 0 {
+            tested -= 1;
+            continue;
+        }
+        if cmd == "ifdefined" {
+            let tail = &clean[token.get(0).unwrap().end()..];
+            ensure!(
+                tail.trim_start().starts_with('\\'),
+                "expected a command after \\ifdefined"
+            );
+            tested = 1;
+            continue;
+        }
+        if let Some(kind) = k {
+            let start = token.get(0).unwrap().start();
+            let mut pos = cmd.len() + 1;
+            let tail = &clean[start..];
+            arg_range(tail.as_bytes(), cmd, kind, &mut pos)?;
+            ensure!(
+                pos <= 8192 && result.len() < 4096,
+                "excessive runtime references"
+            );
+            let link = reference(&tail[..pos], cmd, kind, cmd.len() + 1, 0)?;
+            result.push(link);
+        }
+    }
+    Ok(result)
+}

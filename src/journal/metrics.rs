@@ -104,8 +104,15 @@ fn citations(raw: &str) -> usize {
 }
 
 fn keywords(raw: &str) -> usize {
-    raw.split([',', ';'])
+    raw.split([',', ';', '|'])
         .filter(|word| !word.trim().is_empty())
+        .count()
+}
+
+// Return only the count. Avoid copying author identifiers into a diagnostic.
+fn orcid_markers(src: &str) -> usize {
+    re(r"(?i)\b\d{4}-\d{4}-\d{4}-\d{3}[0-9x]\b")
+        .find_iter(src)
         .count()
 }
 
@@ -116,7 +123,7 @@ fn tex(raw: &str, refs: usize) -> Value {
         .first()
         .map(|(t, _)| untex(t))
         .unwrap_or_default();
-    let short_title = ["shorttitle", "runningtitle"]
+    let short_title = ["shorttitle", "runningtitle", "ShortHeadings"]
         .into_iter()
         .find_map(|name| arguments(&s, name).first().map(|(t, _)| untex(t)))
         .or_else(|| {
@@ -149,20 +156,46 @@ fn tex(raw: &str, refs: usize) -> Value {
     {
         ordered.push((bib.start(), "References".to_owned()));
     }
+    if let Some(bio) = re(r"\\begin\s*\{IEEEbiography(?:nophoto)?\}").find(&s) {
+        ordered.push((bio.start(), "Biographies".to_owned()));
+    }
+    let significance_arg = arguments(&s, "significancestatement");
+    if let Some((_, r)) = significance_arg.first() {
+        ordered.push((r.start, "Significance Statement".to_owned()));
+    }
     ordered.sort_by_key(|(n, _)| *n);
     let ordered = ordered.into_iter().map(|(_, t)| t).collect::<Vec<_>>();
-    let author_summary = headings
-        .iter()
-        .enumerate()
-        .find(|(_, (t, _))| heading(&untex(t)) == "author summary")
-        .map(|(i, (_, r))| {
-            let end = headings.get(i + 1).map_or(s.len(), |(_, next)| next.start);
-            untex(&s[r.end..end])
-        })
-        .unwrap_or_default();
+    let section = |names: &[&str]| {
+        headings
+            .iter()
+            .enumerate()
+            .find(|(_, (t, _))| names.contains(&heading(&untex(t)).as_str()))
+            .map(|(i, (_, r))| {
+                let end = headings.get(i + 1).map_or(s.len(), |(_, next)| next.start);
+                let value = &s[r.end..end];
+                let stop = re(r"\\(?:end\s*\{document\}|begin\s*\{thebibliography\}|bibliography\b|printbibliography\b)")
+                    .find(value).map_or(value.len(), |m|m.start());
+                untex(&value[..stop])
+            })
+            .unwrap_or_default()
+    };
+    let author_summary = section(&["author summary"]);
+    let significance = significance_arg
+        .first()
+        .map(|(t, _)| untex(t))
+        .unwrap_or_else(|| section(&["significance", "significance statement"]));
+    let env = re(
+        r"(?s)\\begin\s*\{(?:IEEEkeywords|keywords)\}(.*?)\\end\s*\{(?:IEEEkeywords|keywords)\}",
+    );
+    let separators = re(r"\\(?:sep|and)\b");
     let kw = arguments(&s, "keywords")
         .iter()
-        .map(|(t, _)| keywords(&t.replace(r"\sep", ",")))
+        .map(|(t, _)| *t)
+        .chain(
+            env.captures_iter(&s)
+                .filter_map(|cap| cap.get(1).map(|v| v.as_str())),
+        )
+        .map(|t| keywords(&untex(&separators.replace_all(t, ","))))
         .sum::<usize>();
     let n_graphics = |src: &str| {
         re(r"\\includegraphics\b|\\begin\s*\{(?:tikzpicture|picture|axis)\}")
@@ -198,6 +231,7 @@ fn tex(raw: &str, refs: usize) -> Value {
         .count();
     json!({"title":title,"abstract":summary,"body":body,"full_text":spaces(&format!("{title} {summary} {body}")),
         "short_title":short_title,"author_summary":author_summary,"ordered_sections":ordered,
+        "orcid_markers":orcid_markers(&s),"significance_statement":significance,
         "abstract_citations":citations(raw_summary),"keywords":kw,
         "abstract_graphics":n_graphics(raw_summary),"embedded_graphics":embedded_graphics,
         "abstract_headings":re(r"\\(?:(?:sub)*section|paragraph)\b").find_iter(raw_summary).count(),
@@ -212,6 +246,8 @@ fn markdown(raw: &str) -> Value {
     let mut summary = String::new();
     let mut current = String::new();
     let mut author_summary = String::new();
+    let mut significance = String::new();
+    let mut labelled_summary = String::new();
     let mut short_title = "";
     let mut kw = 0;
     let mut abstract_headings = 0;
@@ -224,6 +260,8 @@ fn markdown(raw: &str) -> Value {
             let level = c[1].len();
             if abstract_level.is_some_and(|n| level > n) {
                 abstract_headings += 1;
+                labelled_summary.push_str(&c[2]);
+                labelled_summary.push_str(": ");
                 continue;
             }
             current = c[2].to_lowercase();
@@ -234,9 +272,15 @@ fn markdown(raw: &str) -> Value {
         } else if let Some(k) = line.strip_prefix("Keywords:") {
             kw += keywords(k);
         } else if abstract_level.is_some() {
+            labelled_summary.push_str(line);
+            labelled_summary.push('\n');
             summary.push_str(line);
             summary.push('\n');
         } else {
+            if matches!(current.as_str(), "significance" | "significance statement") {
+                significance.push_str(line);
+                significance.push('\n');
+            }
             if current == "author summary" {
                 author_summary.push_str(line);
                 author_summary.push('\n');
@@ -263,6 +307,8 @@ fn markdown(raw: &str) -> Value {
         / 2;
     json!({"title":title,"abstract":summary.trim(),"body":spaces(&body),"full_text":spaces(raw),
         "short_title":short_title,"author_summary":author_summary,"ordered_sections":sections,
+        "orcid_markers":orcid_markers(raw),"significance_statement":significance,
+        "labelled_summary":spaces(&labelled_summary.replace("**", "")),
         "abstract_citations":citations(&summary),"keywords":kw,
         "abstract_graphics":images.find_iter(&summary).count(),"embedded_graphics":figures,
         "abstract_headings":abstract_headings,"footnotes":re(r"\[\^[^\]]+\]").find_iter(raw).count(),

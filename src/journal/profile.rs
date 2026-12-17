@@ -5,10 +5,18 @@ pub enum Venue {
     PlosOne,
     PlosComputationalBiology,
     ScientificReports,
+    IeeeAccess,
+    Jmlr,
+    Bioinformatics,
+    Pnas,
 }
 impl Venue {
     pub(super) fn source(self) -> &'static str {
         match self {
+            Self::IeeeAccess => include_str!("../../examples/venues/ieee-access.json"),
+            Self::Jmlr => include_str!("../../examples/venues/jmlr.json"),
+            Self::Bioinformatics => include_str!("../../examples/venues/bioinformatics.json"),
+            Self::Pnas => include_str!("../../examples/venues/pnas.json"),
             Self::PlosOne => include_str!("../../examples/venues/plos-one.json"),
             Self::PlosComputationalBiology => {
                 include_str!("../../examples/venues/plos-computational-biology.json")
@@ -266,8 +274,9 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
             | "page_count"
             | "count" => {
                 a.require(
-                    matches!(operator, "max" | "min"),
-                    format!("{label} numeric metrics require operator=max or min."),
+                    matches!(operator, "max" | "min")
+                        || (metric == "count" && operator == "exact" && limit.is_u64()),
+                    format!("{label} requires max or min, or exact for integer counts."),
                 );
                 a.require(
                     limit.as_f64().is_some_and(|n| n >= 0.),
@@ -282,6 +291,8 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                             | "attachments"
                             | "display_items"
                             | "keywords"
+                            | "submission_keywords"
+                            | "orcid_markers"
                             | "footnotes"
                             | "abstract_citations"
                             | "abstract_graphics"
@@ -295,6 +306,7 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                             | "short_title"
                             | "abstract"
                             | "author_summary"
+                            | "significance_statement"
                             | "body"
                             | "full_text"
                     ),
@@ -304,7 +316,13 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                     format!("{label} invalid scope for metric={metric}: {scope}"),
                 );
             }
-            "required_sections" | "section_order" | "required_material" => {
+            "required_sections" | "section_order" | "required_material" | "abstract_labels" => {
+                if metric == "abstract_labels" {
+                    a.require(
+                        scope == "abstract" && area == "abstract",
+                        format!("{label} must target the abstract."),
+                    );
+                }
                 a.require(
                     operator == "required",
                     format!("{label} requires operator=required."),
@@ -326,6 +344,17 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
             "package_pages" | "package_bytes" => {
                 a.require(operator == "max" && limit.as_u64().is_some_and(|n| n > 0) && requirements.contains(scope),
                     format!("{label} needs operator=max, a positive integer limit and a declared package item as scope."));
+            }
+            "page_justification" => {
+                a.require(
+                    verification == "needs_author_confirmation"
+                        && operator == "above"
+                        && limit.as_u64().is_some_and(|n| n > 0)
+                        && requirements.contains(scope),
+                    format!(
+                        "{label} needs an above threshold, a package item and author confirmation."
+                    ),
+                );
             }
             "confirmation" => {
                 a.require(verification=="needs_author_confirmation" && operator=="required",format!("{label} requires operator=required and verification=needs_author_confirmation."));

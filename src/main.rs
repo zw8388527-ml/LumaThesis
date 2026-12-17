@@ -1,4 +1,5 @@
 //! A single native process for local paper tasks and check commands.
+mod bib_watch;
 mod documents;
 mod evidence;
 mod figmirror;
@@ -11,6 +12,7 @@ mod research;
 mod review;
 mod service;
 mod skills;
+mod tex_runtime;
 mod tex_syntax;
 mod visual;
 mod windows_signature;
@@ -40,6 +42,10 @@ struct Cli {
 enum Action {
     /// Import pinned HTTPS biblatex resources into an offline TeX project.
     BiberImport(remote_bib::Import),
+    /// Verify, refresh, monitor or restore a previously imported bibliography.
+    BiberRefresh(bib_watch::Command),
+    /// Resolve dynamic TeX branches with a local, offline engine in a new directory.
+    TexResolve(tex_runtime::Resolve),
     #[command(flatten)]
     Service(service::Commands),
     #[command(flatten)]
@@ -158,6 +164,8 @@ fn run() -> Result<u8> {
     let mut failure = 1;
     let ok = match Cli::parse().command {
         Action::BiberImport(a) => a.run(),
+        Action::BiberRefresh(a) => a.run(),
+        Action::TexResolve(a) => a.run(),
         Action::Workspace(a) => a.run(),
         Action::Service(a) => {
             if matches!(&a, service::Commands::Mcp(_)) {

@@ -21,7 +21,7 @@ pub(super) struct Entry {
     pub kind: &'static str,
     pub bytes: Arc<[u8]>,
     pub digest: String,
-    snapshot: bool,
+    pub(super) snapshot: bool,
     pub links: Vec<Link>,
     pub expanded: String,
 }

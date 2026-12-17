@@ -153,10 +153,47 @@ pub(super) fn check(
         })
     });
     let raw = read(root, manuscript, 32 << 20)?;
+    if final_phase && initial {
+        for requirement in list(&profile.value["package_requirements"]) {
+            let id = text(requirement, "id");
+            if matches!(
+                text(requirement, "role"),
+                "main_manuscript" | "blinded_manuscript"
+            ) && package
+                .get(id)
+                .is_some_and(|p| matches!(extension(p).as_str(), "tex" | "md" | "txt"))
+            {
+                a.require(
+                    item_hashes.get(id) == Some(&digest(&raw)),
+                    format!("The source upload {id} differs from the manuscript being audited."),
+                );
+            }
+        }
+    }
     let (expanded, tex_inputs) = inputs::expand(manuscript, &raw)?;
     let mut data = metrics::metrics(manuscript, &expanded, references)?;
+    // Some portals ask for a selection separate from the keywords in the file.
+    // Report only its size, without echoing the list into an audit report.
+    data["submission_keywords"] = data["keywords"].clone();
     if let Some(plan) = plan {
         let meta = &plan.value["compliance_inputs"];
+        if let Some(selection) = meta.get("submission_keywords")
+            && list(&profile.value["compliance"]["rules"])
+                .iter()
+                .any(|r| r["scope"] == "submission_keywords")
+        {
+            let mut terms = BTreeSet::new();
+            ensure!(
+                selection.is_array()
+                    && list(selection).iter().all(|v| v
+                        .as_str()
+                        .is_some_and(
+                            |t| !t.trim().is_empty() && terms.insert(t.trim().to_lowercase())
+                        )),
+                "submission_keywords must be an array of distinct nonempty strings"
+            );
+            data["submission_keywords"] = json!(terms.len());
+        }
         if text(&data, "short_title").is_empty() {
             data["short_title"] = json!(text(meta, "short_title"));
         }
@@ -192,6 +229,7 @@ pub(super) fn check(
         }
     }
     let mut results = vec![];
+    let mut page_counts = BTreeMap::new();
     let words = Regex::new(r"\b[\w'-]+\b")?;
     let attachments = count_attachments(target, &ready);
     for r in rules {
@@ -200,6 +238,12 @@ pub(super) fn check(
         let scope = text(r, "scope");
         let metric = text(r, "metric");
         let advisory = verification == "advisory";
+        let excluded = matches!(
+            metric,
+            "package_pages" | "package_bytes" | "page_justification"
+        ) && list(&target["package_requirements"])
+            .iter()
+            .any(|req| req["id"] == scope && req["condition_status"] == "not_applicable");
         let deferred = !final_phase
             && (verification == "needs_author_confirmation"
                 || matches!(
@@ -207,12 +251,36 @@ pub(super) fn check(
                     "required_material" | "package_pages" | "package_bytes"
                 )
                 || (scope == "short_title" && text(&data, "short_title").is_empty())
+                || (scope == "submission_keywords" && data[scope] == 0 && plan.is_none())
                 || scope == "attachments");
         let mut observed = Value::Null;
         let limit = &r["limit"];
-        let status = if deferred {
+        let status = if excluded {
+            "not_applicable"
+        } else if deferred {
             "deferred_to_final"
-        } else if verification == "needs_author_confirmation" {
+        } else if metric == "abstract_labels" {
+            let summary = data["labelled_summary"]
+                .as_str()
+                .unwrap_or_else(|| text(&data, "abstract"))
+                .to_lowercase();
+            let mut remaining = summary.as_str();
+            let mut missing = None;
+            for label in strings(limit) {
+                let needle = Regex::new(&format!(
+                    r"(?:^|\W){}\s*:",
+                    regex::escape(&label.trim_end_matches(':').to_lowercase())
+                ))?;
+                if let Some(matched) = needle.find(remaining) {
+                    remaining = &remaining[matched.end()..];
+                } else {
+                    missing = Some(label);
+                    break;
+                }
+            }
+            observed = json!({"first_out_of_order_or_missing":missing});
+            if missing.is_none() { "pass" } else { "fail" }
+        } else if verification == "needs_author_confirmation" && metric != "page_justification" {
             let confirmation = confirmations
                 .get(text(r, "confirmation_id"))
                 .copied()
@@ -263,19 +331,24 @@ pub(super) fn check(
                         json!(t.chars().count())
                     }
                 }
-                "package_pages" | "package_bytes" => {
+                "package_pages" | "package_bytes" | "page_justification" => {
                     let mut inspect = || -> Result<Value> {
                         let path = package.get(scope).context("package item not ready")?;
                         let bytes = read(root, path, 128 << 20)?;
                         let hash = digest(&bytes);
-                        if let Some(old) = item_hashes.insert(scope, hash.clone()) {
-                            ensure!(old == hash, "package item changed during audit");
+                        ensure!(
+                            item_hashes.entry(scope).or_insert_with(|| hash.clone()) == &hash,
+                            "package item changed during audit"
+                        );
+                        if metric == "package_bytes" {
+                            return Ok(json!(bytes.len()));
                         }
-                        if metric == "package_pages" {
-                            Ok(json!(metrics::pages(&bytes)?))
-                        } else {
-                            Ok(json!(bytes.len()))
+                        if let Some(n) = page_counts.get(scope) {
+                            return Ok(json!(n));
                         }
+                        let n = metrics::pages(&bytes)?;
+                        page_counts.insert(scope, n);
+                        Ok(json!(n))
                     };
                     match inspect() {
                         Ok(n) => n,
@@ -298,13 +371,23 @@ pub(super) fn check(
             };
             match observed.as_f64().zip(limit.as_f64()) {
                 None => "pending",
+                Some((pages, threshold)) if metric == "page_justification" => {
+                    if pages <= threshold {
+                        "not_applicable"
+                    } else if confirmations.get(text(r, "confirmation_id")) == Some(&"confirmed") {
+                        "pass"
+                    } else {
+                        "needs_author_confirmation"
+                    }
+                }
+                Some((n, target)) if r["operator"] == "exact" && n == target => "pass",
                 Some((n, min)) if r["operator"] == "min" && n >= min => "pass",
                 Some((n, max)) if r["operator"] == "max" && n <= max => "pass",
                 _ => "fail",
             }
         };
-        let blocking = !deferred && !advisory && status != "pass";
-        let status = if advisory {
+        let blocking = !deferred && !advisory && !matches!(status, "pass" | "not_applicable");
+        let status = if advisory && !excluded && !deferred {
             format!("advisory_{status}")
         } else {
             status.to_string()
@@ -323,7 +406,7 @@ pub(super) fn check(
             "blocking":blocking,"remediation":remediation}));
         if blocking {
             a.findings.push(format!("Journal rule {id} is {status}: observed={observed}, limit={limit} {unit}. Remediation: {remediation}"));
-        } else if advisory && status != "advisory_pass" {
+        } else if advisory && !excluded && !deferred && status != "advisory_pass" {
             a.warnings.push(format!(
                 "Advisory journal rule {id} is {status}: observed={observed}, limit={limit}."
             ));

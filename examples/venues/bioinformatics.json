@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "Bioinformatics", "article_type": "Original Paper", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://academic.oup.com/bioinformatics/pages/author-guidelines", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["pdf"], "source_ids": ["guide"], "abstract": {"word_limit": 150}},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["Summarize motivation, results, implementation, contact details and any supplement."], "avoid": [], "evidence_expectations": ["Abstract and title"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Place the research question in context."], "avoid": [], "evidence_expectations": ["Related literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain how the results were obtained."], "avoid": [], "evidence_expectations": ["Methods and supporting material"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Tie the findings to underlying evidence."], "avoid": [], "evidence_expectations": ["Tables, figures or data"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Interpret the findings within their scope."], "avoid": [], "evidence_expectations": ["Claims tied to results"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "cover", "role": "cover_letter", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "supplement", "role": "supplementary_file", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf", ".zip"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["guide"], "source_locator": "Title page"},
+      {"area": "abstract", "status": "known", "source_ids": ["guide"], "source_locator": "Structured Abstract / Original papers"},
+      {"area": "body", "status": "known", "source_ids": ["guide"], "source_locator": "Types of papers / Original papers"},
+      {"area": "required_sections", "status": "known", "source_ids": ["guide"], "source_locator": "Arrangement of papers"},
+      {"area": "figures", "status": "known", "source_ids": ["guide"], "source_locator": "How to prepare text and figures"},
+      {"area": "tables", "status": "known", "source_ids": ["guide"], "source_locator": "How to prepare text and figures"},
+      {"area": "references", "status": "known", "source_ids": ["guide"], "source_locator": "References"},
+      {"area": "attachments", "status": "known", "source_ids": ["guide"], "source_locator": "Supplementary data"},
+      {"area": "required_materials", "status": "known", "source_ids": ["guide"], "source_locator": "Cover letter"}
+    ],
+    "rules": [
+      {"id": "title-present", "area": "title", "metric": "word_count", "scope": "title", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title page", "remediation": "Supply a descriptive title."},
+      {"id": "abstract-present", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Structured Abstract / Original papers", "remediation": "Supply the abstract."},
+      {"id": "abstract-length", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "max", "limit": 150, "unit": "words", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Structured Abstract / Original papers", "remediation": "Check the abstract length."},
+      {"id": "abstract-parts", "area": "abstract", "metric": "abstract_labels", "scope": "abstract", "operator": "required", "limit": ["Motivation", "Results", "Availability and implementation", "Contact", "Supplementary information"], "unit": "labels", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Structured Abstract / Original papers", "remediation": "Check structured labels in order. Review whether any omissions are justified."},
+      {"id": "template-length", "area": "body", "metric": "package_pages", "scope": "paper", "operator": "max", "limit": 7, "unit": "pages", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Types of papers / Original papers", "remediation": "Check page count in the journal template and explain any departure in the cover letter."},
+      {"id": "structure", "area": "required_sections", "metric": "section_order", "scope": "required_sections", "operator": "required", "limit": ["Abstract", "Introduction", "System and methods", "Algorithm", "Implementation", "Discussion", "References"], "unit": "headings", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Arrangement of papers", "remediation": "Review the expected structure against the article type."},
+      {"id": "data-heading", "area": "required_sections", "metric": "required_sections", "scope": "required_sections", "operator": "required", "limit": ["Data availability"], "unit": "headings", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Data availability statement", "remediation": "Check the mandatory data statement. An alternative heading requires manual review."},
+      {"id": "bio_title", "area": "title", "metric": "confirmation", "scope": "title", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Title page", "remediation": "Review author details and include the name of any new software in the title.", "confirmation_id": "bio_title"},
+      {"id": "bio_availability", "area": "abstract", "metric": "confirmation", "scope": "abstract", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Structured Abstract / Original papers", "remediation": "Check English, structured summary, working links, software availability and a full contact email.", "confirmation_id": "bio_availability"},
+      {"id": "bio_data", "area": "required_sections", "metric": "confirmation", "scope": "required_sections", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Data availability statement", "remediation": "Read the data availability statement and check identifiers and access conditions.", "confirmation_id": "bio_data"},
+      {"id": "bio_funding", "area": "required_sections", "metric": "confirmation", "scope": "required_sections", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Funding information", "remediation": "Check funding placement, names and grant identifiers where applicable.", "confirmation_id": "bio_funding"},
+      {"id": "bio_figures", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "How to prepare text and figures", "remediation": "Check review-resolution figures, labels, legibility and source artwork.", "confirmation_id": "bio_figures"},
+      {"id": "bio_tables", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "How to prepare text and figures", "remediation": "Check review tables against text and captions.", "confirmation_id": "bio_tables"},
+      {"id": "bio_refs", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "References", "remediation": "Verify bibliographic details and correspondence between citations and entries.", "confirmation_id": "bio_refs"},
+      {"id": "bio_supplements", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Supplementary data", "remediation": "Check supplement availability, labeling and links, including any software or data archives.", "confirmation_id": "bio_supplements"},
+      {"id": "bio_letter", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Cover letter", "remediation": "Explain journal fit, deviations from guidelines, and applicable method-specific requirements.", "confirmation_id": "bio_letter"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper", "cover"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Cover letter and LaTeX instructions", "remediation": "Provide each required upload for the selected route."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Cover letter and LaTeX instructions", "remediation": "Verify current guidance, submission type, required declarations, ethics, supporting materials and exact agreement between checked source and uploaded files.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

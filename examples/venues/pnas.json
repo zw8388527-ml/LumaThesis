@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "Proceedings of the National Academy of Sciences", "article_type": "Research Report (Direct Submission)", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://www.pnas.org/author-center/submitting-your-manuscript", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["pdf"], "source_ids": ["guide"], "abstract": {"word_limit": 250}},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["Describe the result for a broad audience and explain its significance in a distinct statement."], "avoid": [], "evidence_expectations": ["Abstract and title"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Place the research question in context."], "avoid": [], "evidence_expectations": ["Related literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain how the results were obtained."], "avoid": [], "evidence_expectations": ["Methods and supporting material"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Tie the findings to underlying evidence."], "avoid": [], "evidence_expectations": ["Tables, figures or data"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Interpret the findings within their scope."], "avoid": [], "evidence_expectations": ["Claims tied to results"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "supplement", "role": "supplementary_file", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf", ".zip"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["guide"], "source_locator": "Title page element"},
+      {"area": "abstract", "status": "known", "source_ids": ["guide"], "source_locator": "Manuscript order, item 2"},
+      {"area": "required_sections", "status": "known", "source_ids": ["guide"], "source_locator": "Initial Submissions / Manuscript order, item 3"},
+      {"area": "body", "status": "known", "source_ids": ["guide"], "source_locator": "Research Reports"},
+      {"area": "figures", "status": "known", "source_ids": ["guide"], "source_locator": "Initial Submissions, item 1"},
+      {"area": "tables", "status": "known", "source_ids": ["guide"], "source_locator": "Initial Submissions, item 1"},
+      {"area": "references", "status": "known", "source_ids": ["guide"], "source_locator": "Initial Submissions, item 1"},
+      {"area": "attachments", "status": "known", "source_ids": ["guide"], "source_locator": "Initial Submissions, item 1"},
+      {"area": "required_materials", "status": "known", "source_ids": ["guide"], "source_locator": "Initial Submissions, items 2–5"}
+    ],
+    "rules": [
+      {"id": "title-present", "area": "title", "metric": "word_count", "scope": "title", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title page element", "remediation": "Supply a descriptive title."},
+      {"id": "abstract-present", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Manuscript order, item 2", "remediation": "Supply the abstract."},
+      {"id": "abstract-length", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "max", "limit": 250, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Manuscript order, item 2", "remediation": "Check the abstract length."},
+      {"id": "title-length", "area": "title", "metric": "characters_with_spaces", "scope": "title", "operator": "max", "limit": 134, "unit": "characters", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Title page element", "remediation": "Aim for fewer than 135 characters."},
+      {"id": "keywords-min", "area": "title", "metric": "count", "scope": "keywords", "operator": "min", "limit": 3, "unit": "terms", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title page element", "remediation": "List at least three keywords on the title page."},
+      {"id": "orcid-markers", "area": "title", "metric": "count", "scope": "orcid_markers", "operator": "max", "limit": 0, "unit": "identifiers", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Title page element", "remediation": "Link ORCID on the portal and remove author identifiers from the manuscript."},
+      {"id": "significance-min", "area": "required_sections", "metric": "word_count", "scope": "significance_statement", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Initial Submissions / Manuscript order, item 3", "remediation": "Provide a distinct significance statement of at most 120 words. Use the standard heading or the template command."},
+      {"id": "significance-max", "area": "required_sections", "metric": "word_count", "scope": "significance_statement", "operator": "max", "limit": 120, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Initial Submissions / Manuscript order, item 3", "remediation": "Provide a distinct significance statement of at most 120 words. Use the standard heading or the template command."},
+      {"id": "recommended-order", "area": "required_sections", "metric": "section_order", "scope": "required_sections", "operator": "required", "limit": ["Abstract", "Significance Statement", "Introduction", "Results", "Discussion", "Materials and methods", "References"], "unit": "headings", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Manuscript order", "remediation": "Check the recommended sequence if using the journal layout."},
+      {"id": "length", "area": "body", "metric": "package_pages", "scope": "paper", "operator": "max", "limit": 12, "unit": "pages", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Research Reports", "remediation": "Check the journal length estimate. A format-neutral PDF can differ from the journal page count."},
+      {"id": "pnas_byline", "area": "title", "metric": "confirmation", "scope": "title", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Title page element", "remediation": "Check names, affiliations, classifications, preprints and ORCID handling.", "confirmation_id": "pnas_byline"},
+      {"id": "pnas_abstract", "area": "abstract", "metric": "confirmation", "scope": "abstract", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Manuscript order, items 2 and 3", "remediation": "Check abstract references in full and verify plain-language significance for nonspecialists.", "confirmation_id": "pnas_abstract"},
+      {"id": "pnas_length", "area": "body", "metric": "confirmation", "scope": "body", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Research Reports", "remediation": "Verify the 12-page maximum in published format, including the actual display sizes.", "confirmation_id": "pnas_length"},
+      {"id": "pnas_figures", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Initial Submissions, item 1", "remediation": "Review each figure and its legend, including any separate uploads.", "confirmation_id": "pnas_figures"},
+      {"id": "pnas_tables", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Initial Submissions, item 1", "remediation": "Review each table and its legend.", "confirmation_id": "pnas_tables"},
+      {"id": "pnas_refs", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Initial Submissions, item 1", "remediation": "Check the reference list against all cited work.", "confirmation_id": "pnas_refs"},
+      {"id": "pnas_supplements", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Initial Submissions, item 1", "remediation": "Include all applicable supporting information.", "confirmation_id": "pnas_supplements"},
+      {"id": "pnas_portal", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Initial Submissions, items 2–5", "remediation": "Check contact information, competing interests, data sharing, funding, license choice and at least three suggestions for each requested expert group.", "confirmation_id": "pnas_portal"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Initial Submissions, item 1", "remediation": "Provide each required upload for the selected route."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Initial Submissions, item 1", "remediation": "Verify current guidance, submission type, required declarations, ethics, supporting materials and exact agreement between checked source and uploaded files.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

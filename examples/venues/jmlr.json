@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "Journal of Machine Learning Research", "article_type": "Regular paper", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://jmlr.org/author-info.html", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "format", "url": "https://www.jmlr.org/format/format.html", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["pdf"], "source_ids": ["guide"], "abstract": {"word_limit": 200}},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["State the learning problem and the substantive advance."], "avoid": [], "evidence_expectations": ["Abstract and title"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Place the research question in context."], "avoid": [], "evidence_expectations": ["Related literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain how the results were obtained."], "avoid": [], "evidence_expectations": ["Methods and supporting material"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Tie the findings to underlying evidence."], "avoid": [], "evidence_expectations": ["Tables, figures or data"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Interpret the findings within their scope."], "avoid": [], "evidence_expectations": ["Claims tied to results"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "cover", "role": "cover_letter", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf", ".txt"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "prior", "role": "related_work", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "supplement", "role": "supplementary_file", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf", ".zip"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["guide"], "source_locator": "Submission procedure, step 4"},
+      {"area": "abstract", "status": "known", "source_ids": ["guide"], "source_locator": "Submission procedure, step 4"},
+      {"area": "body", "status": "known", "source_ids": ["guide"], "source_locator": "Submission procedure"},
+      {"area": "required_sections", "status": "known", "source_ids": ["format"], "source_locator": "Acknowledgements and Disclosure of Funding"},
+      {"area": "figures", "status": "known", "source_ids": ["format"], "source_locator": "Figures and Tables"},
+      {"area": "tables", "status": "known", "source_ids": ["format"], "source_locator": "Figures and Tables"},
+      {"area": "references", "status": "known", "source_ids": ["format"], "source_locator": "References"},
+      {"area": "attachments", "status": "known", "source_ids": ["guide"], "source_locator": "Originality"},
+      {"area": "required_materials", "status": "known", "source_ids": ["guide"], "source_locator": "Submission procedure, step 3"}
+    ],
+    "rules": [
+      {"id": "title-present", "area": "title", "metric": "word_count", "scope": "title", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Submission procedure, step 4", "remediation": "Supply a descriptive title."},
+      {"id": "abstract-present", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Submission procedure, step 4", "remediation": "Supply the abstract."},
+      {"id": "abstract-length", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "max", "limit": 200, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Submission procedure, step 4", "remediation": "Check the abstract length."},
+      {"id": "running-title", "area": "title", "metric": "characters_with_spaces", "scope": "short_title", "operator": "max", "limit": 50, "unit": "characters", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Submission procedure, step 4", "remediation": "Set the condensed title in ShortHeadings or compliance_inputs.short_title."},
+      {"id": "keywords-exact", "area": "title", "metric": "count", "scope": "keywords", "operator": "exact", "limit": 5, "unit": "terms", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Submission procedure, step 4", "remediation": "List exactly five keywords on the title page."},
+      {"id": "jmlr_style", "area": "body", "metric": "confirmation", "scope": "body", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Submission procedure", "remediation": "Use the official JMLR LaTeX style and check the contact details.", "confirmation_id": "jmlr_style"},
+      {"id": "jmlr_funding", "area": "required_sections", "metric": "confirmation", "scope": "required_sections", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["format"], "source_locator": "Acknowledgements and Disclosure of Funding", "remediation": "Disclose funding and competing interests. Check acknowledgment placement.", "confirmation_id": "jmlr_funding"},
+      {"id": "jmlr_figures", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["format"], "source_locator": "Figures and Tables", "remediation": "Check sequential figure numbering, placement, captions below and legibility.", "confirmation_id": "jmlr_figures"},
+      {"id": "jmlr_tables", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["format"], "source_locator": "Figures and Tables", "remediation": "Check that tables are in the text with captions below and type of at least 9 pt.", "confirmation_id": "jmlr_tables"},
+      {"id": "jmlr_refs", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["format"], "source_locator": "References", "remediation": "Review natbib formatting and put the reference list at the end.", "confirmation_id": "jmlr_refs"},
+      {"id": "jmlr_prior", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Prior publication", "remediation": "Disclose overlap and explain new contributions. Attach prior papers where applicable.", "confirmation_id": "jmlr_prior"},
+      {"id": "upload-size", "area": "required_materials", "metric": "package_bytes", "scope": "paper", "operator": "max", "limit": 4999999, "unit": "bytes", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Submission procedure, step 3", "remediation": "Keep the single manuscript upload strictly below 5 MB."},
+      {"id": "review-length", "area": "body", "metric": "package_pages", "scope": "paper", "operator": "max", "limit": 35, "unit": "pages", "verification": "advisory", "source_ids": ["guide"], "source_locator": "Submission procedure", "remediation": "Long papers, including appendices, can take longer to review."},
+      {"id": "length-justification", "area": "required_materials", "metric": "page_justification", "scope": "paper", "operator": "above", "limit": 50, "unit": "pages", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Submission procedure", "remediation": "For a paper longer than 50 pages including appendices, confirm the cover letter explains its length.", "confirmation_id": "length-justification"},
+      {"id": "jmlr_letter", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Cover letter", "remediation": "Check overlap, coauthor consent, conflicts, three to five eligible action editors and three to five reviewers, plus keywords.", "confirmation_id": "jmlr_letter"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper", "cover"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Submission procedure, steps 1 and 2", "remediation": "Provide each required upload for the selected route."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Submission procedure, steps 1 and 2", "remediation": "Verify current guidance, submission type, required declarations, ethics, supporting materials and exact agreement between checked source and uploaded files.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

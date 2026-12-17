@@ -4,13 +4,13 @@
 
 **QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
 
-## 0.6.0
+## 0.7.0
 
-[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.6.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
+[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.7.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
 
-- [条件宏](TEX.md)支持嵌套分支、布尔开关、整数表达式与部分 ifthen 和 etoolbox 判断。稿件依赖、Word 正文与期刊预检按选中的分支处理。
-- [远程 Biber](BIBER.md)可按获准的 HTTPS 地址和 SHA-256 导入书目。导入后可离线编译、修订和恢复，附带[可复现实例](examples/remote-biber/)。
-- [初投稿件规范](VENUES.md)覆盖 PLOS One、PLOS Computational Biology 和 Scientific Reports。可导出期刊资料，并分别核对正文、上传材料和需要作者确认的项目。
+- [TeX 运行时条件](RUNTIME_TEX.md)使用本地 Tectonic 判断页码、栏宽与已加载的宏包。两次跟踪必须得到相同结果，选择分支后的稿件须复现原稿 PDF。可以同时生成 Word 和分支记录。
+- [书目更新](BIBER.md)支持定时检查已获准的 HTTPS 地址、自动接收来源更新、保留旧版本和离线恢复。默认不联网。启用自动跟随前请确认信任所有地址和内容。
+- [期刊初投检查](VENUES.md)新增 IEEE Access、JMLR、Bioinformatics 和 PNAS，连同 PLOS One、PLOS Computational Biology 和 Scientific Reports 共七套资料。写作预检与最终打包分别核对稿件内容、材料和作者确认。
 - [版式复核](JOURNAL.md)增加了对最终 TeX 日志的检查。IEEE 样稿指定 T1 Times 字族，Elsevier 样稿保留带日期的页脚并去除尾随空白。
 - [科研绘图](FIGURES.md)支持最多八个面板，按坐标自由摆放或跨行列组合数据图和节点示意图。组合图与单个面板均可导出 SVG、PDF 和 PNG。
 - [多文件 TeX](TEX.md)支持带参宏、嵌套宏、图件和路径展开。使用本地 Biber 处理 biblatex 书目，重建后可核对并撤回修订。
@@ -29,6 +29,16 @@ cargo test --locked
 cargo install --path . --locked
 quilltrace --help
 ```
+
+### 运行示例
+
+~~~sh
+quilltrace publication-cycle venue-profile ieee-access
+quilltrace publication-cycle rules-check examples/venues/ieee-access.json examples/venues/submission.tex --json
+quilltrace tex-resolve examples/runtime-tex/main.tex --include note.tex --allow-engine --word --output resolved
+~~~
+
+前两行可离线执行。第三行需要已缓存示例宏包的 Tectonic 和 Pandoc，输出目录必须尚未存在。只对已检查过的工程授权编译。需要远程书目时，可按[联合示例](TEX.md#运行时条件与已导入的远程书目)先导入，再选择分支。
 
 ### 尝试组合绘图与模板排版
 
