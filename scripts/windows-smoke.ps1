@@ -82,6 +82,28 @@ $dir = Join-Path ([IO.Path]::GetTempPath()) ("QuillTrace Smoke " + [Guid]::NewGu
 $null = New-Item -Path $dir -ItemType Directory
 $web = $null
 try {
+    # Check the exact published kit as well as the local build. Only execute the
+    # shipped program on a trusted Windows CI checkout, after manifest validation.
+    $channel = Join-Path (Split-Path $PSScriptRoot -Parent) 'distribution/channel.json'
+    if (Test-Path -LiteralPath $channel) {
+        $pin = (Get-FileHash -LiteralPath $channel -Algorithm SHA256).Hash.ToLowerInvariant()
+        $check = Invoke-QuillTraceJson $Exe @('plugin','verify-update','--channel',$channel,'--sha256',$pin)
+        if ($check.status -ne 'verified') { throw 'Unverified distribution' }
+        $version = $check.release.version
+        $shipped = Join-Path (Split-Path $channel -Parent) "QuillTrace-$version-windows-x64.zip"
+        if ((Get-FileHash -LiteralPath $shipped -Algorithm SHA256).Hash -ne $check.release.sha256) { throw 'Wrong distribution hash' }
+        if ($IsWindows -and $env:GITHUB_ACTIONS -eq 'true') {
+            $releaseDir = Join-Path $dir 'channel'
+            Expand-Archive -LiteralPath $shipped -DestinationPath $releaseDir
+            $releaseExe = Join-Path $releaseDir 'quilltrace.exe'
+            if ((Get-FileHash -LiteralPath $releaseExe -Algorithm SHA256).Hash -ne $check.release.executable_sha256) { throw 'Wrong executable' }
+            $receipt = Invoke-QuillTraceJson $releaseExe @('plugin','check',(Join-Path $releaseDir 'edition.json'))
+            if ($receipt.version -ne $version) { throw 'Wrong shipped version' }
+            $tools = Invoke-QuillTraceJson $releaseExe @('host','--profile-root',(Join-Path $dir 'ChannelProfile'),'tools')
+            if (@($tools.tools.name | Where-Object { $_ -like 'paperspine5_*' }).Count -lt 34) { throw 'Missing legacy tool' }
+            Write-Host "Channel release $version launched and validated."
+        }
+    }
     $archive = Join-Path $dir 'QuillTrace-windows-x64.zip'
     $kit = Join-Path $dir 'kit'
     $dest = Join-Path $dir 'Plugin'
@@ -97,7 +119,7 @@ try {
     }
     $null = Invoke-QuillTraceJson $Exe @('plugin','check',$manifest)
     $base = @('plugin','--dest',$dest)
-    $install = Invoke-QuillTraceJson $Exe ($base + @('install','--profile-root',$taskHome) + $bundleArgs)
+    $install = Invoke-QuillTraceJson $Exe ($base + @('install','--profile-root',$taskHome,'--no-auto-update') + $bundleArgs)
     $doctor = Invoke-QuillTraceJson $Exe ($base + 'doctor')
     if (-not $doctor.installed -or $doctor.registered) { throw 'Expected local installation without activation' }
     $marker = Join-Path $taskHome 'keep.txt'

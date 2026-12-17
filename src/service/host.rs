@@ -51,6 +51,7 @@ impl Host {
         let s = Service::new(Profile {
             profile_root: self.profile.profile_root.clone(),
             reviewer_id: self.profile.reviewer_id.clone(),
+            legacy_root: self.profile.legacy_root.clone(),
         })?;
         let id = || self.task_id.as_deref().context("expected --task-id");
         let result = match self.operation.as_str() {

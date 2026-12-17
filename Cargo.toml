@@ -1,6 +1,6 @@
 [package]
 name = "quilltrace"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT"
 description = "Local Rust research workspace and evidence checks for PaperSpine agents"
@@ -34,8 +34,16 @@ pulldown-cmark = { version = "0.13", default-features = false }
 
 svg2pdf = "0.13"
 base64 = "0.22"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.37", features = ["backup","bundled"] }
 jsonschema = { version = "0.33", default-features = false }
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
+
+[target."cfg(unix)".dependencies]
+libc = "0.2"
+
+[[test]]
+name = "agent"
+path = "tests/agent.rs"
+harness = false

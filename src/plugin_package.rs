@@ -7,7 +7,12 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, io::Write, path::Path};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-const FORMAT: &str = "quilltrace.web-plugin/1";
+pub(super) const FORMAT: &str = "quilltrace.web-plugin/1";
+const BINARY_ID: &str = concat!(
+    "quilltrace.web-plugin/",
+    env!("CARGO_PKG_VERSION"),
+    "/windows-x64"
+);
 const LAUNCHERS: &[(&str, &str)] = &[
     (
         "Install.cmd",
@@ -23,7 +28,7 @@ const LAUNCHERS: &[(&str, &str)] = &[
     ("MCP.cmd", "mcp"),
 ];
 
-fn windows_x64(bytes: &[u8]) -> Result<()> {
+pub(super) fn windows_x64(bytes: &[u8]) -> Result<()> {
     ensure!(
         bytes.len() >= 64 && &bytes[..2] == b"MZ",
         "expected a Windows executable"
@@ -41,7 +46,7 @@ fn windows_x64(bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn payload(exe: Vec<u8>) -> BTreeMap<&'static str, Vec<u8>> {
+pub(super) fn payload(exe: Vec<u8>) -> BTreeMap<&'static str, Vec<u8>> {
     let mut result = BTreeMap::from([
         ("quilltrace.exe", exe),
         ("LICENSE", include_bytes!("../LICENSE").to_vec()),
@@ -78,7 +83,7 @@ pub(super) fn pack(exe: &Path, output: &Path) -> Result<Value> {
         );
     }
     let manifest = json!({"format":FORMAT,"edition":"web-plugin","platform":"windows-x64",
-        "version":VERSION,"files":files});
+        "version":VERSION,"sequence":super::update::sequence(VERSION)?,"binary_id":BINARY_ID,"files":files});
     zip.start_file("edition.json", options)?;
     serde_json::to_writer_pretty(&mut zip, &manifest)?;
     zip.finish()?;

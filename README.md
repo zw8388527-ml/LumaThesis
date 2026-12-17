@@ -4,6 +4,12 @@
 
 **QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
 
+## 0.3.0
+
+[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.3.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [兼容性说明](COMPATIBILITY.md)
+
+工作台可以启动、取消和继续研究作业。需要先在本机配置可信的研究程序。迁移旧版 SQLite 前请先预演。已安装的 Windows 插件支持在线检查、校验、升级和回退。
+
 ## 快速开始
 
 准备稳定版 Rust 和 Cargo。建议使用最新稳定版，项目使用 Rust 2024 edition。基础示例无需 Python、Node.js、Pandoc、API 密钥或云服务。
@@ -31,7 +37,10 @@ quilltrace mcp --profile-root ./profile
 | --- | --- |
 | [Web 工作台](WEB.md) | 新建任务、配置材料、并排比较图件、确认选择、预览下载、提出返修 |
 | [MCP 与宿主命令](MCP.md) | 注册成果、请求用户选择、验证证据、独立审核、核对 ZIP 交付 |
-| [Windows x64 插件](WINDOWS.md) | 安装、注册 Codex、校验、更新、回退和卸载。可在 [Windows 构建](https://github.com/zw8388527-ml/QuillTrace/actions/workflows/windows.yml) 的成功运行中下载构建产物 |
+| [Windows x64 插件](WINDOWS.md) | 安装、注册 Codex、校验、更新、回退和卸载。在线更新请使用上方的发布包。另可在 [Windows 构建](https://github.com/zw8388527-ml/QuillTrace/actions/workflows/windows.yml) 的成功运行中下载构建产物 |
+| [自动研究调度](AGENT.md) | 配置 Codex 或本地适配器、独立复核、问答续跑、控制时限、查询历史 |
+| [旧库迁移](MIGRATION.md) | 预演、创建快照、导入旧任务、材料与成果校验、重新授权 |
+| [旧版文件任务](LEGACY_API.md) | 接续旧任务、稿件修订、恢复备份、处理用户选择和准备投稿材料 |
 | [旧版检查工具](LEGACY.md) | 翻译、中文引文、文风、篇幅、稿件完整性、结构化审稿、补充证据和投稿材料 |
 
 `mcp` 是为客户端提供的标准输入输出服务，手动运行后会等待 JSON-RPC 消息。下面的单篇目录示例仍独立使用原有的 `init` 和 `serve`，不会自动并入多任务数据库。

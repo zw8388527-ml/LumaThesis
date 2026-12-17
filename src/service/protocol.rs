@@ -305,6 +305,34 @@ fn catalog(reviewer: bool) -> Vec<Value> {
             );
         }
     }
+    let resolution = object(
+        json!({"decision_id":id,"option_id":id,"reason":string,"grant_id":id}),
+        &["decision_id", "option_id", "reason", "grant_id"],
+    );
+    let apply = object(
+        json!({"task_id":id,"command_id":id,"expected_version":number,"payload":resolution}),
+        &["task_id", "command_id", "expected_version", "payload"],
+    );
+    add(
+        &mut tools,
+        "paperspine_apply_delegation",
+        "Resolve an allowed local decision with a current, explicit Web grant. Author confirmations excluded.",
+        object(json!({"request":apply}), &["request"]),
+        false,
+    );
+    tools.extend(kernel::tools());
+    tools.extend(legacy_api::tools());
+    for tool in &mut tools {
+        if let Some(name) = tool["name"].as_str().map(str::to_owned)
+            && name.starts_with("paperspine5_")
+        {
+            let props = &mut tool["inputSchema"]["properties"];
+            props["user_data_root"] = json!({"type":"string","description":"Must match the current profile. Omit in normal use."});
+            if name.starts_with("paperspine5_runner_") {
+                props["actor"] = json!({"type":"object","required":["actor_id","surface"],"properties":{"actor_id":id,"surface":string},"description":"Compatibility metadata only, ignored for authorization."});
+            }
+        }
+    }
     tools
 }
 static TOOLS: LazyLock<Vec<Value>> = LazyLock::new(|| catalog(false));

@@ -470,6 +470,22 @@ impl Site<'_> {
             );
             body["task_id"] = json!(id);
         }
+        if let Some(id) = task {
+            match route {
+                ["agent", action @ ("start" | "cancel" | "reply")] => {
+                    return Ok(data(super::agent::api(self.service, id, action, &body)?)
+                        .with_status_code(202));
+                }
+                ["commands"] => {
+                    if body.get("envelope").is_none() {
+                        body = json!({"task_id":id,"envelope":body});
+                    }
+                    let result = super::kernel::command(self.service, &body)?;
+                    return Ok(data(json!({"status":"COMMITTED","result":result})));
+                }
+                _ => {}
+            }
+        }
         if route == ["recovery"] {
             return Ok(data(self.service.call(
                 "paperspine_recover_operation",
@@ -526,10 +542,25 @@ impl Site<'_> {
                 "command_id":body.get("command_id").cloned().unwrap_or_else(||json!(format!("web-{}",secret()))),
                 "expected_version":version, "payload":{"scope":scope,"feedback":body["feedback"]}});
         }
+        if route.is_empty() && body.get("payload").is_none() && body.get("title").is_some() {
+            let command = body
+                .get("command_id")
+                .cloned()
+                .unwrap_or_else(|| json!(format!("web-{}", Uuid::new_v4())));
+            let mut payload = json!({"mode":"open","title":body["title"]});
+            if let Some(desc) = body.get("description") {
+                payload["description"] = desc.clone();
+            }
+            body["command_id"] = command;
+            body["payload"] = payload;
+            body["expected_version"] = json!(0);
+        }
         let name = match route {
             [] => "open_task",
             ["materials"] => "authorize_materials",
             ["configuration"] => "save_configuration",
+            ["delegation"] => "local_grant",
+            ["delegation", "revoke"] => "revoke_grant",
             ["milestones"] => "commit_milestone",
             ["evidence-links"] => "bind_evidence",
             ["artifacts"] => "publish_artifact",
@@ -579,7 +610,7 @@ impl Site<'_> {
                 return Ok(data(json!({
                     "contract":"paperspine.capabilities","protocol_version":"1.0","schema_versions":["1.0","1.1"],
                     "commands":["OpenTask","AuthorizeMaterials","SaveConfiguration","CommitMilestone","BindEvidence","RequestDecision","ResolveDecision","PublishArtifact","SubmitReview","ResolveFinding","RequestRevision","PrepareDelivery"],
-                    "resources":["tasks","events","artifacts","decisions","materials","configuration","figure-files","host-handoff","readiness","runner","delivery/manifest","skill-files"],
+                    "resources":["tasks","agent","agent/history","commands","delegation","local-package","figure-references","events","artifacts","decisions","materials","configuration","figure-files","host-handoff","readiness","runner","delivery/manifest","skill-files"],
                     "event_types": ["task.opened","task.resumed","materials.authorized","configuration.saved","milestone.committed","evidence.bound","decision.requested","decision.resolved","artifact.published","review.submitted","finding.resolved","revision.requested","delivery.ready","runner.inventory","runner.resumed","runner.configured","runner.contribution_bound","runner.candidate_registered","runner.mapping_registered","runner.stage_recorded"],
                     "features":{"sse_resume":true,"persistent_decisions":true,"external_actions":false}
                 })));
@@ -588,7 +619,13 @@ impl Site<'_> {
             _ => return Ok(error(404, "not_found", "unknown route")),
         };
         match tail {
-            ["artifacts", aid, "download"] => {
+            ["agent"] | ["agent", "status"] => {
+                return Ok(data(super::agent::api(s, id, "status", &json!({}))?));
+            }
+            ["agent", "history"] => {
+                return Ok(data(super::agent::api(s, id, "history", &json!({}))?));
+            }
+            ["artifacts", aid, "download" | "content"] => {
                 let (name, file) = s.download(id, aid)?;
                 return Ok(attachment(&name, file));
             }
@@ -710,6 +747,56 @@ impl Site<'_> {
                 | "feedback",
             ] => {
                 result[tail[0]] = task[tail[0]].clone();
+            }
+            ["local-package"] => {
+                let mut args = std::collections::HashMap::new();
+                for pair in query.split('&') {
+                    let (key, value) = pair
+                        .split_once('=')
+                        .context("expected revision and build ID")?;
+                    ensure!(
+                        matches!(
+                            key,
+                            "expected_revision" | "expected_build_id" | "package_revision"
+                        ) && args.insert(key, value).is_none(),
+                        "invalid package request"
+                    );
+                }
+                let rev = args
+                    .get("expected_revision")
+                    .context("missing expected_revision")?
+                    .parse::<u64>()?;
+                let build = args
+                    .get("expected_build_id")
+                    .context("missing expected_build_id")?;
+                let delivery = &task["delivery"];
+                ensure!(
+                    task["revision"] == rev
+                        && *build == env!("CARGO_PKG_VERSION")
+                        && delivery["local_download_ready"] == true
+                        && args.get("package_revision").is_none_or(|r| r
+                            .parse::<u64>()
+                            .is_ok_and(|v| delivery["task_version"] == v)),
+                    "version changed"
+                );
+                let a = files::artifact(&task, &delivery["package_artifact_id"])?;
+                let zip = files::verified(&s.db()?, &task, a)?;
+                return Ok(bytes("application/zip", zip)
+                    .with_header(h(
+                        "Content-Disposition",
+                        "attachment; filename=\"QuillTrace.zip\"",
+                    ))
+                    .with_header(h("X-Content-SHA256", super::field(a, "sha256")?)));
+            }
+            ["figure-references", rid, "content"] => {
+                let root = Path::new(super::field(&task, "workspace_root")?);
+                let list = figures(root, id);
+                let info = super::rows(&list, "reference_documents")
+                    .iter()
+                    .find(|v| v["reference_id"] == *rid)
+                    .context("not_found: unknown reference")?;
+                let f = files::open(root, super::field(info, "relative_path")?)?;
+                return Ok(attachment(super::field(info, "filename")?, f));
             }
             ["host-handoff"] => {
                 if let Some(v) = param(query, "expected_revision") {
@@ -870,6 +957,13 @@ fn figures(root: &Path, id: &str) -> Value {
                 "media_type":mime,"size_bytes":meta.len(),
                 "content_url":format!("/api/v1/tasks/{}/figure-files/{}",encode(id),encode(&rel))});
             if dir == "paper/references" {
+                let mut row = row;
+                let rid = format!("ref-{}", &super::hash(&rel)[..24]);
+                row["reference_id"] = json!(rid);
+                row["reference_url"] = json!(format!(
+                    "/api/v1/tasks/{}/figure-references/{rid}/content",
+                    encode(id)
+                ));
                 references.push(row);
             } else {
                 candidates.push(row);

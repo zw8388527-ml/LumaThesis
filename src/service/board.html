@@ -180,9 +180,10 @@ aside .hint{display:none}
                 <label>Token 上限<input type="number" name="token_limit" min="0" placeholder="不限"></label>
                 <label>成本上限<input type="number" step="any" name="cost_limit" min="0" placeholder="不限"></label>
                 <label class="check wide"><input type="checkbox" name="allow_network">允许宿主检索公开文献</label>
+                <label class="check wide"><input type="checkbox" name="external_processing">允许已配置的 Codex 在线处理本任务的内容和已授权材料</label>
               </div>
             </details>
-            <div class="row split"><span class="hint">保存仅更新当前任务，不会授权上传材料或自动投稿。</span><div class="row">
+            <div class="row split"><span class="hint">保存仅更新当前任务。启动研究需另行操作，程序不会代你投稿。</span><div class="row">
               <button type="button" id="latest-settings" hidden>载入最新设置</button>
               <button type="submit" class="primary">保存设置</button></div>
             </div>
@@ -196,6 +197,19 @@ aside .hint{display:none}
               <div><button type="submit">授权此目录</button></div>
             </form>
           </details>
+        </section>
+        <section class="panel stack" id="agent-panel">
+          <div class="row split"><h2>自动研究</h2><span class="pill" id="agent-state">查询中</span></div>
+          <p class="hint" id="agent-info"></p>
+          <pre id="agent-message" hidden></pre>
+          <label id="agent-question" hidden><span id="agent-prompt"></span><textarea rows="3" id="agent-answer" maxlength="32000"></textarea></label>
+          <div class="row">
+            <button type="button" id="agent-start" class="primary" disabled>启动研究</button>
+            <button type="button" id="agent-reply" hidden>答复并继续</button>
+            <button type="button" id="agent-stop" hidden>取消运行</button>
+            <button type="button" id="agent-history">运行记录</button>
+          </div>
+          <div id="agent-log" hidden></div>
         </section>
       </div>
       <div id="choices" class="tab" hidden></div>
@@ -326,7 +340,7 @@ function page(name){
 }
 function select(next){
   if(busy || next===id) return;
-  if((dirty||fb.elements.feedback.value||document.querySelector('#choices input:checked'))&&!confirm('仍有未提交的内容，切换任务后将丢失。确定切换吗？')) return;
+  if((dirty||fb.elements.feedback.value||$('agent-answer').value||document.querySelector('#choices input:checked'))&&!confirm('仍有未提交的内容，切换任务后将丢失。确定切换吗？')) return;
   ++generation;
   id=next; task=null; dirty=false; baseConfig='';
   g.reset(); fb.reset(); c.reset();
@@ -399,6 +413,7 @@ function fillConfig(){
   for(const i of f.formats) i.checked=(cfg.formats||['pdf','docx','tex']).includes(i.value);
   for(const i of ['time_minutes','token_limit','cost_limit'])f[i].value=cfg.budget?.[i]??'';
   f.allow_network.checked=!!cfg.network_policy?.allow_network;
+  f.external_processing.checked=task.external_processing_consent===true && cfg.privacy?.allow_external_processing===true;
   const lit=cfg.literature||{};
   f.same_field_papers.value=lit.same_field_papers||3;
   f.target_venue_papers.value=lit.target_venue_papers||3;
@@ -416,7 +431,7 @@ c.onsubmit=e=>{
   const num=k=>f.get(k)===''?null:Number(f.get(k));
   const count=num('reference_count');
   const p={target:{status:name?'known':'unknown',name:name||null},formats,
-    privacy:{allow_external_processing:false},network_policy:{allow_network:f.has('allow_network'),allow_external_upload:false},
+    privacy:{allow_external_processing:f.has('external_processing')},network_policy:{allow_network:f.has('allow_network'),allow_external_upload:false},
     budget:{time_minutes:num('time_minutes'),cost_limit:num('cost_limit'),token_limit:num('token_limit')},
     literature:{same_field_papers:num('same_field_papers'),target_venue_papers:num('target_venue_papers'),
       reference_count_mode:count?'custom':'venue_average',reference_count:count,mechanism_figure:f.get('mechanism_figure')}};
@@ -450,6 +465,10 @@ function showDecisions(t){
   for(const d of rows){
     const box=node('section',null,'panel');
     wrap.append(box);
+    if(d.historical||d.status==='superseded'){
+      box.append(node('span',d.historical?'旧版记录 · 需重新确认':'已被替代','pill'),node('h2',d.prompt||d.decision_id),details('查看历史选择',d));
+      continue;
+    }
     const resolved=d.status==='resolved', expired=d.expires_at && Date.parse(d.expires_at)<Date.now();
     box.append(node('span',resolved?'已确认':expired?'已过期':'待确认','pill'),node('h2',d.prompt));
     if(resolved){
@@ -502,7 +521,80 @@ function showHistory(t){
   });
   $('state').textContent=JSON.stringify(t,null,2);
 }
+const agentStates={idle:'尚未启动',queued:'已排队',running:'进行中',committing:'正在保存',awaiting_user:'等待答复',blocked:'需要处理',stage_submitted:'已提交',failed:'执行失败',cancelled:'已取消',interrupted:'运行中断',stale:'任务已变更'};
+let agentRequest=0, agentBusy=false, agentJob='';
+function showAgent(a){
+  const active=['queued','running','committing'].includes(a.status);
+  const reply=a.status==='awaiting_user'&&!a.stale;
+  const pending=task.decisions.some(d=>d.status==='pending');
+  if(agentJob!==a.job_id)$('agent-answer').value='';
+  agentJob=a.job_id;
+  $('agent-state').textContent=agentStates[a.status]||a.status;
+  $('agent-info').textContent=!a.configured?'请先在本机使用 quilltrace agent configure 指定可信程序。':
+    active?(a.activity==='reviewing'?'正在独立复核':'正在处理任务')+' · '+(a.elapsed_seconds||0)+' 秒':
+    pending?'请到「待确认」处理选择后继续。':a.stale?'任务内容已更新，以下是上次运行结果。':
+    task.configuration_origin!=='web_user'?'请先保存写作设置。':'仅处理当前任务。遇到待确认事项将暂停。';
+  const summary=[a.summary,a.error,...(a.review?.objections||[])].filter(Boolean).join('\n');
+  $('agent-message').textContent=summary;
+  $('agent-message').hidden=!summary;
+  $('agent-start').hidden=active||reply;
+  $('agent-start').disabled=agentBusy||!a.configured||pending||task.configuration_origin!=='web_user'||task.runner_stage==='target_package_ready';
+  $('agent-start').textContent=task.runner_stage?'继续研究':'启动研究';
+  $('agent-stop').hidden=!active;
+  $('agent-stop').disabled=agentBusy||a.status==='committing';
+  $('agent-question').hidden=$('agent-reply').hidden=!reply;
+  $('agent-prompt').textContent=reply?a.question:'';
+  $('agent-reply').disabled=agentBusy||!a.configured;
+}
+async function updateAgent(action=''){
+  if(!task||agentBusy||busy)return;
+  const key=++agentRequest, target=id;
+  let body;
+  if(action){
+    if(dirty&&action!=='cancel')return notice('请先保存写作设置。',true);
+    body={};
+    if(action!=='cancel')body.expected_version=task.task_version;
+    if(action==='reply'){
+      body.user_message=$('agent-answer').value.trim();
+      if(!body.user_message)return notice('请填写答复。',true);
+    }
+    agentBusy=true;
+  }
+  try{
+    const result=await api(path('/agent'+(action?'/'+action:'')),body);
+    if(target!==id||key!==agentRequest)return;
+    if(action)agentBusy=false;
+    showAgent(result.agent);
+    if(result.agent.task_revision!==task.task_version)sync(true);
+  }catch(e){if(target===id&&action)notice(e.message,true);}
+  finally{if(action)agentBusy=false;}
+}
+$('agent-start').onclick=()=>updateAgent('start');
+$('agent-reply').onclick=()=>updateAgent('reply');
+$('agent-stop').onclick=()=>updateAgent('cancel');
+$('agent-history').onclick=async()=>{
+  const log=$('agent-log'),target=id;
+  if(!log.hidden){log.hidden=true;return;}
+  try{
+    const result=await api(path('/agent/history'));
+    if(id!==target)return;
+    log.hidden=false;
+    items('agent-log',result.jobs,(row,j)=>{
+      row.append(node('strong',agentStates[j.status]||j.status),node('small',date(j.created_at)+' · v'+j.revision),node('pre',j.error||j.summary||j.stage),details('运行详情',j));
+    },'暂无运行记录。');
+  }catch(e){if(target===id)notice(e.message,true);}
+};
 function render(t,first){
+  if(first){
+    $('agent-log').hidden=true;
+    $('agent-log').replaceChildren();
+    $('agent-answer').value='';
+    $('agent-state').textContent='查询中';
+    $('agent-info').textContent='';
+    $('agent-start').disabled=true;
+    for(const el of ['message','question','reply','stop'])$('agent-'+el).hidden=true;
+  }
+  setTimeout(()=>updateAgent(),0);
   task=t;
   $('workspace').hidden=false; $('intro').hidden=true;
   $('title').textContent=t.title; $('description').textContent=t.description||'';
@@ -663,7 +755,7 @@ for(const el of document.querySelectorAll('[data-close]'))el.onclick=()=>el.clos
 for(const el of document.querySelectorAll('[data-tab]'))el.onclick=()=>page(el.dataset.tab);
 if(token){
   sync(true);
-  setInterval(()=>{if(document.visibilityState==='visible')sync();},4000);
+  setInterval(()=>{if(document.visibilityState==='visible'){sync();updateAgent();}},4000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
 }else{
   $('create').disabled=true;

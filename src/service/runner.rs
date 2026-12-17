@@ -32,7 +32,7 @@ pub(super) fn snapshot(t: &Value) -> Value {
         "run_root":t["workspace_root"],"stage":t["runner_stage"].as_str().unwrap_or("intake"),
         "issues":t["issues"],"open_issues":t["issues"],"material_snapshot_sha256":t["material_snapshot_sha256"],"external_action_authorized":false})
 }
-fn inventory(t: &Value) -> Result<Value> {
+pub(super) fn inventory(t: &Value) -> Result<Value> {
     let mut files = Vec::new();
     for grant in rows(t, "material_grants") {
         let root = Path::new(field(grant, "uri")?);
@@ -77,7 +77,7 @@ pub(super) fn capture_inventory(t: &mut Value) -> Result<()> {
     t["inventory"] = data;
     Ok(())
 }
-fn validate_issue(t: &Value, r: &Value) -> Result<()> {
+pub(super) fn validate_issue(t: &Value, r: &Value) -> Result<()> {
     let pending = rows(t, "issues").first().context("no open issue")?;
     ensure!(
         pending["issue_id"] == r["issue_id"] && pending["resume_token"] == r["resume_token"],
@@ -173,7 +173,16 @@ impl Service {
         files::grants(&self.profile, t, &json!({"grants":grants}))
     }
     pub(super) fn compat(&self, op: &str, mut a: Value) -> Result<Value> {
+        if legacy_api::handles(op) {
+            return legacy_api::call(self, op, a);
+        }
         match op {
+            "command" => kernel::command(self, &a),
+            "runner_request_revision"
+            | "runner_renew_delegated_grant"
+            | "runner_answer_host_materialized_stage" => {
+                self.call(&format!("paperspine_{op}"), json!({"request":a}), false)
+            }
             "health" => {
                 Ok(json!({"status":"PASS","name":"QuillTrace","version":env!("CARGO_PKG_VERSION")}))
             }
@@ -244,6 +253,29 @@ impl Service {
         req: &Value,
     ) -> Result<&'static str> {
         match op {
+            "runner_request_revision" => {
+                let prior = rows(t, "feedback")
+                    .last()
+                    .context("Web feedback required")?;
+                ensure!(
+                    prior["origin"] == "web_user"
+                        && prior["scope"] == req["scope"]
+                        && prior["feedback"] == req["feedback"]
+                        && t["delivery"].is_null(),
+                    "feedback must match the latest Web revision request"
+                );
+                ensure!(
+                    t["last_revision_request"] != prior["created_at"],
+                    "feedback already acknowledged"
+                );
+                t["last_revision_request"] = prior["created_at"].clone();
+                Ok("runner.revision_acknowledged")
+            }
+            "runner_renew_delegated_grant" => {
+                kernel::renew(t)?;
+                Ok("runner.grant_reopened")
+            }
+            "runner_answer_host_materialized_stage" => kernel::materialize(self, db, t, req),
             "runner_materials" | "runner_bootstrap" => {
                 if op == "runner_materials" {
                     ensure!(!rows(req, "materials_roots").is_empty(), "missing roots");
@@ -276,10 +308,20 @@ impl Service {
                 let answer = &req["answer"];
                 let config = answer.get("configuration").unwrap_or(answer);
                 validate(include_str!("run-configuration.schema.json"), config)?;
-                ensure!(
-                    config["interaction"]["mode"] != "delegated_local_test",
-                    "delegation unavailable"
-                );
+                if config["interaction"]["mode"] == "delegated_local_test" {
+                    ensure!(
+                        config["interaction"]["grant"] == t["local_grant"]
+                            && config["requested_scope"] == t["local_grant"]["requested_scope"],
+                        "fresh Web grant required"
+                    );
+                    kernel::check_grant(
+                        t,
+                        field(
+                            &json!({"key":t["local_grant"]["decision_classes"][0]}),
+                            "key",
+                        )?,
+                    )?;
+                }
                 t["configuration"] = config.clone();
                 t["configuration_origin"] = json!("agent");
                 issue(t, "awaiting_research");
@@ -324,7 +366,22 @@ impl Service {
                 verify_bindings(t, &answer["payload"])?;
                 let next = match stage {
                     "awaiting_research" => "awaiting_contribution",
-                    "awaiting_contribution" => "awaiting_claim_graph",
+                    "awaiting_contribution" => {
+                        let options=rows(&answer["payload"],"candidates").iter().map(|c|json!({
+                            "option_id":c["candidate_id"],"label":c["statement"],"description":c["boundary_statement"]
+                        })).collect::<Vec<_>>();
+                        let decision = json!({"decision_id":format!("contribution-{}",uuid()),"task_version":t["task_version"],
+                            "decision_type":"contribution","prompt":"请选择论文的主要贡献，并确认适用边界。","allowed_decisions":options,
+                            "scope_refs":["contribution"],"requested_by_command_id":req["command_id"],"expires_at":null});
+                        protocol::validate("request_decision", &decision)?;
+                        self.apply(db, t, "request_decision", req, &decision, false)?;
+                        let decision = records(t, "decisions")?
+                            .last_mut()
+                            .context("missing contribution")?;
+                        decision["source_stage"] = json!("awaiting_contribution");
+                        t["contribution_decision"] = Value::Null;
+                        "awaiting_claim_graph"
+                    }
                     "awaiting_claim_graph" => {
                         ensure!(
                             t["contribution_decision"]["status"] == "resolved",

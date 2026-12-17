@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "schema_version",
+    "task_id",
+    "revision",
+    "issue_id",
+    "stage",
+    "status",
+    "summary",
+    "question",
+    "stage_payload_json",
+    "external_action_authorized"
+  ],
+  "properties": {
+    "contract": {
+      "type": "string",
+      "const": "paperspine5.web-agent-result"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "issue_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stage": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "submit_stage",
+        "awaiting_user",
+        "blocked"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "question": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "stage_payload_json": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "external_action_authorized": {
+      "type": "boolean",
+      "const": false
+    }
+  }
+}

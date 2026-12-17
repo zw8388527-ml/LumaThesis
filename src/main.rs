@@ -117,7 +117,12 @@ fn run() -> Result<u8> {
     let mut failure = 1;
     let ok = match Cli::parse().command {
         Action::Workspace(a) => a.run(),
-        Action::Service(a) => a.run(),
+        Action::Service(a) => {
+            if matches!(&a, service::Commands::Mcp(_)) {
+                plugin::mcp_preflight();
+            }
+            a.run()
+        }
         Action::Legacy(a) => a.run(),
         Action::Plugin(a) => a.run(),
         Action::Documents(a) => a.run(),

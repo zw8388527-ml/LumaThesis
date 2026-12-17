@@ -17,6 +17,9 @@ use walkdir::WalkDir;
 mod codex;
 #[path = "plugin_package.rs"]
 mod package;
+#[path = "plugin_update.rs"]
+mod update;
+pub(crate) use update::mcp_preflight;
 
 const SKILLS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/bundle.rs"));
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -72,9 +75,25 @@ pub enum Action {
         exe: PathBuf,
         #[arg(long)]
         output: PathBuf,
+        /// Publish a matching channel file beside a versioned ZIP.
+        #[arg(long)]
+        channel_output: Option<PathBuf>,
     },
     /// Verify an extracted Windows package against its edition.json.
     Check { manifest: PathBuf },
+    /// Inspect the Windows channel without changing any installation.
+    CheckUpdates(update::Feed),
+    /// Download and verify the entire Windows release without executing it.
+    VerifyUpdate(update::Feed),
+    /// Apply a newer verified Windows release, preserving the installed profile.
+    Upgrade(update::Feed),
+    /// Check when due. On network or verification failure, keep using the current release.
+    Preflight,
+    /// Enable or disable automatic checks on Windows x64.
+    AutoUpdate {
+        #[arg(value_parser = ["on", "off"])]
+        state: String,
+    },
     /// Stage this build in a new local marketplace, optionally register it with Codex.
     Install {
         #[arg(long)]
@@ -83,11 +102,19 @@ pub enum Action {
         activate: bool,
         #[arg(long)]
         manifest: Option<PathBuf>,
+        /// Keep a Windows distribution install offline.
+        #[arg(long)]
+        no_auto_update: bool,
     },
     /// Install this newer build using the existing profile, keeping the last build.
     Update {
         #[arg(long)]
         manifest: Option<PathBuf>,
+        // The verified updater uses a compare-and-swap under the installation lock.
+        #[arg(long, hide = true, requires = "manifest")]
+        from_id: Option<String>,
+        #[arg(long, hide = true, requires = "from_id")]
+        automatic: bool,
     },
     /// Register the active build in the current user's Codex CLI.
     Activate,
@@ -159,6 +186,8 @@ struct State {
     active: Option<Release>,
     backup: Option<Release>,
     registered: bool,
+    #[serde(default)]
+    updates: update::Settings,
 }
 
 fn index(dir: &Path) -> Result<BTreeMap<String, String>> {
@@ -321,6 +350,7 @@ fn read_state(dest: &Path) -> Result<State> {
 fn report(dest: &Path, state: &State) -> Value {
     let mut info = json!({
         "dest":dest, "installed":state.active.is_some(), "registered":state.registered,
+        "updates": state.updates, "channel":update::CHANNEL,
         "backup":state.backup.as_ref().map(|r| &r.id)
     });
     if let Some(r) = &state.active {
@@ -346,7 +376,7 @@ fn lock_profile(profile: &Path) -> Result<fs::File> {
     Ok(lock)
 }
 
-fn change(dest: &Path, action: Action, source: &Path) -> Result<Value> {
+fn lock_installer(dest: &Path) -> Result<fs::File> {
     let lock_path = dest.join(".install.lock");
     ensure!(!lock_path.is_symlink(), "invalid install lock");
     let lock = fs::OpenOptions::new()
@@ -355,6 +385,11 @@ fn change(dest: &Path, action: Action, source: &Path) -> Result<Value> {
         .truncate(false)
         .open(lock_path)?;
     fs2::FileExt::try_lock_exclusive(&lock).context("another plugin operation is running")?;
+    Ok(lock)
+}
+
+fn change(dest: &Path, action: Action, source: &Path) -> Result<Value> {
+    let _lock = lock_installer(dest)?;
     let old = read_state(dest)?;
     let mut next = old.clone();
     let current = || old.active.as_ref().context("use plugin install first");
@@ -364,8 +399,15 @@ fn change(dest: &Path, action: Action, source: &Path) -> Result<Value> {
             profile_root,
             activate,
             manifest,
+            no_auto_update,
         } => {
             ensure!(old.active.is_none(), "already installed, use plugin update");
+            next.updates.enabled = update::SUPPORTED && manifest.is_some() && !no_auto_update;
+            next.updates.checked_at = 0;
+            ensure!(
+                update::sequence(VERSION)? >= old.updates.high_water,
+                "downgrade blocked"
+            );
             if let Some(path) = manifest {
                 package::verify(&path, Some(source))?;
             }
@@ -388,7 +430,26 @@ fn change(dest: &Path, action: Action, source: &Path) -> Result<Value> {
             next.active = Some(Release::build(dest, profile, source)?);
             next.registered = activate;
         }
-        Action::Update { manifest } => {
+        Action::Update {
+            manifest,
+            from_id,
+            automatic,
+        } => {
+            let live = current()?;
+            let floor = old.updates.high_water.max(update::sequence(&live.version)?);
+            let seq = update::sequence(VERSION)?;
+            ensure!(seq >= floor, "downgrade blocked");
+            if let Some(id) = from_id {
+                ensure!(
+                    live.id == id && seq > floor,
+                    "stale update or duplicate release"
+                );
+                ensure!(
+                    !automatic || old.updates.enabled,
+                    "automatic updates disabled"
+                );
+                next.updates.checked_at = chrono::Utc::now().timestamp();
+            }
             _web_lock = lock_profile(&current()?.profile)?;
             if let Some(path) = manifest {
                 package::verify(&path, Some(source))?;
@@ -407,6 +468,7 @@ fn change(dest: &Path, action: Action, source: &Path) -> Result<Value> {
             );
             _web_lock = lock_profile(&previous.profile)?;
             std::mem::swap(&mut next.active, &mut next.backup);
+            next.updates.enabled = false;
         }
         Action::Activate => {
             current()?;
@@ -420,8 +482,12 @@ fn change(dest: &Path, action: Action, source: &Path) -> Result<Value> {
             _web_lock = lock_profile(&current()?.profile)?;
             next.registered = false;
             next.backup = next.active.take();
+            next.updates.enabled = false;
         }
         _ => anyhow::bail!("not an installation operation"),
+    }
+    for r in next.active.iter().chain(&next.backup) {
+        next.updates.high_water = next.updates.high_water.max(update::sequence(&r.version)?);
     }
     codex::commit(dest, &old, &next, || save_json(&dest.join(RECEIPT), &next))?;
     Ok(report(dest, &next))
@@ -464,16 +530,40 @@ impl Commands {
     pub fn run(self) -> Result<bool> {
         let Self::Plugin { dest, action } = self;
         let result = match action {
-            Action::Pack { exe, output } => package::pack(&exe, &output)?,
+            Action::Pack {
+                exe,
+                output,
+                channel_output,
+            } => update::pack(&exe, &output, channel_output.as_deref())?,
             Action::Check { manifest } => package::verify(&manifest, None)?,
+            Action::VerifyUpdate(feed) => update::verify(&feed)?,
             _ => {
                 let dest = match dest {
                     Some(d) => d,
                     None => data_root()?.join("Plugin"),
                 };
+                if let Action::CheckUpdates(feed) = action {
+                    return update::check(&feed, &dest);
+                }
                 let dest = directory(&dest)?;
                 match action {
+                    Action::AutoUpdate { state } => update::configure(&dest, state == "on")?,
+                    Action::Upgrade(feed) => update::upgrade(&dest, &feed, false)?,
+                    Action::Preflight => update::preflight(&dest),
+                    Action::Install { .. } => {
+                        let receipt = change(&dest, action, &env::current_exe()?)?;
+                        if receipt["updates"]["enabled"] == true {
+                            let _ = update::background(&dest, None);
+                        }
+                        receipt
+                    }
                     Action::Launch { .. } | Action::Stop | Action::WebStatus | Action::Mcp => {
+                        if matches!(action, Action::Launch { .. }) && update::SUPPORTED {
+                            let result = update::preflight(&dest);
+                            if let Some(msg) = result["message"].as_str() {
+                                eprintln!("QuillTrace update deferred: {msg}");
+                            }
+                        }
                         return forward(&dest, &read_state(&dest)?, action);
                     }
                     Action::Doctor => {
@@ -504,6 +594,7 @@ mod tests {
             profile_root: Some(profile.to_owned()),
             activate: false,
             manifest: None,
+            no_auto_update: true,
         }
     }
 
@@ -551,7 +642,15 @@ mod tests {
         assert!(change(&dest, Action::Uninstall, &exe).is_err());
         drop(lock);
         fs::write(&exe, b"second release")?;
-        let second = change(&dest, Action::Update { manifest: None }, &exe)?;
+        let second = change(
+            &dest,
+            Action::Update {
+                manifest: None,
+                from_id: None,
+                automatic: false,
+            },
+            &exe,
+        )?;
         assert_ne!(second["executable"], first["executable"]);
         let restored = change(&dest, Action::Rollback, &exe)?;
         assert_eq!(restored["executable"], first["executable"]);
@@ -575,7 +674,18 @@ mod tests {
         let web = Path::new(first["marketplace"].as_str().unwrap())
             .join("plugins/quilltrace/skills/paper-spine-web/SKILL.md");
         fs::write(&web, b"user edit")?;
-        assert!(change(&dest, Action::Update { manifest: None }, &exe).is_err());
+        assert!(
+            change(
+                &dest,
+                Action::Update {
+                    manifest: None,
+                    from_id: None,
+                    automatic: false
+                },
+                &exe
+            )
+            .is_err()
+        );
         assert!(change(&dest, Action::Uninstall, &exe).is_err());
         assert_eq!(fs::read_to_string(web)?, "user edit");
         Ok(())

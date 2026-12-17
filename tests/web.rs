@@ -352,3 +352,72 @@ fn candidate_files_are_scoped_and_published_bytes_are_immutable() {
     );
     assert_eq!(download.body, text);
 }
+
+#[test]
+fn legacy_routes_enforce_versions_and_bind_consent() {
+    let b = Board::new();
+    let created = b
+        .post(
+            "/tasks",
+            json!({"task_id":"retro","title":"Local job","command_id":"create"}),
+        )
+        .json();
+    assert_eq!(created["task_version"], 1);
+    let env = json!({"task_id":"retro","command_type":"task.rename","command_id":"rename","expected_revision":1,"payload":{"title":"Test"}});
+    let renamed = b.post("/tasks/retro/commands", env.clone()).json();
+    assert_eq!(renamed["status"], "COMMITTED");
+    assert_eq!(renamed["result"]["task"]["title"], "Test");
+    assert_eq!(
+        b.post("/tasks/retro/commands", json!({"envelope":env}))
+            .json()["result"]["replayed"],
+        true
+    );
+    assert_eq!(
+        b.get("/tasks/retro/agent").json()["agent"]["status"],
+        "idle"
+    );
+    assert_eq!(
+        b.post("/tasks/retro/agent/start", json!({"program":"ignored"}))
+            .status,
+        400
+    );
+    b.post(
+        "/tasks/retro/runner/bootstrap",
+        json!({"command_id":"boot","expected_revision":2}),
+    )
+    .json();
+    let grant = b
+        .post(
+            "/tasks/retro/delegation",
+            json!({"command_id":"grant","expected_version":3,"payload":{
+        "minutes":20,"explicit_user_grant":true,"decision_classes":["contribution_selection"]}}),
+        )
+        .json();
+    assert!(grant["projection"]["local_grant"]["grant_id"].is_string());
+    let revoked = b
+        .post(
+            "/tasks/retro/delegation/revoke",
+            json!({"command_id":"revoke","expected_version":4,"payload":{}}),
+        )
+        .json();
+    assert!(revoked["projection"]["local_grant"].is_null());
+    assert_eq!(
+        b.get("/tasks/retro/local-package?expected_revision=5&expected_build_id=wrong")
+            .status,
+        409
+    );
+    assert_eq!(
+        b.get("/tasks/retro/local-package?expected_revision=5&expected_revision=5")
+            .status,
+        400
+    );
+    let cfg=b.post("/tasks/retro/configuration",json!({"command_id":"cfg","expected_version":5,"payload":{"privacy":{"allow_external_processing":true}}})).json();
+    assert_eq!(cfg["projection"]["external_processing_consent"], true);
+    let patch = b
+        .post(
+            "/tasks/retro/configuration",
+            json!({"command_id":"patch","expected_version":6,"payload":{"scene":"journal"}}),
+        )
+        .json();
+    assert_eq!(patch["projection"]["external_processing_consent"], false);
+}

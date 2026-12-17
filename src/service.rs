@@ -1,6 +1,10 @@
 //! Profile-scoped service. Snapshot, artifact bytes and idempotency records share one transaction.
+mod agent;
 mod files;
 mod host;
+mod kernel;
+mod legacy_api;
+mod migration;
 mod protocol;
 mod runner;
 mod web;
@@ -25,12 +29,19 @@ pub struct Profile {
     /// Only for a separately launched independent reviewer.
     #[arg(long, alias = "trusted-reviewer-id")]
     reviewer_id: Option<String>,
+    /// Directory allowed to contain legacy 1.0 jobs.
+    #[arg(long)]
+    legacy_root: Option<PathBuf>,
 }
 
 #[derive(clap::Subcommand)]
 pub enum Commands {
+    #[command(flatten)]
+    Migration(migration::Commands),
     /// Serve newline-delimited MCP JSON-RPC on stdin and stdout.
     Mcp(Profile),
+    /// Configure and run durable research jobs, including separate reviews.
+    Agent(Box<agent::Agent>),
     /// Discover tools, read methods, wait, inspect a task or invoke a single tool.
     Host(Box<host::Host>),
     /// Start the multi-task Web workbench and REST API on loopback.
@@ -50,6 +61,8 @@ pub enum Commands {
 impl Commands {
     pub fn run(self) -> Result<bool> {
         match self {
+            Self::Migration(a) => a.run()?,
+            Self::Agent(a) => a.run()?,
             Self::Mcp(p) => protocol::stdio(&Service::new(p)?)?,
             Self::Host(h) => h.run()?,
             Self::Web {
@@ -74,6 +87,7 @@ impl Commands {
 struct Service {
     profile: PathBuf,
     reviewer: Option<String>,
+    legacy_root: Option<PathBuf>,
 }
 
 fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
@@ -156,11 +170,13 @@ impl Service {
         let s = Self {
             profile: p.profile_root.canonicalize()?,
             reviewer: p.reviewer_id,
+            legacy_root: p.legacy_root.map(fs::canonicalize).transpose()?,
         };
         let db = s.db()?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS commands(task TEXT, id TEXT, digest TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY(task,id));
         CREATE TABLE IF NOT EXISTS objects(task TEXT, hash TEXT, bytes BLOB NOT NULL, PRIMARY KEY(task,hash));")?;
+        agent::init(&db)?;
         Ok(s)
     }
     fn db(&self) -> Result<Connection> {
@@ -202,10 +218,28 @@ impl Service {
     }
     fn call(&self, name: &str, args: Value, web: bool) -> Result<Value> {
         ensure!(args.is_object(), "object expected");
-        reject_identity(&args)?;
         if let Some(old) = name.strip_prefix("paperspine5_") {
+            // Treat legacy transport hints as metadata, never as session credentials.
+            let mut args = args;
+            if let Some(root) = args.get("user_data_root") {
+                ensure!(
+                    Path::new(root.as_str().context("invalid user_data_root")?).canonicalize()?
+                        == self.profile,
+                    "forbidden: profile_root is fixed by the host"
+                );
+                args.as_object_mut().unwrap().remove("user_data_root");
+            }
+            if old.starts_with("runner_")
+                && let Some(a) = args.get("actor")
+            {
+                identifier(field(a, "actor_id")?)?;
+                field(a, "surface")?;
+                args.as_object_mut().unwrap().remove("actor");
+            }
+            reject_identity(&args)?;
             return self.compat(old, args);
         }
+        reject_identity(&args)?;
         let op = name.strip_prefix("paperspine_").context("unknown tool")?;
         let mut imported;
         let mut req = args.get("request").unwrap_or(&args);
@@ -296,7 +330,9 @@ impl Service {
                 let event=rows(&t,"events").iter().find(|v|v["operation_id"]==key||v["command_id"]==key).context("not_found: no committed operation, replay the original command with the same command_id")?;
                 return Ok(json!({"status":"committed","event":event,"task":t}));
             }
-            "resolve_decision" | "request_revision" => ensure!(web, "forbidden: Web user only"),
+            "resolve_decision" | "request_revision" | "local_grant" | "revoke_grant" => {
+                ensure!(web, "forbidden: Web user only")
+            }
             "submit_review" => ensure!(
                 self.reviewer.is_some()
                     && req["payload"]["reviewer_id"].as_str() == self.reviewer.as_deref(),
@@ -321,6 +357,11 @@ impl Service {
         );
         let fingerprint = hash(serde_json::to_vec(&(name, web, req))?);
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(job) = req.get("scheduler_job") {
+            let live:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM agent_jobs WHERE task=?1 AND id=?2 AND state='committing' AND cancel=0)",
+                params![id,job.as_str().context("invalid scheduler job")?],|r|r.get(0))?;
+            ensure!(live, "cancelled or expired submission");
+        }
         let prev: Option<(String, u64)> = tx
             .query_row(
                 "SELECT digest,version FROM commands WHERE task=?1 AND id=?2",
@@ -366,7 +407,13 @@ impl Service {
             op,
             "save_configuration" | "authorize_materials" | "runner_materials"
         ) {
+            kernel::revoke(&mut t)?;
             t["contribution_decision"] = Value::Null;
+            for d in records(&mut t, "decisions")? {
+                if d["status"] == "pending" && d["source_stage"] == "awaiting_contribution" {
+                    d["status"] = json!("superseded");
+                }
+            }
             for review in records(&mut t, "reviews")? {
                 review["stale"] = json!(true);
             }
@@ -387,7 +434,7 @@ impl Service {
         t["task_version"] = json!(version);
         t["revision"] = json!(version);
         if op != "prepare_delivery"
-            && !matches!(op, "open_task" | "runner_resume")
+            && !matches!(op, "open_task" | "runner_resume" | "rename" | "set_status")
             && !t["delivery"].is_null()
             && t["delivery"]["task_version"] != version
         {
@@ -398,7 +445,7 @@ impl Service {
             }
             t["status"] = json!("active");
         }
-        if op != "prepare_delivery" && t["delivery"].is_null() {
+        if !matches!(op, "prepare_delivery" | "rename" | "set_status") && t["delivery"].is_null() {
             t["status"] = json!(if rows(&t, "decisions")
                 .iter()
                 .any(|d| d["status"] == "pending")
@@ -413,7 +460,9 @@ impl Service {
         t["readiness"] = json!({"local_download_ready":t["delivery"]["local_download_ready"]==true,"submission_ready":false,"external_action_authorized":false});
         let surface = if web {
             "web"
-        } else if op == "submit_review" {
+        } else if op == "submit_review"
+            || (op == "runner_answer_host_materialized_stage" && req["review"].is_object())
+        {
             "reviewer"
         } else {
             "agent"
@@ -438,6 +487,30 @@ impl Service {
         web: bool,
     ) -> Result<&'static str> {
         let event = match op {
+            "rename" => {
+                t["title"] = json!(field(p, "title")?.trim());
+                "task.renamed"
+            }
+            "set_status" => {
+                ensure!(
+                    matches!(
+                        p["status"].as_str(),
+                        Some("active" | "created" | "blocked" | "archived")
+                    ),
+                    "unsupported task status"
+                );
+                t["status"] = p["status"].clone();
+                "task.status_changed"
+            }
+            "local_grant" => {
+                kernel::revoke(t)?;
+                kernel::bind_grant(t, p)?;
+                "delegation.granted"
+            }
+            "revoke_grant" => {
+                kernel::revoke(t)?;
+                "delegation.revoked"
+            }
             "open_task" => {
                 let creating = t["task_version"] == 0;
                 ensure!(
@@ -498,6 +571,10 @@ impl Service {
                 reject_identity(patch)?;
                 merge(&mut t["configuration"], patch);
                 t["configuration_origin"] = json!(if web { "web_user" } else { "agent" });
+                t["external_processing_consent"] =
+                    json!(web && patch["privacy"]["allow_external_processing"] == true);
+                t["configuration_stale"] = json!(false);
+                t["configuration_user_confirmed"] = json!(web);
                 if web && t["runner_stage"] == "awaiting_configuration" {
                     runner::issue(t, "awaiting_research");
                 }
@@ -619,7 +696,7 @@ impl Service {
                 records(t, "decisions")?.push(d);
                 "decision.requested"
             }
-            "resolve_decision" => {
+            "resolve_decision" | "apply_delegation" => {
                 let pos = rows(t, "decisions")
                     .iter()
                     .position(|v| v["decision_id"] == p["decision_id"] && v["status"] == "pending")
@@ -633,11 +710,44 @@ impl Service {
                     "invalid option"
                 );
                 ensure!(decision_files_match(t, d), "figure changed since request");
+                let delegated = op == "apply_delegation";
+                if delegated {
+                    ensure!(p["grant_id"] == t["local_grant"]["grant_id"], "wrong grant");
+                    let selected = rows(d, "allowed_decisions")
+                        .iter()
+                        .find(|v| v["option_id"] == p["option_id"])
+                        .context("invalid option")?;
+                    let class = match field(d, "decision_type")? {
+                        "contribution" => "contribution_selection",
+                        "motivation" => "motivation_selection",
+                        "target_boundary" => "non_author_local_target_adaptation",
+                        "figure" => match selected
+                            .get("action")
+                            .unwrap_or(&selected["option_id"])
+                            .as_str()
+                        {
+                            Some("keep" | "adopt" | "revise") => "figure_keep_or_transform",
+                            Some("reject") => "figure_omit",
+                            _ => bail!("unsupported figure intent"),
+                        },
+                        _ => bail!("forbidden: user-only decision"),
+                    };
+                    kernel::check_grant(t, class)?;
+                    field(p, "reason")?;
+                }
                 let d = &mut t["decisions"][pos];
-                d["resolution"] = p.clone();
+                d["resolution"] = json!({"decision_id":p["decision_id"],"option_id":p["option_id"],"reason":p["reason"]});
                 d["resolution"]["confirmed_at"] = json!(stamp());
-                d["resolution"]["origin"] = json!("web_user");
+                if delegated {
+                    d["resolution"]["origin"] = json!("delegated_local_test");
+                    d["resolution"]["grant_id"] = p["grant_id"].clone();
+                } else {
+                    d["resolution"]["origin"] = json!("web_user");
+                }
                 d["status"] = json!("resolved");
+                if d["decision_type"] == "contribution" {
+                    t["contribution_decision"] = d.clone();
+                }
                 "decision.resolved"
             }
             "publish_artifact" => {
@@ -708,6 +818,10 @@ impl Service {
                 if let Some(path) = p.get("feedback_file") {
                     files::read(t, &json!({"relative_path":path}))?;
                 }
+                if t["inventory"].is_null() {
+                    runner::capture_inventory(t)?;
+                }
+                kernel::revoke(t)?;
                 let mut entry = p.clone();
                 entry["origin"] = json!("web_user");
                 entry["created_at"] = json!(stamp());

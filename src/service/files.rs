@@ -243,16 +243,6 @@ pub(super) fn media(data: &[u8], kind: &str) -> Result<&'static str> {
     Ok(typ)
 }
 pub(super) fn publish(db: &Connection, t: &mut Value, p: &Value) -> Result<()> {
-    let id = identifier(field(p, "artifact_id")?)?;
-    let kind = field(p, "artifact_type")?;
-    ensure!(
-        p.get("package_scope").is_none() || kind == "delivery_package",
-        "invalid package_scope"
-    );
-    ensure!(
-        !rows(t, "artifacts").iter().any(|a| a["artifact_id"] == id),
-        "duplicate artifact_id"
-    );
     let (data, filename) = if let Some(src) = p.get("source") {
         let name = field(src, "relative_path")?
             .rsplit('/')
@@ -266,6 +256,30 @@ pub(super) fn publish(db: &Connection, t: &mut Value, p: &Value) -> Result<()> {
             .context("source is required for unregistered bytes")?;
         (verified(db, t, existing)?, field(existing, "file_name")?)
     };
+    let name = filename.to_owned();
+    store_data(db, t, p, data, &name)
+}
+pub(super) fn store_data(
+    db: &Connection,
+    t: &mut Value,
+    p: &Value,
+    data: Vec<u8>,
+    filename: &str,
+) -> Result<()> {
+    ensure!(
+        !data.is_empty() && data.len() <= MAX as usize,
+        "invalid artifact size"
+    );
+    let id = identifier(field(p, "artifact_id")?)?;
+    let kind = field(p, "artifact_type")?;
+    ensure!(
+        p.get("package_scope").is_none() || kind == "delivery_package",
+        "invalid package_scope"
+    );
+    ensure!(
+        !rows(t, "artifacts").iter().any(|a| a["artifact_id"] == id),
+        "duplicate artifact_id"
+    );
     let digest = hash(&data);
     let typ = media(&data, kind)?;
     ensure!(

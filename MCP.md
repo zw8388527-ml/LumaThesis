@@ -55,7 +55,7 @@ quilltrace host snapshot --profile-root ./profile --task-id demo
 | 阶段管理 | `paperspine_get_runner_snapshot` 和 `paperspine_runner_` 下的 bootstrap、materials、resume、answer_issue、academic_answer、confirm_contribution、figure_candidates、final_mappings |
 | 较早的宿主 | `paperspine5_health`、`paperspine5_create_task`、`paperspine5_import_legacy_task`、`paperspine5_get_task`、`paperspine5_list_tasks`、`paperspine5_readiness`、`paperspine5_list_artifacts`、工作台启停和部分 Runner 别名 |
 
-具体参数以 `quilltrace host tools --profile-root ./profile` 的输出为准。推荐使用 1.1 版命令结构。写入时传当前 `expected_version` 或阶段命令的 `expected_revision`。成功后返回最新任务。版本冲突时重新读取并判断能否继续。同任务、同命令编号、同内容原样重试只返回当前任务和首次提交版本。响应丢失时可用 `command_id` 作为 `operation_id` 查询提交事件。版本、命令索引、成果字节在同一 SQLite 事务内提交。不存在后台研究作业或远程操作重试。
+具体参数以 `quilltrace host tools --profile-root ./profile` 的输出为准。推荐使用 1.1 版命令结构。写入时传当前 `expected_version` 或阶段命令的 `expected_revision`。成功后返回最新任务。版本冲突时重新读取并判断能否继续。同任务、同命令编号、同内容原样重试只返回当前任务和首次提交版本。响应丢失时可用 `command_id` 作为 `operation_id` 查询提交事件。版本、命令索引、成果字节在同一 SQLite 事务内提交。后台研究作业通过[调度器](AGENT.md)单独启动，普通 MCP 调用不会触发模型，也不会重试远程操作。
 
 MCP 资源模板为 `paperspine://tasks/{task_id}/{view}`。`view` 支持 summary、materials、evidence、manuscript、review、delivery。资源只返回对应任务的 JSON 视图。
 
@@ -67,9 +67,19 @@ MCP 资源模板为 `paperspine://tasks/{task_id}/{view}`。`view` 支持 summar
 4. 独立审核者阅读当前文件并提交 `reviewed_artifact_ids`、意见和可选结论。解决意见时用当前版本的十进制字符串作为 `revision_id`。有阻断结论时需重新审核。记录审核覆盖与明确判定通过是不同状态。
 5. 发布 `delivery_package` 后再用 `paperspine_prepare_delivery`。未决选择、未解决的审核问题、缺少独立审核、缺少格式或字节不符都会阻止交付。成功仅表明本地交付包就绪。`submission_ready` 和 `external_action_authorized` 始终为 false。
 
-### 与原流程的差异
+### 旧版接口与限制
 
-- 采用独立配置目录和 SQLite 表。旧版 1.0 job JSON 可以作为只读快照导入新任务，不继承旧授权和审核结论。旧 SQLite、私有恢复日志和原单目录 `init` 任务不会自动转换。
-- 阶段推进校验版本、问题编号、恢复令牌、材料清单、上游 JSON 结构、部分来源和身份绑定，保留研究、贡献、证据图、制图、稿件、审阅和打包记录。研究质量、真实独立性、视觉学习和投稿资格仍需实际审核。
-- 本版未覆盖全部旧版 `paperspine5_*` 接口、委托授权续期、原版自动研究调度、宿主 J8–J10 文件物化、所有图件映射证明及发布周期。不要用旧客户端假定私有字段、事件结构或自动推进语义完全相同。
-- 协议结构提取自 [PaperSpine V6 Web 插件](https://github.com/WUBING2023/PaperSpine/releases/tag/v6.0.0-beta.2) 的公开合同。保留 [MIT 许可](LICENSE)。
+参考插件中的 34 个 `paperspine5_*` 工具名均有对应实现。可用 `quilltrace host --profile-root ./profile tools` 查看实际参数。兼容名称不代表内部事件、私有状态或所有验证规则完全一致。可选的 `user_data_root` 只能与本机配置目录一致，旧版 Runner 的 `actor` 字段不赋予权限。
+
+- [12 个旧文件任务工具](LEGACY_API.md) 使用 `--legacy-root`。导入 1.0 job JSON 为新任务时仅保存快照。已有 SQLite 目录请用[迁移命令](MIGRATION.md)。
+- `paperspine5_command` 接受包含 task_id、command_id、expected_revision、command_type 和 payload 的 envelope，支持 task.rename、task.set_status 和 task.configure。宿主保留写入者身份和权限。Runner 操作请使用各自的类型化工具。
+- `paperspine5_runner_request_revision` 以最新 Web 反馈为准，需完全匹配 scope 和 feedback。保留旧成果，重新打开同一个任务。`paperspine5_runner_renew_delegated_grant` 只在旧授权到期且材料未变时重开配置。新授权必须重新由用户明确批准。
+- `paperspine5_runner_answer_host_materialized_stage` 接受与当前任务、版本、issue 和 resume_token 绑定的阶段答复。J8 和 J9 由独立 `--reviewer-id` 进程提交复核，J10 只允许本地交付。支持的文件与页面字段见[自动研究](AGENT.md)。建议提交复核前冻结的 subject 防止文件改变。旧版全部图件映射证明、论文质量与实际独立性仍需人工核对。
+
+### 可撤销的本地委托
+
+默认不允许代理替用户作选择。只有在 Web 用户明确同意后，客户端才可向 `/api/v1/tasks/{id}/delegation` 发送带版本和命令编号的 POST 请求。payload 包含 `explicit_user_grant`、1 至 1440 的 `minutes` 和非空 `decision_classes`。只申请本次需要的类别，例如 `["motivation_selection"]`。如需撤销，向同一路径下的 `/revoke` 提交新命令和空 payload。配置或授权材料变更时旧委托失效。
+
+`paperspine_apply_delegation` 需传入 request，其 payload 含 grant_id、decision_id、option_id 和 reason。服务核对材料快照、有效期、允许的类别及选项，记录来源为 `delegated_local_test`。支持研究动机、贡献、本地目标边界、保留或修改图件及省略图件。作者事实、投稿和外部操作不在委托范围内。独立的图件补充决策仍需要 Web 处理。
+
+协议结构提取自 [PaperSpine V6 Web 插件](https://github.com/WUBING2023/PaperSpine/releases/tag/v6.0.0-beta.2) 的公开合同。保留 [MIT 许可](LICENSE)。
