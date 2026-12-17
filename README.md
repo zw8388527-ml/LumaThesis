@@ -4,10 +4,11 @@
 
 **QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
 
-## 0.5.0
+## 0.5.1
 
-[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.5.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
+[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.5.1-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
 
+- 0.5.1 修复 Windows 上期刊规则检查误报书目路径越界的问题。已经安装 0.5.0 的用户可直接通过更新频道升级。
 - [科研绘图](FIGURES.md)支持最多八个面板，按坐标自由摆放或跨行列组合数据图和节点示意图。组合图与单个面板均可导出 SVG、PDF 和 PNG。
 - [多文件 TeX](TEX.md)支持带参宏、嵌套宏、图件和路径展开。使用本地 Biber 处理 biblatex 书目，重建后可核对并撤回修订。
 - [期刊排版与审计](JOURNAL.md)附带 IEEEtran、elsarticle、acmart 和 article 四份示例配置。指定自己的模板和要求后，可排版到新目录，再逐项复查。

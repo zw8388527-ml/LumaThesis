@@ -681,6 +681,15 @@ fn profile_applies_layout_to_rules_and_disallows_submission_of_draft() {
     run(root, &["layout", "profile.json", "pilot.tex", "out"], true);
     let a = run(root, &["rules-check", "profile.json", "out/main.tex"], true);
     assert_eq!(a["details"]["layout"]["purpose"], "draft");
+    // On Windows the CLI uses drive paths while canonical dependencies use
+    // verbatim paths. Exercise another spelling of the same root on every OS.
+    fs::create_dir(root.join("alias")).unwrap();
+    let via_parent = run(
+        root,
+        &["rules-check", "profile.json", "alias/../out/main.tex"],
+        true,
+    );
+    assert_eq!(a["details"]["layout"], via_parent["details"]["layout"]);
     let a = run(
         root,
         &[

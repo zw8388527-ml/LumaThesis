@@ -372,7 +372,10 @@ pub(super) fn audit_profile(
     final_phase: bool,
 ) -> Result<Audit> {
     let adapter = Adapter::load(&profile.path, &profile.value["format"]["layout"])?;
-    let mut a = assess(&adapter, manuscript, raw)?;
+    // Match read()'s canonical dependency paths, including the verbatim
+    // Windows drive prefix, before checking containment in the TeX folder.
+    let path = manuscript.canonicalize()?;
+    let mut a = assess(&adapter, &path, raw)?;
     a.require(
         !final_phase || adapter.spec.purpose == "submission",
         "Draft layout cannot establish submission readiness.",
