@@ -217,6 +217,12 @@ pub(crate) fn prepare(
             if !item["source_sha256"].is_null() {
                 ensure!(item["source_sha256"] == hash, "source_sha256 mismatch");
             }
+            if let Some(checked) = rule_result.details["checked_package_sha256"].get(id) {
+                ensure!(
+                    checked == &hash,
+                    "package item changed after rule validation"
+                );
+            }
             let role = text(req, "role");
             if matches!(role, "main_manuscript" | "blinded_manuscript") {
                 if matches!(ext.as_str(), "md" | "txt" | "tex") {

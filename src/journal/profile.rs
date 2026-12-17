@@ -1,5 +1,25 @@
 use super::*;
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum Venue {
+    PlosOne,
+    PlosComputationalBiology,
+    ScientificReports,
+}
+impl Venue {
+    pub(super) fn source(self) -> &'static str {
+        match self {
+            Self::PlosOne => include_str!("../../examples/venues/plos-one.json"),
+            Self::PlosComputationalBiology => {
+                include_str!("../../examples/venues/plos-computational-biology.json")
+            }
+            Self::ScientificReports => {
+                include_str!("../../examples/venues/scientific-reports.json")
+            }
+        }
+    }
+}
+
 pub(super) const PARTS: [&str; 5] = [
     "front_matter",
     "introduction",
@@ -159,9 +179,19 @@ pub(crate) fn validate_profile(path: &Path, p: &Value, digest: &str) -> Audit {
         !requirements.is_empty(),
         "package_requirements must contain at least one item.",
     );
+    if let Some(stage) = p["target"].get("submission_stage") {
+        a.require(
+            stage == "initial" || stage == "revision",
+            "Unknown submission_stage.",
+        );
+        a.require(
+            !text(&p["target"], "profile_version").is_empty(),
+            "Missing profile_version.",
+        );
+    }
     layout::profile(path, p, &mut a);
     compliance(&mut a, p, &ids, &official, &requirements);
-    a.details = json!({"target":p["target"]["name"],"profile_sha256":digest,"source_count":ids.len(),
+    a.details = json!({"target":p["target"]["name"],"submission_stage":p["target"]["submission_stage"],"profile_version":p["target"]["profile_version"],"profile_sha256":digest,"source_count":ids.len(),
         "official_source_count":official.len(),"requirement_count":requirements.len(),
         "compliance_coverage_count":list(&p["compliance"]["coverage"]).len(),
         "compliance_rule_count":list(&p["compliance"]["rules"]).len(),"external_action_authorized":false});
@@ -230,26 +260,51 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
         let limit = &r["limit"];
         let operator = text(r, "operator");
         match metric {
-            "word_count" | "character_count" | "page_count" | "count" => {
+            "word_count"
+            | "character_count"
+            | "characters_with_spaces"
+            | "page_count"
+            | "count" => {
                 a.require(
-                    operator == "max",
-                    format!("{label} numeric metrics require operator=max."),
+                    matches!(operator, "max" | "min"),
+                    format!("{label} numeric metrics require operator=max or min."),
                 );
                 a.require(
                     limit.as_f64().is_some_and(|n| n >= 0.),
                     format!("{label}.limit must be a non-negative number."),
                 );
                 let valid = match metric {
-                    "count" => matches!(scope, "figures" | "tables" | "references" | "attachments"),
+                    "count" => matches!(
+                        scope,
+                        "figures"
+                            | "tables"
+                            | "references"
+                            | "attachments"
+                            | "display_items"
+                            | "keywords"
+                            | "footnotes"
+                            | "abstract_citations"
+                            | "abstract_graphics"
+                            | "abstract_headings"
+                            | "embedded_graphics"
+                    ),
                     "page_count" => scope == "rendered_manuscript",
-                    _ => matches!(scope, "title" | "abstract" | "body" | "full_text"),
+                    _ => matches!(
+                        scope,
+                        "title"
+                            | "short_title"
+                            | "abstract"
+                            | "author_summary"
+                            | "body"
+                            | "full_text"
+                    ),
                 };
                 a.require(
                     valid,
                     format!("{label} invalid scope for metric={metric}: {scope}"),
                 );
             }
-            "required_sections" | "required_material" => {
+            "required_sections" | "section_order" | "required_material" => {
                 a.require(
                     operator == "required",
                     format!("{label} requires operator=required."),
@@ -267,6 +322,10 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                         );
                     }
                 }
+            }
+            "package_pages" | "package_bytes" => {
+                a.require(operator == "max" && limit.as_u64().is_some_and(|n| n > 0) && requirements.contains(scope),
+                    format!("{label} needs operator=max, a positive integer limit and a declared package item as scope."));
             }
             "confirmation" => {
                 a.require(verification=="needs_author_confirmation" && operator=="required",format!("{label} requires operator=required and verification=needs_author_confirmation."));

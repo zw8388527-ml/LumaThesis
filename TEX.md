@@ -58,6 +58,8 @@ job/
 
 ## 路径宏和 Biber
 
+含远程书目的工程可先运行 [biber-import](BIBER.md)，按明确批准的 HTTPS 地址与 SHA-256 生成本地副本。把任务主稿指向该副本再进行下列操作。编译、预检和修订不会直接加载网络地址。
+
 `0.5.0` 可以在扫描过程中按源文件顺序展开常见路径宏。主稿、通过 `\input` 引入的宏文件、本地 `.cls` 与 `.sty` 共享定义。下面的写法既可放在主稿的导言区，也可以将定义移到单独的 `paths.tex` 中并用 `\input{paths}` 加载。
 
 ```tex
@@ -82,6 +84,45 @@ job/
 ```
 
 宏定义支持 `\newcommand`、`\renewcommand`、`\providecommand`、`\DeclareRobustCommand` 和简单的 `\def` 系列。可以使用 `#1` 到 `#9` 连续编号的花括号参数，以及首参数的方括号默认值。图件、子稿或文献路径最终必须能静态解析为本地文件。PDF 仍由 TeX 排版，清单、期刊审计和 Word 转换使用 Rust 展开的文本。修订只写回用户提交的改动，不会把整套宏展开后覆盖原文件。
+
+### 根据条件选择稿件内容
+
+扫描器按源文件的读取顺序更新本地宏和布尔开关。所选分支用于构造可编辑文件清单、期刊审计和 Word 正文。未选分支中的图件、章节和文献引用无需存在，显式禁用的写文件或外部命令仍会被拦截。PDF 使用原始 TeX 源码编译。下例只会读取 `parts/accepted.tex` 和 `parts/methods.tex`。
+
+```tex
+\documentclass{article}
+\usepackage{ifthen}
+\newif\ifshowmethods
+\showmethodstrue
+\def\Track{accepted}
+\newcounter{edition}
+\setcounter{edition}{2}
+\begin{document}
+\ifcase\value{edition}
+  \input{parts/internal}
+\or
+  \input{parts/review}
+\or
+  \input{parts/accepted}
+\else
+  \input{parts/other}
+\fi
+\ifshowmethods
+  \ifnum\numexpr\value{edition}*3\relax>5
+    \input{parts/methods}
+  \fi
+\fi
+\ifthenelse{\equal{\Track}{accepted}\AND\NOT\isodd{\value{edition}}}
+  {Camera copy.}{Draft text.}
+\end{document}
+```
+
+- 分支支持嵌套的 `\iftrue`、`\iffalse`、`\ifdefined`、`\ifcsname`、`\ifx`、单字符 `\if`、`\ifnum`、`\ifodd`、`\ifdim`、`\ifcase` 及 `\unless`。整数表达式支持十进制、括号、加减乘除和 `\numexpr`。长度比较支持 `pt`、`pc`、`in`、`cm`、`mm`、`bp`、`sp` 等绝对单位，临界值请以 TeX 的定点舍入结果为准。
+- 可用 `\newif`、`\newboolean`、`\setboolean` 设置开关。`\ifthenelse` 可组合 `\boolean`、`\equal`、`\isodd`、`\isundefined`、`\lengthtest`、数值比较、逻辑运算及 `\( … \)` 分组。也可用 `\ifdef`、`\ifdefstring`、`\ifdefempty`、`\ifcsdef`、`\ifstrequal` 等常见判断。编译时需在稿件中加载对应的 `ifthen` 或 `etoolbox` 宏包。
+- 局部符号支持花括号和 `\begingroup` 分组。支持自建计数器和显式赋值，不推断页码、章节或浮动体的运行时编号。定义判断只识别工程声明和一组常用基础命令，未登记的名字按未定义处理。若依赖外部宏包隐式定义或引擎状态，请先改成显式开关。
+- 单个源文件或宏展开内的条件必须完整闭合，最多嵌套 48 层。未知条件命令、无法计算的比较、溢出和除零都会停止扫描。若改变开关后需要新增或移除依赖，请先在本地更新整个工程并重新读取清单。修订接口只接受已登记的同一组文件。
+
+### 构建 Biber 工程
 
 需要 biblatex 和 Biber 的 PDF 工程请把兼容的 `biber` 或 `biber.exe` 放入 PATH。文献库使用 UTF-8。已实测的组合为 Tectonic 0.17、biblatex 3.17 和 Biber 2.17。其他版本请根据本地缓存中 biblatex 所需的控制文件版本匹配 Biber。仅编辑源文件和生成 Word 无需 Biber。
 
@@ -152,7 +193,7 @@ quilltrace host --profile-root ./profile --legacy-root ./job paperspine5_save_ma
 ## 支持范围
 
 - 可识别静态 `\input`、`\include`、`\subfile`、`\documentclass`、`\LoadClass`、`\usepackage`、`\RequirePackage`、`\bibliography`、`\addbibresource`、`\bibliographystyle`、`\graphicspath` 与 `\includegraphics`。普通相对路径以主稿所在目录为基准，允许在项目范围内使用 `../`。内置宏包和系统类由本地 TeX 缓存提供。
-- 静态展开无法模拟完整的 TeX 分组与条件执行、延迟赋值、动态构造的控制序列、分隔参数及专用脚本。遇到这类命令时可能拒绝文稿或得到与 TeX 不同的结果。请复核输出中的公式、图注和引文。暂未启用 `latexmk`、`xelatex`、`pdflatex` 或项目自定义构建脚本。
+- 静态展开无法模拟跨文件未闭合的条件、复杂分组、延迟赋值、动态构造的控制序列、分隔参数及专用脚本。遇到这类命令时可能拒绝文稿或得到与 TeX 不同的结果。请复核输出中的公式、图注和引文。暂未启用 `latexmk`、`xelatex`、`pdflatex` 或项目自定义构建脚本。
 - 扫描会跳过注释和常见逐字环境，拒绝循环引用、链接、越界路径和直接文件写入、外部命令等指令。静态扫描无法理解所有 TeX 宏，编译器的受限模式也无法代替系统级隔离。请勿对来源不明的文件启用编译。
 - 限制为每个工程 512 个文件、32 层嵌套、4096 个引用、总计 128 MiB。单个文本文件最多 8 MiB，单个图件最多 64 MiB。宏展开和文件引用合计最多嵌套 48 层，宏生成文本累计最多 32 MiB。单次外部工具调用超时为 90 秒。
 

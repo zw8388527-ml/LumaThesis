@@ -556,3 +556,118 @@ fn build_and_restore_real_biber_project() {
     let restore = j.restore(&save["revision"]["revision_id"]).unwrap();
     inspect(&restore, "2024");
 }
+
+fn conditional_job(products: bool) -> Job {
+    let j = Job::new(products, products);
+    j.write(
+        STYLE,
+        r"\ProvidesPackage{demo}
+\newif\ifshowmethod
+\newcommand{\Text}{Class text}
+\newcommand{\Pick}[1]{\ifnum#1>0 parts/intro\else missing\fi}
+",
+    );
+    j.write(
+        MAIN,
+        r"\documentclass{sample}
+\usepackage{demo,ifthen}
+\input{options}
+\begin{document}
+\ifdefined\Edition
+  \ifshowmethod
+    \input{\Pick{\Edition}}
+  \else
+    \input{not-present}
+  \fi
+\fi
+\ifcase\Edition
+  \input{unknown}
+\or
+  \includegraphics{unknown}
+\or
+  \input{parts/detail}
+\else
+  \bibliography{unknown}
+\fi
+\ifthenelse{\equal{\Track}{accepted}\AND\NOT\isodd{\Edition}}{Camera copy.}{Draft text.}
+\ifnum\numexpr\Edition*3\relax>5 Valid score.\else Broken score.\fi
+\end{document}
+",
+    );
+    j.write(
+        "out/final_paper/options.tex",
+        r"\showmethodtrue\def\Edition{2}\def\Track{accepted}",
+    );
+    j
+}
+
+#[test]
+fn conditional_project_includes_only_active_dependencies() {
+    let j = conditional_job(false);
+    let status = j.status();
+    assert_eq!(status["available"], true, "{status}");
+    let files = status["project"]["files"].as_array().unwrap();
+    assert_eq!(files.len(), 7, "{files:?}");
+    for expected in [INTRO, DETAIL, STYLE, "out/final_paper/options.tex"] {
+        assert_eq!(entry(&status, expected)["path"], expected);
+    }
+    for unsafe_edit in [
+        r"\iftrue\input{../../../secret}\else ignored\fi",
+        r"\ifcase0 \input{unrelated}\fi",
+        r"\ifthenelse{\boolean{showmethod}}{\openin1=secret}{ignored}",
+        r"\ifnum\unknown=1 ignored\fi",
+        r"\ifshowmethod unclosed",
+    ] {
+        assert!(
+            j.save(request(&status, &[(DETAIL, unsafe_edit)])).is_err(),
+            "{unsafe_edit}"
+        );
+    }
+    assert_eq!(status["hashes"], j.status()["hashes"]);
+}
+
+#[test]
+#[ignore = "requires cached Tectonic, ifthen, Pandoc and pdftotext"]
+fn conditional_project_matches_real_tex_and_word() {
+    let j = conditional_job(true);
+    let start = j.status();
+    assert_eq!(start["available"], true, "{start}");
+    let result = j
+        .save(request(
+            &start,
+            &[(DETAIL, r"\section{Results} Chosen branch.")],
+        ))
+        .unwrap();
+    let dir = j.root.join("out/final_paper");
+    for output in [
+        Command::new("pdftotext")
+            .arg(dir.join("paper.pdf"))
+            .arg("-")
+            .output()
+            .unwrap(),
+        Command::new("pandoc")
+            .args(["-t", "plain"])
+            .arg(dir.join("paper.docx"))
+            .output()
+            .unwrap(),
+    ] {
+        assert!(output.status.success());
+        let text = String::from_utf8(output.stdout).unwrap();
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        for expected in [
+            "Chosen branch",
+            "Intro sample",
+            "Nested text",
+            "Camera copy",
+            "Valid score",
+        ] {
+            assert!(text.contains(expected), "{expected} absent from {text}");
+        }
+        assert!(
+            !text.contains("Draft text") && !text.contains("Broken score"),
+            "{text}"
+        );
+    }
+    assert!(j.read(MAIN).contains(r"\ifcase\Edition"));
+    assert_eq!(result["project"]["files"].as_array().unwrap().len(), 7);
+}

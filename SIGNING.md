@@ -22,7 +22,7 @@ openssl pkey -pubin -in release-ed25519.pem -outform DER | tail -c 32 | openssl 
 openssl base64 -d -in channel.json.sig -out channel.bin
 openssl pkeyutl -verify -pubin -inkey release-ed25519.pem -rawin -in channel.json -sigfile channel.bin
 cat channel.json
-openssl dgst -sha256 QuillTrace-0.5.1-windows-x64.zip
+openssl dgst -sha256 QuillTrace-0.6.0-windows-x64.zip
 ```
 
 最后一行必须与已验签清单内 `editions.web-plugin.sha256` 完全相符。离线使用更新器还需单独传入频道文件的 SHA-256，详见 [Windows 插件](WINDOWS.md)。`plugin check` 和 `Verify.cmd` 仅检查本地包的一致性。
@@ -77,12 +77,12 @@ $sig.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmNam
 
 维护者将 `QUILLTRACE_AUTHENTICODE_DIR` 设为仓库外的绝对路径。RSA 私钥文件为 `windows-signing.key`，目录权限为 0700，文件为 0600。RSA 密钥和 Ed25519 种子均需分开妥善保管，另做离线加密备份。密钥未嵌入 EXE，也不上传 GitHub。仅新建独立发布者时才用 `bash scripts/authenticode.sh init`，它要求私钥目录和公有证书原先不存在。
 
-先构建可信客户端，使用下列顺序为新版本发布。目标 ZIP、签名程序输出文件均须使用新路径。例子以 0.5.1 为例，后续发布必须递增版本号。
+先构建可信客户端，使用下列顺序为新版本发布。目标 ZIP、签名程序输出文件均须使用新路径。例子以 0.6.0 为例，后续发布必须递增版本号。
 
 ```sh
 bash scripts/authenticode.sh sign unsigned.exe signed.exe
 quilltrace plugin verify-authenticode signed.exe
-quilltrace plugin pack --exe signed.exe --output distribution/QuillTrace-0.5.1-windows-x64.zip \
+quilltrace plugin pack --exe signed.exe --output distribution/QuillTrace-0.6.0-windows-x64.zip \
   --channel-output distribution/channel.json
 ```
 

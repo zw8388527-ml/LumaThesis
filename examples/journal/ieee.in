@@ -1,3 +1,6 @@
+% Load the T1 Times family before IEEEtran measures its title and text.
+\RequirePackage[T1]{fontenc}
+\DeclareFontSeriesDefault[rm]{bf}{b}
 \documentclass[10pt,journal,twocolumn]{IEEEtran}
 {{qt:preamble}}
 \title{ {{qt:title}} }

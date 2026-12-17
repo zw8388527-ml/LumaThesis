@@ -153,6 +153,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn journal_counts_selected_prose_and_binds_active_dependencies_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("main.tex");
+        let raw=br"\newif\ifarchive\input{options}\begin{document}\ifarchive\input{methods}\else\input{missing} draft text\fi\end{document}";
+        std::fs::write(&path, raw).unwrap();
+        std::fs::write(dir.path().join("options.tex"), r"\archivetrue").unwrap();
+        std::fs::write(
+            dir.path().join("methods.tex"),
+            r"\ifnum1<2 Verified methods.\else ignored\fi",
+        )
+        .unwrap();
+        let (bytes, manifest) = expand(&path, raw).unwrap();
+        let text = std::str::from_utf8(&bytes).unwrap();
+        assert_eq!(manifest.len(), 2);
+        assert!(text.contains("Verified methods."));
+        assert!(!text.contains("ignored") && !text.contains("draft text"));
+        std::fs::write(dir.path().join("options.tex"), r"\archivefalse").unwrap();
+        assert!(expand(&path, raw).is_err());
+    }
+    #[test]
     fn journal_resolves_macro_inputs_and_tracks_local_styles() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("manuscript.tex");

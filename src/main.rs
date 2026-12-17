@@ -6,6 +6,7 @@ mod journal;
 mod legacy;
 mod plugin;
 mod quality;
+mod remote_bib;
 mod research;
 mod review;
 mod service;
@@ -37,6 +38,8 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Import pinned HTTPS biblatex resources into an offline TeX project.
+    BiberImport(remote_bib::Import),
     #[command(flatten)]
     Service(service::Commands),
     #[command(flatten)]
@@ -154,6 +157,7 @@ fn run() -> Result<u8> {
     keep_standard_pipes_local().context("isolating standard pipes from child processes")?;
     let mut failure = 1;
     let ok = match Cli::parse().command {
+        Action::BiberImport(a) => a.run(),
         Action::Workspace(a) => a.run(),
         Action::Service(a) => {
             if matches!(&a, service::Commands::Mcp(_)) {

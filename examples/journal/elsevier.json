@@ -8,7 +8,7 @@
   "checked_at": "2026-12-17",
   "template": {
     "path": "elsevier.in",
-    "sha256": "457cf46ccb054c72524ee80ab98bd1014232d9518a3e3353cc346bf6c6185898"
+    "sha256": "e35e2207c2a87b47bf96711f4b0c90f11183b546ba1a69e4a8684511caad1f52"
   },
   "rules": {
     "document_class": "elsarticle",
@@ -37,6 +37,9 @@
     "figure_caption": "after",
     "table_caption": "before",
     "font_size_pt": 12,
-    "keyword_separator": "\\sep"
+    "keyword_separator": "\\sep",
+    "required_packages": [
+      "etoolbox"
+    ]
   }
 }

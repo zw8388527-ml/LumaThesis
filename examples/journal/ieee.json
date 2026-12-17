@@ -8,7 +8,7 @@
   "checked_at": "2026-12-17",
   "template": {
     "path": "ieee.in",
-    "sha256": "6f24315bccf22cfb7d1ae05c6b586e1d019ea59f52eb8a8b09e53be726eda132"
+    "sha256": "ae2c8b87333f60a73ca9629ea8aadcff93f934135129634b3ba91446cbe341a1"
   },
   "rules": {
     "document_class": "IEEEtran",
@@ -38,6 +38,9 @@
     "figure_caption": "after",
     "table_caption": "before",
     "columns": 2,
-    "font_size_pt": 10
+    "font_size_pt": 10,
+    "required_packages": [
+      "fontenc"
+    ]
   }
 }

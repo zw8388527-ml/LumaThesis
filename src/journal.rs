@@ -30,8 +30,16 @@ pub enum Action {
         manuscript: PathBuf,
         #[arg(long)]
         receipt: Option<PathBuf>,
+        /// Check a final LaTeX log for font problems, overflow and unresolved references.
+        #[arg(long)]
+        tex_log: Option<PathBuf>,
         #[command(flatten)]
         format: Format,
+    },
+    /// Print an editable, source-dated initial submission profile as JSON.
+    VenueProfile {
+        #[arg(value_enum)]
+        venue: profile::Venue,
     },
     /// Describe the local JSON interface.
     Describe {
@@ -126,14 +134,26 @@ impl Commands {
                 layout,
                 manuscript,
                 receipt,
+                tex_log,
                 format,
             } => {
                 let a = completed(
                     "journal_layout",
                     &manuscript,
-                    layout::run(&layout, &manuscript, None, receipt.as_deref()),
+                    layout::run(&layout, &manuscript, None, receipt.as_deref()).and_then(
+                        |mut a| {
+                            if let Some(log) = tex_log {
+                                tex_log::inspect(&mut a, &log)?;
+                            }
+                            Ok(a)
+                        },
+                    ),
                 );
                 a.emit(format, &manuscript, "layout_check")
+            }
+            Action::VenueProfile { venue } => {
+                print!("{}", venue.source());
+                Ok(true)
             }
             Action::Describe { .. } => {
                 println!("{}", serde_json::to_string_pretty(&interface::describe())?);
@@ -486,6 +506,7 @@ impl Input {
 mod inputs;
 mod metrics;
 mod rules;
+mod tex_log;
 use rules::check;
 fn extension(p: &Path) -> String {
     p.extension()

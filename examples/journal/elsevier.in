@@ -1,4 +1,12 @@
 \documentclass[preprint,12pt]{elsarticle}
+\usepackage{etoolbox}
+% elsarticle 3.3 leaves a space after the full-width first-page footer.
+% Remove trailing glue locally while retaining the class text and date.
+\makeatletter
+\appto\ps@pprintTitle{%
+  \appto\@oddfoot{\unskip}%
+  \let\@evenfoot\@oddfoot}
+\makeatother
 {{qt:preamble}}
 \begin{document}
 \begin{frontmatter}

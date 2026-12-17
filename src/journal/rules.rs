@@ -32,13 +32,31 @@ pub(super) fn check(
     );
     let project = plan.map(|p| p.project(root)).transpose()?;
     let root = project.as_deref().or(root);
+    let initial = profile.value["target"].get("submission_stage").is_some();
     let mut confirmations = BTreeMap::new();
+    let mut package = BTreeMap::new();
+    let mut item_hashes = BTreeMap::new();
     let mut ready = BTreeSet::new();
     let mut bibliography = vec![];
     let mut references = 0;
     if let Some(pkg) = plan {
         let p = &pkg.value;
-        if final_phase && !p["target_profile_sha256"].is_null() {
+        if final_phase && initial {
+            a.require(
+                p["target_name"] == profile.value["target"]["name"],
+                "Wrong package target.",
+            );
+            for req in list(&profile.value["package_requirements"]) {
+                a.require(
+                    req["condition_status"] != "unresolved",
+                    format!(
+                        "Resolve conditional item {} for this submission.",
+                        text(req, "id")
+                    ),
+                );
+            }
+        }
+        if final_phase && (initial || !p["target_profile_sha256"].is_null()) {
             a.require(
                 p["target_profile_sha256"] == profile.sha,
                 "package plan target_profile_sha256 is stale.",
@@ -52,6 +70,7 @@ pub(super) fn check(
             );
         }
         let mut ids = BTreeSet::new();
+        let mut total_bytes = 0usize;
         for item in list(&p["items"]) {
             let key = text(item, "requirement_id");
             a.require(
@@ -64,12 +83,55 @@ pub(super) fn check(
             let path = pkg.resolve(text(item, "source_path"));
             match allowed(root, &path) {
                 Ok(file) if file.is_file() => {
+                    if final_phase && initial {
+                        let req = list(&profile.value["package_requirements"])
+                            .iter()
+                            .find(|r| r["id"] == key);
+                        let ext = extension(&file);
+                        a.require(
+                            req.is_some_and(|r| {
+                                r["condition_status"] == "applies"
+                                    && strings(&r["accepted_extensions"])
+                                        .iter()
+                                        .any(|x| x.eq_ignore_ascii_case(&format!(".{ext}")))
+                            }),
+                            format!("Check file extension and applicability of {key}."),
+                        );
+                        let bytes = read(root, &file, 128 << 20)?;
+                        total_bytes += bytes.len();
+                        ensure!(
+                            total_bytes <= 256 << 20,
+                            "submission bundle exceeds 256 MiB"
+                        );
+                        a.require(
+                            !bytes.is_empty() && (ext != "pdf" || bytes.starts_with(b"%PDF-")),
+                            format!("Invalid or empty file for {key}."),
+                        );
+                        let hash = digest(&bytes);
+                        a.require(
+                            item["source_sha256"] == hash,
+                            format!("Check source_sha256 for {key}."),
+                        );
+                        item_hashes.insert(key, hash);
+                    }
+                    package.insert(key, file);
                     ready.insert(key);
                 }
                 _ if final_phase => a.findings.push(format!(
                     "Package item {key} source is missing or outside project_root."
                 )),
                 _ => (),
+            }
+        }
+        if final_phase && initial {
+            for req in list(&profile.value["package_requirements"]) {
+                if req["condition_status"] == "applies" && req["disposition"] != "optional" {
+                    let key = text(req, "id");
+                    a.require(
+                        ready.contains(key),
+                        format!("Missing applicable item {key}."),
+                    );
+                }
             }
         }
         let mut seen = BTreeSet::new();
@@ -92,7 +154,19 @@ pub(super) fn check(
     });
     let raw = read(root, manuscript, 32 << 20)?;
     let (expanded, tex_inputs) = inputs::expand(manuscript, &raw)?;
-    let data = metrics::metrics(manuscript, &expanded, references)?;
+    let mut data = metrics::metrics(manuscript, &expanded, references)?;
+    if let Some(plan) = plan {
+        let meta = &plan.value["compliance_inputs"];
+        if text(&data, "short_title").is_empty() {
+            data["short_title"] = json!(text(meta, "short_title"));
+        }
+        if final_phase && initial {
+            a.require(
+                meta["expanded_sha256"] == digest(&expanded),
+                "Checked manuscript has changed. Review it and update compliance_inputs.expanded_sha256.",
+            );
+        }
+    }
     let mut pages = None;
     let mut pdf_hash = None;
     let target = &profile.value;
@@ -128,7 +202,11 @@ pub(super) fn check(
         let advisory = verification == "advisory";
         let deferred = !final_phase
             && (verification == "needs_author_confirmation"
-                || metric == "required_material"
+                || matches!(
+                    metric,
+                    "required_material" | "package_pages" | "package_bytes"
+                )
+                || (scope == "short_title" && text(&data, "short_title").is_empty())
                 || scope == "attachments");
         let mut observed = Value::Null;
         let limit = &r["limit"];
@@ -145,6 +223,16 @@ pub(super) fn check(
             } else {
                 "needs_author_confirmation"
             }
+        } else if metric == "section_order" {
+            let headings = strings(&data["ordered_sections"]);
+            let mut remaining = headings.iter().map(|k| metrics::heading(k));
+            let expected = strings(limit);
+            let missing = expected.iter().find(|k| {
+                let key = metrics::heading(k);
+                !remaining.any(|h| h == key)
+            });
+            observed = json!({"present":headings,"first_out_of_order_or_missing":missing});
+            if missing.is_none() { "pass" } else { "fail" }
         } else if matches!(metric, "required_sections" | "required_material") {
             let mut missing = vec![];
             let values = strings(limit);
@@ -167,6 +255,36 @@ pub(super) fn check(
         } else {
             observed = match metric {
                 "word_count" => json!(words.find_iter(text(&data, scope)).count()),
+                "characters_with_spaces" => {
+                    let t = text(&data, scope);
+                    if t.is_empty() {
+                        Value::Null
+                    } else {
+                        json!(t.chars().count())
+                    }
+                }
+                "package_pages" | "package_bytes" => {
+                    let mut inspect = || -> Result<Value> {
+                        let path = package.get(scope).context("package item not ready")?;
+                        let bytes = read(root, path, 128 << 20)?;
+                        let hash = digest(&bytes);
+                        if let Some(old) = item_hashes.insert(scope, hash.clone()) {
+                            ensure!(old == hash, "package item changed during audit");
+                        }
+                        if metric == "package_pages" {
+                            Ok(json!(metrics::pages(&bytes)?))
+                        } else {
+                            Ok(json!(bytes.len()))
+                        }
+                    };
+                    match inspect() {
+                        Ok(n) => n,
+                        Err(e) => {
+                            a.warnings.push(format!("{scope} — {e:#}"));
+                            Value::Null
+                        }
+                    }
+                }
                 "character_count" => json!(
                     text(&data, scope)
                         .chars()
@@ -180,7 +298,8 @@ pub(super) fn check(
             };
             match observed.as_f64().zip(limit.as_f64()) {
                 None => "pending",
-                Some((n, max)) if n <= max => "pass",
+                Some((n, min)) if r["operator"] == "min" && n >= min => "pass",
+                Some((n, max)) if r["operator"] == "max" && n <= max => "pass",
                 _ => "fail",
             }
         };
@@ -194,11 +313,12 @@ pub(super) fn check(
         let sources = list(&target["sources"])
             .iter()
             .filter(|s| wanted.contains(&text(s, "id")))
-            .map(|s| json!({"id":s["id"],"url":s["url"]}))
+            .map(|s| json!({"id":s["id"],"url":s["url"],"checked_at":s["checked_at"]}))
             .collect::<Vec<_>>();
         let remediation = text(r, "remediation");
         let unit = text(r, "unit");
         results.push(json!({"id":id,"area":r["area"],"verification":verification,"observed":observed,
+            "scope":scope,"metric":metric,"operator":r["operator"],"confirmation_id":r["confirmation_id"],
             "limit":limit,"unit":unit,"source":sources,"source_locator":r["source_locator"],"status":status,
             "blocking":blocking,"remediation":remediation}));
         if blocking {
@@ -220,7 +340,8 @@ pub(super) fn check(
         a.warnings.extend(report.warnings);
         layout_details = report.details;
     }
-    a.details = json!({"layout":layout_details,"phase":phase,"target":target["target"]["name"],"profile_sha256":profile.sha,
+    a.details = json!({"profile_version":target["target"]["profile_version"],"submission_stage":target["target"]["submission_stage"],
+        "checked_package_sha256":item_hashes,"layout":layout_details,"phase":phase,"target":target["target"]["name"],"profile_sha256":profile.sha,
         "tex_inputs":tex_inputs,"expanded_sha256":digest(&expanded),"manuscript_path":manuscript,"manuscript_sha256":digest(raw),"counting_method":data["counting_method"],
         "package_plan_sha256":plan.map(|p|&p.sha),"bibliography":bibliography,"rendered_pdf_path":rendered,
         "rendered_pdf_sha256":pdf_hash,"rules":results,"external_action_authorized":false});
@@ -229,7 +350,7 @@ pub(super) fn check(
 
 pub(super) fn table(data: &Value) -> String {
     let mut out = format!(
-        "\n- Phase — {}\n- Counting method — {}\n\n| Rule | Area | Verification | Observed | Limit | Unit | Source | Status | Remediation |\n|---|---|---|---|---|---|---|---|---|\n",
+        "\n- Phase — {}\n- Counting method — {}\n\n| Rule | Area | Verification | Observed | Operator | Limit | Unit | Source | Status | Remediation |\n|---|---|---|---|---|---|---|---|---|---|\n",
         text(data, "phase"),
         text(data, "counting_method")
     );
@@ -244,6 +365,7 @@ pub(super) fn table(data: &Value) -> String {
             "area",
             "verification",
             "observed",
+            "operator",
             "limit",
             "unit",
             "source",

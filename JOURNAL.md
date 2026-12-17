@@ -2,6 +2,10 @@
 
 `quilltrace publication-cycle` 在本地核对期刊要求、稿件与投稿材料。也可以使用 `publication_cycle` 别名。期刊网站的内容、来源是否官方和作者确认的真实性需要人工核实。命令不访问期刊网站，不发送稿件，不接受费用或许可。
 
+## 选用期刊资料
+
+[期刊初投规范](VENUES.md)提供 PLOS One、PLOS Computational Biology 和 Scientific Reports 的分刊资料和示例。运行 `quilltrace publication-cycle venue-profile plos-one` 查看内置 JSON，或以 `examples/venues/plos-one.json` 为资料检查自己的稿件。资料中的来源、适用阶段和人工复核项需要结合实际稿件核实。
+
 ## 从写作预检到打包
 
 ```sh
@@ -88,6 +92,21 @@ quilltrace publication-cycle layout-check examples/journal/ieee.json draft-ieee/
 
 将完整布局对象放入期刊资料的 `format.layout`，现有 `profile-check`、`rules-check`、MCP 期刊审计和 `assemble` 将共用检查。正式阶段须采用经核实的 `purpose=submission` 配置，并在 `format.source_ids` 引用与 `source_url` 一致的官方说明。打包 TeX 时必须在获准材料中逐项列入所需文件，输出相对路径和哈希都要与检查时一致。
 
-本次样稿验证使用 Tectonic 0.17.0 的独立缓存，实际加载的 IEEEtran 1.8b、elsarticle 3.3、acmart 1.83、article 1.4n 与上表的参考版本分别记录。四个示例均完成 PDF 编译和文本回读，ACM 示例的表格在第二页。IEEE 示例有字体替换警告，Elsevier 示例有 2.608 pt 的行框溢出警告。示例只验证转换流程，需在目标期刊指定环境内重新检查视觉效果。
+### 核对最终编译日志
+
+0.6.0 的 IEEE 样稿在加载类之前启用 T1 编码和罗马字族的粗体系列，使用 [PSNFSS](https://ctan.org/pkg/psnfss) 的 Times 度量。实测 PDF 内嵌 Nimbus Roman 正体、粗体与粗斜体。该样例需要可用的 T1 Times 字体及支持 `\DeclareFontSeriesDefault` 的 LaTeX。Elsevier 示例使用 etoolbox，仅在首页样式中去掉完整宽度页脚盒子后多余的空格，保留期刊名和日期。没有改动出版社的类文件或放宽溢出阈值。
+
+以下命令在仓库根目录运行。请先准备本地 Tectonic 缓存。将 ieee 替换为 elsevier 可检查另一份稿件。
+
+~~~sh
+quilltrace publication-cycle layout examples/journal/ieee.json examples/journal/pilot.tex checked-ieee --json
+tectonic --untrusted --only-cached --keep-logs checked-ieee/main.tex
+quilltrace publication-cycle layout-check examples/journal/ieee.json checked-ieee/main.tex --receipt checked-ieee/layout_receipt.json --tex-log checked-ieee/main.log --json
+pdffonts checked-ieee/main.pdf
+~~~
+
+`--tex-log` 接受最后一轮编译的 UTF-8 日志，限制为 16 MiB。核对日志中的文档类、与稿件同名的输出记录，报告字体警告、缺字、盒子溢出、未解析的引用和引擎错误。松散的盒子列为提醒。JSON 记录日志哈希和最多 40 个问题行号。单独的日志无法证实该 PDF 与源文件的对应关系，仍需检查页面和嵌入字体。
+
+本次样稿使用 Tectonic 0.17.0，实际加载 IEEEtran 1.8b、elsarticle 3.3、acmart 1.83 和 article 1.4n。四个示例均完成 PDF 编译和文本回读，ACM 示例表格在第二页。用 `cargo test --locked --test layout_rendering -- --include-ignored` 可运行 IEEE、Elsevier 的实际编译测试，另需 Poppler 的 pdffonts 与 pdftotext。
 
 通过 MCP 操作时，`paperspine_layout_journal` 在任务的 `paper/journal-layouts/` 下生成独立草稿，`paperspine_check_journal_layout` 可携带 `receipt` 复查。输入的配置与主稿均须位于该任务 `paper/` 下。

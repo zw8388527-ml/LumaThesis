@@ -1,0 +1,31 @@
+\documentclass{article}
+\usepackage[backend=biber,style=numeric]{biblatex}
+\addbibresource[location=remote]{https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/b3769ed0407bb1d91c44ec6fdfb4a7b90067d71b/examples/journal/refs.bib}
+\newif\ifextended
+\extendedtrue
+\def\Edition{2}
+\begin{document}
+\section{Tracing a bibliography}
+The citation in this example refers to a fictional notebook~\cite{fixture}.
+\ifdefined\Edition
+  \ifextended
+    \ifnum\numexpr\Edition*3\relax>5
+      \section{Extended edition}
+      The selected edition includes a methods note.
+    \else
+      \input{earlier-edition}
+    \fi
+  \else
+    \section{Brief edition}
+    This copy contains the short report.
+  \fi
+\fi
+\ifcase\Edition
+  \input{unused}
+\or
+  Edition one.
+\or
+  Edition two.
+\fi
+\printbibliography
+\end{document}

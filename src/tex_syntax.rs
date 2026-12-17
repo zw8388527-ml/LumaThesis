@@ -5,6 +5,8 @@ use regex::Regex;
 use std::ops::Range;
 use std::sync::LazyLock;
 
+mod condition;
+
 static COMMAND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\([A-Za-z@]+|.)").unwrap());
 static VERBATIM: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted|comment)\}").unwrap()
@@ -232,7 +234,9 @@ fn reference(
     })
 }
 
+#[derive(PartialEq)]
 struct Definition {
+    long: bool,
     body: String,
     parameters: usize,
     default: Option<String>,
@@ -241,6 +245,8 @@ struct Definition {
 impl Definition {
     fn read(text: &str, command: &str, pos: &mut usize) -> Result<(String, Self)> {
         let bytes = text.as_bytes();
+        let long =
+            !matches!(command, "def" | "gdef" | "edef" | "xdef") && bytes.get(*pos) != Some(&b'*');
         if bytes.get(*pos) == Some(&b'*') {
             *pos += 1;
         }
@@ -263,9 +269,7 @@ impl Definition {
             .strip_prefix('\\')
             .context("expected TeX command name")?;
         ensure!(
-            !name.is_empty()
-                && name.bytes().all(|b| b.is_ascii_alphabetic() || b == b'@')
-                && kind(name)?.is_none(),
+            condition::valid_name(name) && kind(name)?.is_none(),
             "invalid or reserved macro name: {name}"
         );
         space(bytes, pos);
@@ -300,6 +304,7 @@ impl Definition {
         Ok((
             name.to_owned(),
             Self {
+                long,
                 body: body.to_owned(),
                 parameters,
                 default,
@@ -355,14 +360,51 @@ impl Definition {
 // The caller opens only the literal references produced after substitution.
 #[derive(Default)]
 pub(super) struct Macros {
-    defs: std::collections::BTreeMap<String, Definition>,
+    base: condition::Scope,
+    counters: std::collections::BTreeMap<String, i32>,
+    groups: Vec<condition::Scope>,
     steps: usize,
-    generated: usize,
+    generated: std::cell::Cell<usize>,
     input_depth: usize,
 }
 
 type Visit<'a> = dyn FnMut(&mut Macros, Reference) -> Result<()> + 'a;
 impl Macros {
+    fn charge(&self, n: usize) -> Result<()> {
+        let total = self.generated.get() + n;
+        ensure!(total <= 32 << 20, "TeX macro expansion exceeds 32 MiB");
+        self.generated.set(total);
+        Ok(())
+    }
+
+    fn definition(&self, name: &str) -> Option<&Definition> {
+        self.groups
+            .iter()
+            .rev()
+            .chain([&self.base])
+            .find_map(|s| s.defs.get(name))
+    }
+
+    fn scope_mut(&mut self) -> &mut condition::Scope {
+        self.groups.last_mut().unwrap_or(&mut self.base)
+    }
+
+    fn braces(&mut self, plain: &str) -> Result<()> {
+        for c in plain.bytes() {
+            match c {
+                b'{' => {
+                    ensure!(self.groups.len() < 128, "too many nested TeX groups");
+                    self.groups.push(condition::Scope::default());
+                }
+                b'}' => {
+                    self.groups.pop().context("unexpected end of TeX group")?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     pub fn expand(&mut self, text: &str, visit: &mut Visit<'_>) -> Result<String> {
         let mut out = String::new();
         self.emit(text, visit, &mut out, 0, false)?;
@@ -381,6 +423,7 @@ impl Macros {
             "cyclic or deeply nested TeX macro"
         );
         let clean = visible(text)?;
+        let mut branches = condition::Branches::default();
         let mut start = 0;
         for token in COMMAND.captures_iter(&clean) {
             let m = token.get(0).context("invalid TeX command")?;
@@ -390,6 +433,24 @@ impl Macros {
             let cmd = &token[1];
             let mut pos = m.end();
             let reference_kind = kind(cmd)?;
+            let active = branches.active();
+            if active {
+                if !argument {
+                    self.braces(&clean[start..m.start()])?;
+                }
+                out.push_str(&text[start..m.start()]);
+            }
+            if matches!(cmd, "fi" | "else" | "or") {
+                branches.delimiter(cmd)?;
+                space(clean.as_bytes(), &mut pos);
+                start = pos;
+                continue;
+            }
+            if !active {
+                branches.skip(self, cmd)?;
+                start = pos;
+                continue;
+            }
             let declaration = matches!(
                 cmd,
                 "newcommand"
@@ -401,19 +462,58 @@ impl Macros {
                     | "edef"
                     | "xdef"
             );
-            if !declaration && reference_kind.is_none() && !self.defs.contains_key(cmd) {
-                continue;
-            }
             self.steps += 1;
             ensure!(self.steps <= 65_536, "excessive TeX expansion");
-            out.push_str(&text[start..m.start()]);
             if declaration {
                 ensure!(!argument, "definition in TeX path");
                 let (name, def) = Definition::read(&clean, cmd, &mut pos)?;
-                if cmd != "providecommand" || !self.defs.contains_key(&name) {
-                    self.defs.insert(name, def);
-                    ensure!(self.defs.len() <= 4096, "too many TeX definitions");
+                ensure!(
+                    !self.primitive(&name)
+                        && self.setter(&name).is_none()
+                        && !matches!(name.as_str(), "else" | "or" | "fi" | "unless"),
+                    "reserved TeX conditional name"
+                );
+                if cmd != "providecommand" || self.definition(&name).is_none() {
+                    if matches!(cmd, "gdef" | "xdef") {
+                        for group in &mut self.groups {
+                            group.defs.remove(&name);
+                        }
+                        self.base.defs.insert(name, def);
+                    } else {
+                        self.scope_mut().defs.insert(name, def);
+                    }
+                    self.check_size()?;
                 }
+            } else if matches!(
+                cmd,
+                "newif" | "newboolean" | "provideboolean" | "setboolean"
+            ) || self.setter(cmd).is_some()
+            {
+                ensure!(!argument, "assignment in TeX path");
+                self.assign(cmd, &clean, &mut pos)?;
+            } else if matches!(
+                cmd,
+                "newcounter"
+                    | "setcounter"
+                    | "addtocounter"
+                    | "stepcounter"
+                    | "refstepcounter"
+                    | "arabic"
+                    | "value"
+            ) {
+                self.counter(cmd, &clean, &mut pos, argument, out)?;
+            } else if self.primitive(cmd) || cmd == "unless" {
+                branches.test(self, cmd, &clean, &mut pos)?;
+                space(clean.as_bytes(), &mut pos);
+            } else if matches!(cmd, "begingroup" | "bgroup" | "endgroup" | "egroup") {
+                ensure!(!argument, "group in TeX path");
+                let group = if matches!(cmd, "begingroup" | "bgroup") {
+                    "{"
+                } else {
+                    "}"
+                };
+                self.braces(group)?;
+                out.push_str(group);
             } else if let Some(k) = reference_kind {
                 ensure!(!argument, "nested file operation in TeX path");
                 arg_range(clean.as_bytes(), cmd, k, &mut pos)?;
@@ -428,17 +528,26 @@ impl Macros {
                 visit(self, r)?;
                 self.input_depth -= depth + 1;
                 out.push_str(&resolved);
-            } else if let Some(def) = self.defs.get(cmd) {
+            } else if let Some(def) = self.definition(cmd) {
                 let expanded = def.apply(&clean, &mut pos)?;
-                self.generated += expanded.len();
-                ensure!(
-                    self.generated <= 32 << 20,
-                    "TeX macro expansion exceeds 32 MiB"
-                );
+                self.charge(expanded.len())?;
                 self.emit(&expanded, visit, out, depth + 1, argument)?;
+            } else if cmd.starts_with("if") || cmd.starts_with("If") || cmd.starts_with("@if") {
+                let choice = self.choose(cmd, &clean, &mut pos)?;
+                // Preserve the I/O deny list even for the dormant argument.
+                for token in COMMAND.captures_iter(&clean[m.end()..pos]) {
+                    kind(&token[1])?;
+                }
+                self.emit(&text[choice], visit, out, depth + 1, argument)?;
+            } else {
+                out.push_str(m.as_str());
             }
             start = pos;
             ensure!(out.len() <= 32 << 20, "expanded TeX too long");
+        }
+        branches.end()?;
+        if !argument {
+            self.braces(&clean[start..])?;
         }
         out.push_str(&text[start..]);
         ensure!(out.len() <= 32 << 20, "expanded TeX too long");

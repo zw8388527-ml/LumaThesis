@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "PLOS One", "article_type": "Research Article", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://journals.plos.org/plosone/s/submission-guidelines", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "tex", "url": "https://journals.plos.org/plosone/s/latex", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["pdf"], "source_ids": ["guide"], "abstract": {"word_limit": 300}},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["Summarize the question, main result and its meaning."], "avoid": [], "evidence_expectations": ["Abstract and title"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Place the research question in context."], "avoid": [], "evidence_expectations": ["Related literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain how the results were obtained."], "avoid": [], "evidence_expectations": ["Methods and supporting material"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Tie the findings to underlying evidence."], "avoid": [], "evidence_expectations": ["Tables, figures or data"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Interpret the findings within their scope."], "avoid": [], "evidence_expectations": ["Claims tied to results"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "cover", "role": "cover_letter", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".pdf"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "supplement", "role": "supplementary_file", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".pdf", ".zip", ".csv"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "fig1", "role": "figure", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".tif", ".tiff", ".eps"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["guide"], "source_locator": "Title"},
+      {"area": "abstract", "status": "known", "source_ids": ["guide"], "source_locator": "Abstract"},
+      {"area": "body", "status": "known", "source_ids": ["guide"], "source_locator": "Style and Format / Footnotes"},
+      {"area": "figures", "status": "known", "source_ids": ["tex"], "source_locator": "Initial submission"},
+      {"area": "required_materials", "status": "known", "source_ids": ["guide"], "source_locator": "Cover letter"},
+      {"area": "required_sections", "status": "known", "source_ids": ["guide"], "source_locator": "Manuscript Organization"},
+      {"area": "tables", "status": "known", "source_ids": ["guide"], "source_locator": "Figures and Tables"},
+      {"area": "references", "status": "known", "source_ids": ["guide"], "source_locator": "References"},
+      {"area": "attachments", "status": "known", "source_ids": ["guide"], "source_locator": "Supporting information"}
+    ],
+    "rules": [
+      {"id": "title-present", "area": "title", "metric": "word_count", "scope": "title", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title", "remediation": "Supply the full manuscript title."},
+      {"id": "title-length", "area": "title", "metric": "characters_with_spaces", "scope": "title", "operator": "max", "limit": 250, "unit": "characters", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title", "remediation": "Shorten the title or provide the missing short title in the plan."},
+      {"id": "short_title-length", "area": "title", "metric": "characters_with_spaces", "scope": "short_title", "operator": "max", "limit": 100, "unit": "characters", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Title", "remediation": "Shorten the title or provide the missing short title in the plan."},
+      {"id": "plos_byline", "area": "title", "metric": "confirmation", "scope": "title", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Author list", "remediation": "Check title case, order, affiliations, correspondence and ORCID.", "confirmation_id": "plos_byline"},
+      {"id": "abstract-present", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Include the abstract."},
+      {"id": "abstract-length", "area": "abstract", "metric": "word_count", "scope": "abstract", "operator": "max", "limit": 300, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Shorten the abstract."},
+      {"id": "abstract-citations", "area": "abstract", "metric": "count", "scope": "abstract_citations", "operator": "max", "limit": 0, "unit": "markers", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Abstract", "remediation": "Move citations to the text."},
+      {"id": "footnotes", "area": "body", "metric": "count", "scope": "footnotes", "operator": "max", "limit": 0, "unit": "notes", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Style and Format / Footnotes", "remediation": "Remove footnotes."},
+      {"id": "plos_format", "area": "body", "metric": "confirmation", "scope": "body", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Style and Format", "remediation": "Check English, single column, spacing, continuous line numbering and page numbers.", "confirmation_id": "plos_format"},
+      {"id": "graphics", "area": "figures", "metric": "count", "scope": "embedded_graphics", "operator": "max", "limit": 0, "unit": "graphics", "verification": "machine_verifiable", "source_ids": ["tex"], "source_locator": "Initial submission", "remediation": "Keep captions, upload images separately."},
+      {"id": "letter-pages", "area": "required_materials", "metric": "package_pages", "scope": "cover", "operator": "max", "limit": 1, "unit": "pages", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Cover letter", "remediation": "Supply a one-page cover letter PDF for this workflow."},
+      {"id": "opening", "area": "required_sections", "metric": "section_order", "scope": "required_sections", "operator": "required", "limit": ["Abstract", "Introduction"], "unit": "headings", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Manuscript Organization", "remediation": "Verify the order of the opening sections."},
+      {"id": "plos_structure", "area": "required_sections", "metric": "confirmation", "scope": "required_sections", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Manuscript Organization", "remediation": "Check methods, findings, interpretation and acknowledgments, including any combined sections.", "confirmation_id": "plos_structure"},
+      {"id": "plos_figures", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Figures and Tables", "remediation": "Check labels and captions on first mention, and separate image files as applicable.", "confirmation_id": "plos_figures"},
+      {"id": "plos_tables", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Figures and Tables", "remediation": "Check table placement and captions against the first citation.", "confirmation_id": "plos_tables"},
+      {"id": "vancouver", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "References", "remediation": "Check numerical citation order and Vancouver formatting.", "confirmation_id": "vancouver"},
+      {"id": "support_files", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Supporting information", "remediation": "Check file labels, captions and each file below 20 MB.", "confirmation_id": "support_files"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper", "cover"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Cover letter and File format", "remediation": "Provide a manuscript and separate letter."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Submission guidelines", "remediation": "Recheck current guidance, consent, declarations, data access, study-specific requirements, and the source against the actual PDF.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

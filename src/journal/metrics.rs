@@ -97,6 +97,18 @@ fn abstract_header(s: &str) -> Option<(&str, Range<usize>)> {
     }
     None
 }
+fn citations(raw: &str) -> usize {
+    // Include common natbib/biblatex commands, numbered citations and Pandoc citations.
+    re(r"(?i)\\[a-z]*cite(?:s|p|t|alt|alp|author|year|yearpar|num)?\b\*?(?:\s*\[[^\]]*\]){0,2}|\[\s*(?:\d+(?:\s*[-–,;]\s*\d+)*|@[\w.:/-]+)\s*\]")
+        .find_iter(raw).count()
+}
+
+fn keywords(raw: &str) -> usize {
+    raw.split([',', ';'])
+        .filter(|word| !word.trim().is_empty())
+        .count()
+}
+
 fn tex(raw: &str, refs: usize) -> Value {
     let comments = re(r"(?m)(^|[^\\])(?:\\\\)*%.*$");
     let s = comments.replace_all(raw, "$1");
@@ -104,16 +116,64 @@ fn tex(raw: &str, refs: usize) -> Value {
         .first()
         .map(|(t, _)| untex(t))
         .unwrap_or_default();
-    let abs = re(r"(?s)\\begin\{abstract\}(.*?)\\end\{abstract\}");
-    let summary = arguments(&s, "abstract")
-        .first()
-        .map(|(t, _)| untex(t))
-        .or_else(|| abs.captures(&s).map(|c| untex(&c[1])))
-        .or_else(|| abstract_header(&s).map(|(t, _)| untex(t)))
+    let short_title = ["shorttitle", "runningtitle"]
+        .into_iter()
+        .find_map(|name| arguments(&s, name).first().map(|(t, _)| untex(t)))
+        .or_else(|| {
+            re(r"\\title\s*\[([^\]]+)\]")
+                .captures(&s)
+                .map(|c| untex(&c[1]))
+        })
         .unwrap_or_default();
+    let abs = re(r"(?s)\\begin\s*\{abstract\}(.*?)\\end\s*\{abstract\}");
+    let (raw_summary, summary_pos) = arguments(&s, "abstract")
+        .first()
+        .map(|(t, range)| (*t, range.start))
+        .or_else(|| {
+            abs.captures(&s)
+                .map(|c| (c.get(1).unwrap().as_str(), c.get(0).unwrap().start()))
+        })
+        .or_else(|| abstract_header(&s).map(|(t, range)| (t, range.start)))
+        .unwrap_or_default();
+    let summary = untex(raw_summary);
+    let headings = arguments(&s, "section");
+    let mut ordered = headings
+        .iter()
+        .map(|(t, range)| (range.start, untex(t)))
+        .collect::<Vec<_>>();
+    if !summary.is_empty() && !ordered.iter().any(|(pos, _)| *pos == summary_pos) {
+        ordered.push((summary_pos, "Abstract".to_owned()));
+    }
+    if let Some(bib) =
+        re(r"\\(?:begin\s*\{thebibliography\}|bibliography\b|printbibliography\b)").find(&s)
+    {
+        ordered.push((bib.start(), "References".to_owned()));
+    }
+    ordered.sort_by_key(|(n, _)| *n);
+    let ordered = ordered.into_iter().map(|(_, t)| t).collect::<Vec<_>>();
+    let author_summary = headings
+        .iter()
+        .enumerate()
+        .find(|(_, (t, _))| heading(&untex(t)) == "author summary")
+        .map(|(i, (_, r))| {
+            let end = headings.get(i + 1).map_or(s.len(), |(_, next)| next.start);
+            untex(&s[r.end..end])
+        })
+        .unwrap_or_default();
+    let kw = arguments(&s, "keywords")
+        .iter()
+        .map(|(t, _)| keywords(&t.replace(r"\sep", ",")))
+        .sum::<usize>();
+    let n_graphics = |src: &str| {
+        re(r"\\includegraphics\b|\\begin\s*\{(?:tikzpicture|picture|axis)\}")
+            .find_iter(src)
+            .count()
+    };
     let mut doc = re(r"(?s)\\begin\{document\}(.*?)\\end\{document\}")
         .captures(&s)
         .map_or_else(|| s.to_string(), |c| c[1].to_owned());
+    let embedded_graphics = n_graphics(&doc);
+    let footnotes = re(r"\\footnote(?:text|mark)?\b").find_iter(&doc).count();
     let spans = arguments(&doc, "abstract")
         .into_iter()
         .map(|(_, r)| r)
@@ -128,16 +188,21 @@ fn tex(raw: &str, refs: usize) -> Value {
     let body = untex(
         &re(r"(?s)\\begin\{thebibliography\}.*?\\end\{thebibliography\}").replace_all(&doc, " "),
     );
-    let mut sections = arguments(&s, "section")
-        .into_iter()
-        .map(|(t, _)| untex(t))
-        .collect::<Vec<_>>();
+    let mut sections = headings.iter().map(|(t, _)| untex(t)).collect::<Vec<_>>();
     if !summary.is_empty() {
         sections.push("Abstract".into());
     }
+    let figures = re(r"\\begin\s*\{figure\*?\}").find_iter(&s).count();
+    let tables = re(r"\\begin\s*\{(?:table\*?|longtable)\}")
+        .find_iter(&s)
+        .count();
     json!({"title":title,"abstract":summary,"body":body,"full_text":spaces(&format!("{title} {summary} {body}")),
-        "sections":sections,"figures":re(r"\\begin\{figure\*?\}").find_iter(&s).count(),
-        "tables":re(r"\\begin\{table\*?\}").find_iter(&s).count(),
+        "short_title":short_title,"author_summary":author_summary,"ordered_sections":ordered,
+        "abstract_citations":citations(raw_summary),"keywords":kw,
+        "abstract_graphics":n_graphics(raw_summary),"embedded_graphics":embedded_graphics,
+        "abstract_headings":re(r"\\(?:(?:sub)*section|paragraph)\b").find_iter(raw_summary).count(),
+        "footnotes":footnotes,
+        "sections":sections,"figures":figures,"tables":tables,"display_items":figures+tables,
         "references":refs+re(r"\\bibitem(?:\[[^\]]*\])?\{").find_iter(&s).count(),
         "counting_method":"deterministic TeX plain-text extraction with balanced macro arguments; body excludes abstract, bibliography, figure and table content"})
 }
@@ -146,17 +211,36 @@ fn markdown(raw: &str) -> Value {
     let mut body = String::new();
     let mut summary = String::new();
     let mut current = String::new();
+    let mut author_summary = String::new();
+    let mut short_title = "";
+    let mut kw = 0;
+    let mut abstract_headings = 0;
+    let mut abstract_level = None;
     let mut references = 0;
-    let header = re(r"^#{1,6}\s+(.+?)\s*$");
+    let header = re(r"^(#{1,6})\s+(.+?)\s*$");
     let item = re(r"^\s*(?:[-*]|\d+[.)])\s+");
     for line in raw.lines() {
         if let Some(c) = header.captures(line) {
-            current = c[1].to_lowercase();
-            sections.push(c[1].to_owned());
-        } else if matches!(current.as_str(), "abstract" | "摘要") {
+            let level = c[1].len();
+            if abstract_level.is_some_and(|n| level > n) {
+                abstract_headings += 1;
+                continue;
+            }
+            current = c[2].to_lowercase();
+            sections.push(c[2].to_owned());
+            abstract_level = matches!(current.as_str(), "abstract" | "摘要").then_some(level);
+        } else if let Some(t) = line.strip_prefix("Short title:") {
+            short_title = t.trim();
+        } else if let Some(k) = line.strip_prefix("Keywords:") {
+            kw += keywords(k);
+        } else if abstract_level.is_some() {
             summary.push_str(line);
             summary.push('\n');
         } else {
+            if current == "author summary" {
+                author_summary.push_str(line);
+                author_summary.push('\n');
+            }
             body.push_str(line);
             body.push('\n');
             if matches!(current.as_str(), "references" | "参考文献") && item.is_match(line) {
@@ -170,9 +254,19 @@ fn markdown(raw: &str) -> Value {
             .find(|line| !line.is_empty())
             .unwrap_or("")
     });
+    let images = re(r"!\[[^\]]*\]\([^)]+\)");
+    let figures = images.find_iter(raw).count();
+    let tables = raw
+        .lines()
+        .filter(|l| l.trim().starts_with('|') && l.trim().ends_with('|'))
+        .count()
+        / 2;
     json!({"title":title,"abstract":summary.trim(),"body":spaces(&body),"full_text":spaces(raw),
-        "sections":sections,"figures":re(r"!\[[^\]]*\]\([^)]+\)").find_iter(raw).count(),
-        "tables":raw.lines().filter(|l|l.trim().starts_with('|')&&l.trim().ends_with('|')).count()/2,
+        "short_title":short_title,"author_summary":author_summary,"ordered_sections":sections,
+        "abstract_citations":citations(&summary),"keywords":kw,
+        "abstract_graphics":images.find_iter(&summary).count(),"embedded_graphics":figures,
+        "abstract_headings":abstract_headings,"footnotes":re(r"\[\^[^\]]+\]").find_iter(raw).count(),
+        "sections":sections,"figures":figures,"tables":tables,"display_items":figures+tables,
         "references":references,"counting_method":"deterministic Markdown heading/plain-text extraction"})
 }
 pub(super) fn metrics(path: &Path, data: &[u8], refs: usize) -> Result<Value> {

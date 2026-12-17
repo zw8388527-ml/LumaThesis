@@ -4,11 +4,14 @@
 
 **QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
 
-## 0.5.1
+## 0.6.0
 
-[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.5.1-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
+[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.6.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
 
-- 0.5.1 修复 Windows 上期刊规则检查误报书目路径越界的问题。已经安装 0.5.0 的用户可直接通过更新频道升级。
+- [条件宏](TEX.md)支持嵌套分支、布尔开关、整数表达式与部分 ifthen 和 etoolbox 判断。稿件依赖、Word 正文与期刊预检按选中的分支处理。
+- [远程 Biber](BIBER.md)可按获准的 HTTPS 地址和 SHA-256 导入书目。导入后可离线编译、修订和恢复，附带[可复现实例](examples/remote-biber/)。
+- [初投稿件规范](VENUES.md)覆盖 PLOS One、PLOS Computational Biology 和 Scientific Reports。可导出期刊资料，并分别核对正文、上传材料和需要作者确认的项目。
+- [版式复核](JOURNAL.md)增加了对最终 TeX 日志的检查。IEEE 样稿指定 T1 Times 字族，Elsevier 样稿保留带日期的页脚并去除尾随空白。
 - [科研绘图](FIGURES.md)支持最多八个面板，按坐标自由摆放或跨行列组合数据图和节点示意图。组合图与单个面板均可导出 SVG、PDF 和 PNG。
 - [多文件 TeX](TEX.md)支持带参宏、嵌套宏、图件和路径展开。使用本地 Biber 处理 biblatex 书目，重建后可核对并撤回修订。
 - [期刊排版与审计](JOURNAL.md)附带 IEEEtran、elsarticle、acmart 和 article 四份示例配置。指定自己的模板和要求后，可排版到新目录，再逐项复查。

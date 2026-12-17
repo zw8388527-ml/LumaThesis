@@ -21,16 +21,18 @@ pub(super) struct Entry {
     pub kind: &'static str,
     pub bytes: Arc<[u8]>,
     pub digest: String,
+    snapshot: bool,
     pub links: Vec<Link>,
     pub expanded: String,
 }
 
 impl Entry {
     fn editable(&self) -> bool {
-        matches!(
-            self.kind,
-            "main" | "tex" | "bibliography" | "class" | "package"
-        )
+        !self.snapshot
+            && matches!(
+                self.kind,
+                "main" | "tex" | "bibliography" | "class" | "package"
+            )
     }
 }
 
@@ -170,11 +172,14 @@ impl Scan<'_> {
                 .with_context(|| format!("parse {key}"))?;
         }
         self.active.remove(&folded);
+        let digest = hash(&data);
+        let snapshot = kind == "bibliography" && crate::remote_bib::snapshot(path, &digest)?;
         self.files.insert(
             key.clone(),
             Entry {
                 kind,
-                digest: hash(&data),
+                digest,
+                snapshot,
                 bytes: data,
                 links,
                 expanded,
