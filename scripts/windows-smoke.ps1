@@ -89,6 +89,7 @@ try {
         $pin = (Get-FileHash -LiteralPath $channel -Algorithm SHA256).Hash.ToLowerInvariant()
         $check = Invoke-QuillTraceJson $Exe @('plugin','verify-update','--channel',$channel,'--sha256',$pin)
         if ($check.status -ne 'verified') { throw 'Unverified distribution' }
+        if ($check.signature.verified -ne $true -or $check.signature.algorithm -ne 'Ed25519') { throw 'Missing release signature' }
         $version = $check.release.version
         $shipped = Join-Path (Split-Path $channel -Parent) "QuillTrace-$version-windows-x64.zip"
         if ((Get-FileHash -LiteralPath $shipped -Algorithm SHA256).Hash -ne $check.release.sha256) { throw 'Wrong distribution hash' }

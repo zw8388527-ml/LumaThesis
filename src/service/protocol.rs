@@ -320,6 +320,42 @@ fn catalog(reviewer: bool) -> Vec<Value> {
         object(json!({"request":apply}), &["request"]),
         false,
     );
+    let job_id = json!({"type":"string","pattern":"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$"});
+    let job = object(
+        json!({"job_id": job_id,"config":{"type":"object","required":["figures"],"description":"FigMirror config with project-relative sources and figure definitions. See FIGURES.md."}}),
+        &["job_id", "config"],
+    );
+    let generate = object(
+        json!({"task_id":id,"command_id":id,"expected_version":number,"payload":job}),
+        &["task_id", "command_id", "expected_version", "payload"],
+    );
+    add(
+        &mut tools,
+        "paperspine_generate_figures",
+        "Draw and rank local figure candidates in a new paper subdirectory. Does not approve or alter the manuscript.",
+        object(json!({"request":generate}), &["request"]),
+        false,
+    );
+    add(
+        &mut tools,
+        "paperspine_rank_figures",
+        "Recompute the ranking and check source bindings for a task figure job.",
+        object(
+            json!({"task_id":id,"job_id":job_id}),
+            &["task_id", "job_id"],
+        ),
+        true,
+    );
+    add(
+        &mut tools,
+        "paperspine_audit_journal",
+        "Check journal rules against task files. Use workspace-relative paths under paper/.",
+        object(
+            json!({"task_id":id,"profile":string,"manuscript":string,"phase":{"enum":["writing","final"],"default":"writing"},"plan":string,"rendered_pdf":string}),
+            &["task_id", "profile", "manuscript"],
+        ),
+        true,
+    );
     tools.extend(kernel::tools());
     tools.extend(legacy_api::tools());
     for tool in &mut tools {
@@ -366,7 +402,7 @@ fn resource(s: &Service, uri: &str) -> Result<Value> {
         ],
         "materials" => &["material_grants", "inventory"],
         "evidence" => &["evidence_links"],
-        "manuscript" => &["artifacts", "feedback"],
+        "manuscript" => &["artifacts", "feedback", "last_figure_job"],
         "review" => &["reviews", "findings"],
         "delivery" => &["delivery", "readiness"],
         _ => bail!("unknown resource"),

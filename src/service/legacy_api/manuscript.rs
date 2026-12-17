@@ -1,4 +1,8 @@
+mod build;
+mod project;
 use super::*;
+use crate::tex_syntax as syntax;
+use project::Project;
 use regex::Regex;
 use std::{
     collections::HashSet,
@@ -19,22 +23,24 @@ struct Sections<'a> {
     ending: &'a str,
     front: &'a str,
     items: Vec<Value>,
+    untitled: bool,
 }
 
 fn parse(text: &str) -> Result<Sections<'_>> {
+    let clean = syntax::visible(text)?;
     let begin = Regex::new(r"\\begin\s*\{document\}")?
-        .find(text)
+        .find(&clean)
         .context("missing document start")?
         .end();
     let end = Regex::new(r"\\end\s*\{document\}")?
-        .find_iter(text)
+        .find_iter(&clean)
         .last()
         .context("missing document end")?
         .start();
     ensure!(begin < end, "invalid document");
     let body = &text[begin..end];
     let re = Regex::new(r"(?m)^[ \t]*\\section(\*?)\s*\{([^{}\r\n]+)\}")?;
-    let parts = re.captures_iter(body).collect::<Vec<_>>();
+    let parts = re.captures_iter(&clean[begin..end]).collect::<Vec<_>>();
     let mut items = Vec::new();
     let mut front = "";
     if parts.is_empty() {
@@ -55,6 +61,7 @@ fn parse(text: &str) -> Result<Sections<'_>> {
         ending: &text[end..],
         front,
         items,
+        untitled: parts.is_empty(),
     })
 }
 fn render(parsed: &Sections<'_>, p: &Value) -> Result<Vec<u8>> {
@@ -89,87 +96,20 @@ fn render(parsed: &Sections<'_>, p: &Value) -> Result<Vec<u8>> {
             Some(Value::Bool(false)) | None => "",
             _ => bail!("starred must be boolean"),
         };
-        text.push_str(&format!("\\section{star}{{{title}}}\n{body}\n\n"));
+        if parsed.untitled && sections.len() == 1 && title == "正文" && star.is_empty() {
+            text.push_str(&format!("{body}\n\n"));
+        } else {
+            text.push_str(&format!("\\section{star}{{{title}}}\n{body}\n\n"));
+        }
     }
     ensure!(
-        !text.contains("\\end{document}"),
+        !syntax::visible(&text)?.contains("\\end{document}"),
         "body must not end the document"
     );
     text.push_str(parsed.ending.trim_end());
     text.push('\n');
     ensure!(text.len() as u64 <= MAX_TEX, "manuscript too large");
     Ok(text.into_bytes())
-}
-fn tool(dir: &Path, name: &str, args: &[&str]) -> Result<()> {
-    let mut child = Command::new(name)
-        .args(args)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .with_context(|| format!("install a local {name} for this output"))?;
-    let start = Instant::now();
-    loop {
-        if let Some(status) = child.try_wait()? {
-            ensure!(
-                status.success(),
-                "{name} rebuild failed ({status}); verify the local toolchain and source"
-            );
-            return Ok(());
-        }
-        if start.elapsed() > Duration::from_secs(90) {
-            let _ = child.kill();
-            let _ = child.wait();
-            bail!("{name} timed out")
-        }
-        std::thread::sleep(Duration::from_millis(60));
-    }
-}
-fn compile(j: &Job, m: &Manuscript, candidate: &[u8]) -> Result<Vec<(usize, Vec<u8>)>> {
-    let tmp = tempfile::tempdir()?;
-    let dir = tmp.path().canonicalize()?;
-    fs::write(dir.join("main.tex"), candidate)?;
-    let mut artifacts = Vec::new();
-    if m.pdf {
-        let engine = j.job["manuscript"]["pdf_engine"].as_str().unwrap_or("auto");
-        ensure!(
-            matches!(engine, "auto" | "tectonic"),
-            "controlled builds require pdf_engine=auto or tectonic"
-        );
-        tool(
-            &dir,
-            "tectonic",
-            &["--untrusted", "--only-cached", "main.tex"],
-        )?;
-        let bytes = read(&dir, &dir.join("main.pdf"), 128 << 20)?;
-        ensure!(bytes.starts_with(b"%PDF-"), "invalid rebuilt PDF");
-        artifacts.push((1, bytes));
-    }
-    if m.word {
-        tool(
-            &dir,
-            "pandoc",
-            &[
-                "--sandbox",
-                "-f",
-                "latex",
-                "-t",
-                "docx",
-                "main.tex",
-                "-o",
-                "main.docx",
-            ],
-        )?;
-        let bytes = read(&dir, &dir.join("main.docx"), 128 << 20)?;
-        let mut doc = zip::ZipArchive::new(std::io::Cursor::new(&bytes))?;
-        ensure!(
-            doc.by_name("word/document.xml").is_ok(),
-            "invalid rebuilt DOCX"
-        );
-        artifacts.push((2, bytes));
-    }
-    Ok(artifacts)
 }
 impl Job {
     fn locations(&self) -> Result<Manuscript> {
@@ -210,9 +150,12 @@ impl Job {
                 .unwrap_or(config["word_output"] != "none"),
         })
     }
-    fn hashes(&self, m: &Manuscript) -> Result<Value> {
-        let mut map = json!({});
-        for (key, p) in HASHES.iter().zip(&m.paths) {
+    fn hashes(&self, m: &Manuscript, project: &Project) -> Result<Value> {
+        let mut map = json!({"source_sha256":project.files[&project.main].digest});
+        if project.files.len() > 1 {
+            map["project_sha256"] = json!(project.digest);
+        }
+        for (key, p) in HASHES.iter().zip(&m.paths).skip(1) {
             map[*key] = self.sha(p)?;
         }
         Ok(map)
@@ -267,21 +210,51 @@ impl Job {
     fn inspect(&self, t: &Value) -> Result<Value> {
         ensure!(canonical(t), "not yet canonical_paper_ready");
         let m = self.locations()?;
-        let source = read(&self.root, &m.paths[0], MAX_TEX)?;
-        let sections = parse(std::str::from_utf8(&source)?)?;
-        let hashes = self.hashes(&m)?;
-        ensure!(hashes["source_sha256"] == hash(&source), "source changed");
+        let project = Project::load(self, &m)?;
+        self.inspect_project(t, &m, &project)
+    }
+    fn inspect_project(&self, t: &Value, m: &Manuscript, project: &Project) -> Result<Value> {
+        let sections = parse(std::str::from_utf8(project.source())?)?;
+        let hashes = self.hashes(m, project)?;
         let mut revision = t["context"]["manuscript_revision"].clone();
         if !revision.is_object() {
-            revision = json!({"revision_id":format!("baseline-{}",&hash(&source)[..12]),"status":"awaiting_confirmation","before_hashes":hashes,"current_hashes":hashes,"history":[]});
+            let digest = if project.files.len() > 1 {
+                &project.digest
+            } else {
+                &project.files[&project.main].digest
+            };
+            revision = json!({"revision_id":format!("baseline-{}",&digest[..12]),"status":"awaiting_confirmation","before_hashes":hashes,"current_hashes":hashes,"history":[]});
         }
-        let gates = self.gates(revision["invalidated_at_ns"].as_u64().unwrap_or(0))?;
+        // Before the first revision there is no persisted digest. Do not let a
+        // changed chapter or figure inherit an earlier gate or product.
+        let mut newest = 0;
+        if project.files.len() > 1 {
+            for name in project.files.keys() {
+                let modified = file(&self.root, &self.root.join(name))?
+                    .metadata()?
+                    .modified()?;
+                newest = newest.max(modified.duration_since(UNIX_EPOCH)?.as_nanos() as u64);
+            }
+        }
+        let since = revision["invalidated_at_ns"]
+            .as_u64()
+            .unwrap_or(0)
+            .max(newest);
+        let gates = self.gates(since)?;
         let valid = gates
             .as_object()
             .is_some_and(|o| o.values().all(|v| v["status"] == "valid"));
         let pdf = hashes["pdf_sha256"].is_string();
         let word = hashes["word_sha256"].is_string();
-        let since = revision["invalidated_at_ns"].as_u64().unwrap_or(0);
+        let fresh = |exists: bool, path: &Path| -> Result<bool> {
+            if !exists || newest == 0 {
+                return Ok(exists);
+            }
+            let modified = file(&self.root, path)?.metadata()?.modified()?;
+            Ok(modified.duration_since(UNIX_EPOCH)?.as_nanos() >= newest as u128)
+        };
+        let pdf_current = fresh(pdf, &m.paths[1])?;
+        let word_current = fresh(word, &m.paths[2])?;
         let mut progress_fresh = since == 0;
         if since > 0 {
             for name in [
@@ -300,8 +273,8 @@ impl Job {
         }
         let can = valid
             && progress_fresh
-            && (pdf || !m.pdf)
-            && (word || !m.word)
+            && (pdf_current || !m.pdf)
+            && (word_current || !m.word)
             && workflow::ready(&self.progress(t)?)
             && revision["current_hashes"] == hashes
             && !rows(t, "issues").iter().any(|v| v["status"] == "open");
@@ -312,8 +285,8 @@ impl Job {
             && revision["gate_receipts"] == gates;
         Ok(
             json!({"available":true,"editing_contract":"canonical-source-sections; PDF is preview-only",
-            "source_file":m.paths[0],"pdf_file":m.paths[1],"word_file":m.paths[2],"front_matter":sections.front,"sections":sections.items,
-            "products":{"pdf":{"required":m.pdf,"exists":pdf},"word":{"required":m.word,"exists":word}},"hashes":hashes,"revision":revision,
+            "source_file":m.paths[0],"pdf_file":m.paths[1],"word_file":m.paths[2],"front_matter":sections.front,"sections":sections.items,"project":project.status(),
+            "products":{"pdf":{"required":m.pdf,"exists":pdf,"fresh":pdf_current},"word":{"required":m.word,"exists":word,"fresh":word_current}},"hashes":hashes,"revision":revision,
             "gates":gates,"gates_valid":valid,"progress_fresh":progress_fresh,"can_confirm":can,"confirmed_current":confirmed}),
         )
     }
@@ -322,9 +295,11 @@ impl Job {
             !rows(t, "issues").iter().any(|i| i["status"] == "open"),
             "resolve issues first"
         );
-        let current = self.inspect(t)?;
-        let before = &current["hashes"];
+        ensure!(canonical(t), "not yet canonical_paper_ready");
         let m = self.locations()?;
+        let project = Project::load(self, &m)?;
+        let current = self.inspect_project(t, &m, &project)?;
+        let before = &current["hashes"];
         let restore = op == "restore_manuscript_revision";
         let id = format!(
             "{}-{}",
@@ -334,45 +309,34 @@ impl Job {
         let dest = m.revisions.join(&id);
         ensure!(!dest.try_exists()?, "backup already exists");
         let backup = dest.join("before");
-        let candidate = if restore {
-            let old = identifier(field(p, "revision_id")?)?;
-            let folder = scoped(&m.revisions, old)?;
-            let receipt = self.json(&folder.join("rebuild-receipt.json"))?;
-            let bytes = read(
-                &self.root,
-                &folder
-                    .join("before")
-                    .join(m.paths[0].strip_prefix(&self.root)?),
-                MAX_TEX,
-            )?;
+        if restore && project.files.len() > 1 {
             ensure!(
-                receipt["revision_id"] == old
-                    && receipt["before_hashes"]["source_sha256"] == hash(&bytes),
-                "backup hash mismatch"
+                current["revision"]["current_hashes"] == *before
+                    || p["base_project_sha256"] == project.digest,
+                "project changed since last revision"
             );
-            parse(std::str::from_utf8(&bytes)?)?;
-            bytes
-        } else {
-            let bytes = read(&self.root, &m.paths[0], MAX_TEX)?;
-            ensure!(
-                p["base_source_sha256"] == before["source_sha256"]
-                    && p["base_source_sha256"] == hash(&bytes),
-                "base_source_sha256 mismatch"
-            );
-            render(&parse(std::str::from_utf8(&bytes)?)?, p)?
-        };
-        for (key, path) in HASHES.iter().zip(&m.paths) {
+        }
+        let candidate = project.candidate(self, &m, p, restore)?;
+        project.save(self, &backup)?;
+        for (key, path) in HASHES.iter().zip(&m.paths).skip(1) {
             if before[*key].is_string() {
                 let data = read(&self.root, path, 128 << 20)?;
                 ensure!(hash(&data) == before[*key], "file changed during backup");
                 self.write(&backup.join(path.strip_prefix(&self.root)?), data)?;
             }
         }
-        self.write(&dest.join("candidate/main.tex"), &candidate)?;
-        let mut products = match compile(self, &m, &candidate) {
+        let staged = dest.join("candidate");
+        if candidate.files.len() == 1 {
+            self.write(&staged.join("main.tex"), candidate.source())?;
+        } else {
+            candidate.save(self, &staged)?;
+        }
+        let products = match candidate.compile(self, &m) {
             Ok(v) => v,
             Err(e) => {
-                self.save(&dest.join("rebuild-failure.json"),&json!({"revision_id":id,"status":"BLOCKED","before_hashes":before,"current_hashes":self.hashes(&m)?,"error":e.to_string()}))?;
+                self.save(&dest.join("rebuild-failure.json"),&json!({"revision_id":id,"status":"BLOCKED",
+                    "before_hashes":before,"current_hashes":self.hashes(&m,&Project::load(self,&m)?)?,
+                    "candidate_project":candidate.manifest(),"error":e.to_string()}))?;
                 bail!(
                     "rebuild failed; original products retained. See {}: {e}",
                     dest.display()
@@ -380,38 +344,66 @@ impl Job {
             }
         };
         ensure!(
-            self.hashes(&m)? == *before,
-            "products changed during rebuild"
+            self.hashes(&m, &Project::load(self, &m)?)? == *before,
+            "project or products changed during rebuild"
         );
-        products.push((0, candidate));
-        let receipt_path = dest.join("rebuild-receipt.json");
-        let apply = || -> Result<Value> {
-            for (idx, data) in &products {
-                self.write(&m.paths[*idx], data)?;
+        let mut changes = Vec::new();
+        for (name, entry) in &candidate.files {
+            let prev = &project.files[name];
+            if entry.digest != prev.digest {
+                changes.push((
+                    self.root.join(name),
+                    entry.bytes.as_ref(),
+                    Some(prev.digest.as_str()),
+                ));
             }
-            let after = self.hashes(&m)?;
+        }
+        for (idx, data) in &products {
+            changes.push((
+                m.paths[*idx].clone(),
+                data.as_slice(),
+                before[HASHES[*idx]].as_str(),
+            ));
+        }
+        let receipt_path = dest.join("rebuild-receipt.json");
+        let mut promoted = 0;
+        let mut apply = || -> Result<Value> {
+            for (path, data, old) in &changes {
+                ensure!(
+                    self.sha(path)?.as_str() == *old,
+                    "file changed during promotion"
+                );
+                self.write(path, data)?;
+                promoted += 1;
+            }
+            let actual = Project::load(self, &m)?;
+            ensure!(
+                actual.digest == candidate.digest,
+                "promoted project mismatch"
+            );
+            let after = self.hashes(&m, &actual)?;
             for (idx, data) in &products {
                 ensure!(after[HASHES[*idx]] == hash(data), "promoted file mismatch");
             }
             self.save(&receipt_path,&json!({"contract":"paperspine5.manuscript-rebuild","version":"1.0","revision_id":id,"rebuilt_at":stamp(),
-                "before_hashes":before,"after_hashes":after,"build":{"pdf":m.pdf,"word":m.word}}))?;
+                "before_hashes":before,"after_hashes":after,"before_project":project.manifest(),"after_project":candidate.manifest(),
+                "build":{"pdf":m.pdf,"word":m.word,"pdf_engine":m.pdf.then_some("tectonic"),"word_engine":m.word.then_some("pandoc")}}))?;
             Ok(after)
         };
         let after = match apply() {
             Ok(v) => v,
             Err(e) => {
-                for (i, staged) in products.iter().rev() {
-                    let path = &m.paths[*i];
+                for (path, staged, old) in changes[..promoted].iter().rev() {
                     if self.sha(path)? != hash(staged) {
                         continue;
                     }
-                    if before[HASHES[*i]].is_string() {
+                    if let Some(digest) = old {
                         let bytes = read(
                             &self.root,
                             &backup.join(path.strip_prefix(&self.root)?),
                             128 << 20,
                         )?;
-                        ensure!(hash(&bytes) == before[HASHES[*i]], "backup altered");
+                        ensure!(hash(&bytes) == *digest, "backup altered");
                         self.write(path, bytes)?;
                     } else {
                         fs::remove_file(path)?;

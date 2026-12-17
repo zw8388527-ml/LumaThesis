@@ -212,6 +212,77 @@ impl Job {
         }
         Ok(requests)
     }
+    fn drawing_config(&self, requests: &Value) -> Value {
+        let mut cfg = self.job["figure"].clone();
+        cfg["project_id"] = requests["paper_id"].clone();
+        cfg["figures"] = json!(
+            rows(requests, "figures")
+                .iter()
+                .filter(|f| f["decision"] != "keep" && f["publication_role"] != "omit")
+                .collect::<Vec<_>>()
+        );
+        cfg
+    }
+
+    // External candidates keep the legacy review contract. Native figures also
+    // require their original data, editable source and all exports to match.
+    fn check_generated(&self, t: &Value, requests: &Value, assets: &[Value]) -> Result<()> {
+        let mut ranking = None;
+        for asset in assets {
+            let id = field(asset, "figure_id")?;
+            let choice = field(asset, "selected_candidate")?;
+            if choice == "existing" {
+                continue;
+            }
+            let key = format!("{id}/{choice}");
+            let pinned = &t["context"]["figmirror"]["generated"][&key];
+            if pinned.is_null() {
+                continue;
+            }
+            let manifest = self
+                .figures
+                .join("candidates")
+                .join(id)
+                .join(choice)
+                .join("candidate.json");
+            ensure!(
+                self.sha(&manifest)? == *pinned,
+                "generated manifest changed for {key}"
+            );
+            if ranking.is_none() {
+                ranking = Some(crate::figmirror::rank(
+                    &self.root,
+                    &self.figures,
+                    &self.drawing_config(requests),
+                )?);
+            }
+            let report = ranking.as_ref().context("missing rank")?;
+            let result = rows(report, "figures")
+                .iter()
+                .find(|v| v["figure_id"] == id)
+                .and_then(|v| {
+                    rows(v, "candidates")
+                        .iter()
+                        .find(|c| c["candidate_id"] == choice)
+                })
+                .context("unknown generated candidate")?;
+            ensure!(
+                result["status"] == "PASS",
+                "{key} failed source or quality checks: {}",
+                result["failures"]
+            );
+            let name = Path::new(field(asset, "source")?)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .context("invalid figure file")?;
+            ensure!(
+                result["exports_sha256"][name] == asset["sha256"],
+                "generated candidate changed for {key}"
+            );
+        }
+        Ok(())
+    }
+
     fn selected(&self, fig: &Value, candidate: &str) -> Result<PathBuf> {
         if candidate == "existing" {
             ensure!(
@@ -378,6 +449,19 @@ impl Job {
             };
             let mut plan = Vec::new();
             let mut missing = Vec::new();
+            let config = self.drawing_config(&requests);
+            if !rows(&config, "figures").is_empty() {
+                t["context"]["figmirror"] = match crate::figmirror::prepare_handoff(
+                    &self.root,
+                    &self.figures,
+                    &config,
+                ) {
+                    Ok(result) => {
+                        json!({"ranking":self.figures.join("ranking.json"),"decision":result["decision"],"deferred":result["deferred"],"generated":{}})
+                    }
+                    Err(e) => json!({"generation_error":format!("{e:#}"),"generated":{}}),
+                };
+            }
             for fig in rows(&requests, "figures")
                 .iter()
                 .filter(|f| f["decision"] != "keep" && f["publication_role"] != "omit")
@@ -390,8 +474,15 @@ impl Job {
                         "authoring_report.json",
                         "panel_manifest.json",
                     ] {
-                        if self.optional(&base.join(name))?.is_null() {
-                            missing.push(base.join(name));
+                        let path = base.join(name);
+                        let file = self.optional(&path)?;
+                        if file.is_null() {
+                            missing.push(path);
+                        } else if name == "candidate.json"
+                            && file["engine"] == crate::figmirror::ENGINE
+                        {
+                            t["context"]["figmirror"]["generated"][format!("{id}/{candidate}")] =
+                                self.sha(&path)?;
                         }
                     }
                     if self.selected(fig, candidate).is_err() {
@@ -501,6 +592,7 @@ impl Job {
                 let p = &normalized;
                 let requests = self.handoff()?;
                 let assets = self.selection(&requests, p)?;
+                self.check_generated(t, &requests, &assets)?;
                 let evidence =
                     json!({"figures":assets,"request_sha256":hash(requests.to_string())});
                 if let Some(prompt) = self.approval(s, t, op, p, &evidence)? {

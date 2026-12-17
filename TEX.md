@@ -1,0 +1,128 @@
+# 多文件 LaTeX 稿件修订
+
+旧版 1.0 文件任务进入 `canonical_paper_ready` 等成稿阶段后，可以通过 [原有四个稿件工具](LEGACY_API.md) 读取、修订、恢复和确认整套文稿。MCP 和 `quilltrace host` 使用同一实现。开始前请备份原目录，选择可信的本地任务和编译工具，把服务配置目录放在项目之外。
+
+## 工程和工具
+
+以下示例的 `--legacy-root` 为 `./job`，`integration_job.json` 中 `project_root` 为 `.`，`paper.output_dir` 为 `out`。目录如下。
+
+```text
+job/
+  integration_job.json
+  integration_state.json
+  out/
+    refs/sample.bib
+    final_paper/
+      demo.tex
+      sample.cls
+      local.sty
+      parts/intro.tex
+      parts/detail.tex
+      figures/result.png
+```
+
+在任务的 `manuscript` 对象中声明主稿和所需产品。默认主稿取 `assembly.main_tex` 或 `out/final_paper/main.tex`。只维护源文件时可将两个 `require_*` 设为 `false`，已有产品将保持原样。
+
+```json
+{
+  "source_file": "out/final_paper/demo.tex",
+  "require_pdf": true,
+  "require_word": true,
+  "pdf_engine": "tectonic",
+  "pdf_file": "out/final_paper/paper.pdf",
+  "word_file": "out/final_paper/paper.docx"
+}
+```
+
+例如，`sample.cls` 可以加载 `article`，`local.sty` 定义文稿宏。主稿可使用下面的结构。
+
+```tex
+\documentclass{sample}
+\usepackage{local,graphicx}
+\graphicspath{{figures/}}
+\begin{document}
+\input{parts/intro}
+\include{parts/detail}
+\includegraphics[width=5cm]{result}
+\cite{john}
+\bibliographystyle{plain}
+\bibliography{../refs/sample}
+\end{document}
+```
+
+| 所需产品 | 本机依赖与处理方式 |
+| --- | --- |
+| PDF | 在 PATH 中提供 Tectonic。`auto` 和 `tectonic` 使用 `--untrusted --only-cached`，构建前需要备好宏包、字体和 BibTeX 样式缓存。临时目录保留工程相对路径。 |
+| Word | 在 PATH 中提供支持 `--sandbox` 的 Pandoc。Rust 展开被引用的正文，将本地 BibTeX 交给 `--citeproc`，把 PNG/JPEG 编为内嵌数据，并检查 DOCX 媒体哈希。 |
+| Word 中嵌入 PDF 插图 | 另需 Poppler 的 `pdftoppm`。按 `\includegraphics[page=2]{...}` 指定的页码渲染为 PNG，默认第 1 页，最长边 2048 像素。原 PDF 文件不变。 |
+
+## 读取和保存
+
+```sh
+quilltrace host --profile-root ./profile --legacy-root ./job paperspine5_manuscript_status --arguments '{"job_path":"integration_job.json"}'
+```
+
+PowerShell 或参数较长时，也可将 JSON 写入 UTF-8 文件，用 `--arguments-file request.json` 传入。接口返回 `available=false` 时请先检查 `reason`。可读时，`project.root_file` 和 `project.files[].path` 都是相对 `project_root` 的路径，分隔符统一为 `/`。清单列出各文件的 `kind`、`size`、`sha256` 和 `editable`。多文件工程还在总计 2 MiB 范围内提供可编辑文件的 UTF-8 `content`，其余内容请从本地原稿读取。
+
+`hashes.source_sha256` 只覆盖主稿。多文件工程还返回 `hashes.project_sha256`，它覆盖按路径排序的文件清单及各项内容哈希。请把两个哈希都带回保存请求。单文件稿件仍接受只包含 `base_source_sha256` 和 `sections` 的旧请求。
+
+以下示例将 `parts/detail.tex` 替换为给出的完整文本。请将三个占位符换成刚读取的哈希，保存到 `request.json`。
+
+```json
+{
+  "job_path": "integration_job.json",
+  "revision": {
+    "base_source_sha256": "<hashes.source_sha256>",
+    "base_project_sha256": "<hashes.project_sha256>",
+    "files": [
+      {
+        "path": "out/final_paper/parts/detail.tex",
+        "base_sha256": "<该文件的 sha256>",
+        "content": "\\section{Details}\nRevised text.\n"
+      }
+    ]
+  }
+}
+```
+
+```sh
+quilltrace host --profile-root ./profile --legacy-root ./job paperspine5_save_manuscript_revision --arguments-file request.json
+```
+
+- `files` 可一次替换多份清单中 `editable=true` 的文件，包括子稿、主稿、本地类、宏包和文献库。图片与 BibTeX 样式只读。
+- `sections` 和 `front_matter` 编辑主稿原有的顶层章节。它们可以与子文件编辑合用。若通过 `files` 替换主稿，请省略 `sections`。无标题主稿回传默认“正文”时会保留无标题结构。
+- 同一次修订不能添加、移除或重命名依赖。目录结构需要变化时，请先单独整理本地项目，再重新读取状态。任何源稿、图件或样式的内容变化都会改变项目哈希。
+- 如需同时防止任务状态被其他客户端修改，可在请求顶层附上 `expected_version`，其值取 `paperspine5_status` 的 `state.task_version`。
+
+## 失败、恢复和确认
+
+程序在 `out/manuscript_revisions/<修订编号>/` 下保存 `before/`、`candidate/` 和构建记录。任务可通过 `manuscript.revision_dir` 改变位置。备份包含引用到的全部源文件、依赖及已存在的产品。所需构建全部成功并重新核对原稿哈希后，程序才会逐个替换文件。编译失败会保留原稿及产品，并写入 `rebuild-failure.json`。修复依赖或候选稿后请基于新状态再次提交。替换过程中发生错误时会尝试从备份回滚已替换文件。多文件替换不能保证在断电或进程被强制终止时整体完成。
+
+保存结果中的 `manuscript.revision.revision_id` 用于恢复到该次修改之前。调用 `paperspine5_restore_manuscript_revision` 时传入以下参数。
+
+```json
+{
+  "job_path": "integration_job.json",
+  "request": {"revision_id": "<要撤回的修订编号>"}
+}
+```
+
+恢复会核对 `rebuild-receipt.json`、备份哈希及当前依赖，重新编译产品并创建一次新的修订。只读图件变化时需要先恢复对应原文件。若其他人改过可编辑源稿，默认拒绝覆盖，请先核对工作区。如确定要覆盖这些修改，可在 `request` 中带上当前的 `base_project_sha256`。不要把任务目录内的本地哈希记录当作可防止恶意篡改的数字签名。
+
+每次修订或恢复都会使旧审核失效。刷新四组回执与进度报告后，使用最新的 `revision_id` 和完整 `hashes` 调用 `paperspine5_confirm_manuscript_revision`，并在本机 Web 中完成人工确认。多文件工程还会比对最新输入和各项产品、回执、进度文件的修改时间。
+
+## 支持范围
+
+- 可识别静态 `\input`、`\include`、`\subfile`、`\documentclass`、`\LoadClass`、`\usepackage`、`\RequirePackage`、`\bibliography`、`\addbibresource`、`\bibliographystyle`、`\graphicspath` 与 `\includegraphics`。普通相对路径以主稿所在目录为基准，允许在项目范围内使用 `../`。内置宏包和系统类由本地 TeX 缓存提供。
+- Word 可以提取本地类与样式中的简单 `\newcommand` 等定义。复杂排版、条件分支、动态路径、嵌套标题、依赖 Biber 或专用脚本的流程仍可能失败或与 PDF 不同。请复核输出中的公式、图注和引文。暂未启用 `latexmk`、`xelatex`、`pdflatex` 或项目自定义构建脚本。
+- 扫描会跳过注释和常见逐字环境，拒绝循环引用、链接、越界路径和直接文件写入、外部命令等指令。静态扫描无法理解所有 TeX 宏，编译器的受限模式也无法代替系统级隔离。请勿对来源不明的文件启用编译。
+- 限制为每个工程 512 个文件、32 层嵌套、4096 个引用、总计 128 MiB。单个文本文件最多 8 MiB，单个图件最多 64 MiB。单次外部工具调用超时为 90 秒。
+
+## 本地复核
+
+常规测试在没有 TeX 环境的机器上也能运行。真实编译测试还需要已缓存宏包的 Tectonic、Pandoc、`pdftotext` 与 `pdftoppm`。它会回读两种产品，检查图件和文献，制造编译错误验证原稿保留，再恢复修订并回读。
+
+```sh
+cargo test --locked --test tex_project
+cargo test --locked --test tex_project -- --ignored
+```

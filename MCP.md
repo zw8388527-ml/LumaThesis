@@ -51,6 +51,7 @@ quilltrace host snapshot --profile-root ./profile --task-id demo
 | --- | --- |
 | 任务与历史 | `paperspine_open_task`、`paperspine_import_legacy_task`、`paperspine_list_tasks`、`paperspine_get_task`、`paperspine_list_task_events`、`paperspine_wait_for_task_change`、`paperspine_recover_operation` |
 | 资料与研究 | `paperspine_authorize_materials`、`paperspine_save_configuration`、`paperspine_commit_milestone`、`paperspine_bind_evidence` |
+| 绘图与投稿检查 | `paperspine_generate_figures`、`paperspine_rank_figures`、`paperspine_audit_journal` |
 | 选择与交付 | `paperspine_request_decision`、`paperspine_publish_artifact`、`paperspine_submit_review`、`paperspine_resolve_finding`、`paperspine_check_delivery`、`paperspine_prepare_delivery` |
 | 阶段管理 | `paperspine_get_runner_snapshot` 和 `paperspine_runner_` 下的 bootstrap、materials、resume、answer_issue、academic_answer、confirm_contribution、figure_candidates、final_mappings |
 | 较早的宿主 | `paperspine5_health`、`paperspine5_create_task`、`paperspine5_import_legacy_task`、`paperspine5_get_task`、`paperspine5_list_tasks`、`paperspine5_readiness`、`paperspine5_list_artifacts`、工作台启停和部分 Runner 别名 |
@@ -83,3 +84,18 @@ MCP 资源模板为 `paperspine://tasks/{task_id}/{view}`。`view` 支持 summar
 `paperspine_apply_delegation` 需传入 request，其 payload 含 grant_id、decision_id、option_id 和 reason。服务核对材料快照、有效期、允许的类别及选项，记录来源为 `delegated_local_test`。支持研究动机、贡献、本地目标边界、保留或修改图件及省略图件。作者事实、投稿和外部操作不在委托范围内。独立的图件补充决策仍需要 Web 处理。
 
 协议结构提取自 [PaperSpine V6 Web 插件](https://github.com/WUBING2023/PaperSpine/releases/tag/v6.0.0-beta.2) 的公开合同。保留 [MIT 许可](LICENSE)。
+
+## 在任务中绘图及审计
+
+先用 `paperspine_get_task` 读取 `workspace_root` 和最新 `task_version`。将含 `split,baseline,treatment` 表头的数据置于该工作区的 `paper/pairs.csv`。下面给出 `paperspine_generate_figures` 的参数示例。绘图属于写操作，命令重放和版本冲突遵循任务约定。给新一轮配置分配不同的 `job_id`。
+
+```json
+{"request":{"task_id":"demo","expected_version":1,"command_id":"draw-1","payload":{
+  "job_id":"trial","config":{"candidate_count":3,"review_mode":"manual","figures":[
+    {"figure_id":"F1","figure_kind":"data","source_data":["paper/pairs.csv"],"x":"split","y":["baseline","treatment"],"title":"Split comparison"}
+  ]}}}}
+```
+
+返回的任务包含 `last_figure_job`。完整报告位于 `paper/figure-candidates/job-trial/ranking.json`。可用 `paperspine_rank_figures` 传入 `{"task_id":"demo","job_id":"trial"}` 从当前数据和产物重新计算排名，详情见 [FigMirror](FIGURES.md)。该操作只读。选中候选不会自动通过论文审核。
+
+`paperspine_audit_journal` 接受 `{"task_id":"demo","profile":"paper/journal.json","manuscript":"paper/main.tex","phase":"writing"}`。终稿检查可指定 `"phase":"final"` 并提供 `plan`，页数检查可传 `rendered_pdf`。输入均须位于此工作区的 `paper/` 下。读取返回的 `status` 和问题列表判断是否需要修改，详见[期刊审计](JOURNAL.md)。

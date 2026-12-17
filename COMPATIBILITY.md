@@ -10,17 +10,19 @@
 | 材料、分析与图表 | `material-inventory` 和 `reference-inventory` 处理本地文件。新增配对分析和可编辑 SVG。实验设计及其他统计模型由科研人员或宿主完成。 |
 | 参考写作与作者语言 | `followwriting` 检查逐段证据，`revision-audit` 计算改动，`author-voice-check` 检查语言和授权记录。相似度与自然语言规则可能与上游不同。 |
 | 引文 | `citation-bank-check`、`citation-quality-audit`、`citation-verification-en` 支持本地元数据审计和可选 Crossref 核验。离线检查不会冒充联网查证，真实接口响应仍需复核。 |
+| 自动绘图 | [FigMirror](FIGURES.md) 生成、校验并排名数据图和示意图。自动选择受证据与阈值约束，无法替代人工视觉审稿。 |
+| 期刊 | [期刊审计](JOURNAL.md) 支持规则、投稿包、返修和转投检查。使用提供的刊物资料，不自动获取最新投稿政策。 |
 | 图表 | `figure-story-check`、`figure-reference-check`、`preserve-figure-revision` 处理声明、来源和历史。几何检查读取静态 SVG，未执行上游 Matplotlib 脚本与散点偏移检测。对照 PDF 使用 144 dpi 栅格化 PDF 输入，SVG 保留矢量。裁切不适合脱敏。 |
 | 审稿 | `results-validation-check` 和 `evidence-grounded-review` 验证可追溯性。人工与 AI 意见可做对齐及汇总。校验合规的 BLOCKED 记录本身也能成功，务必看 synthesis。 |
-| 稿件与交付 | `word-guard`、`latex-guard`、`manuscript-export`、`publication-surface-check` 支持正文及常见结构。复杂 TeX 宏、嵌套输入、Word 页眉页脚、模板专属表格修复和 PDF 链接仍需人工检查。 |
+| 稿件与交付 | `word-guard`、`latex-guard`、`manuscript-export`、`publication-surface-check` 支持正文及常见结构。[多文件 TeX](TEX.md) 支持静态依赖和嵌套输入。动态宏、Word 页眉页脚、模板专属表格修复和 PDF 链接仍需人工检查。 |
 | 视觉诊断 | `visual-readiness-check` 检查页面像素、图表资产和审阅记录。未逐项移植原版背景色检测。页眉页脚探针使用 Poppler 的单词边界，拒绝旋转页面。 |
 | 旧版检查 | `artifact-check` 识别上游旧输出目录，覆盖缺失项、阶段依赖、语言、部分内容及哈希。完整引文、作者语言和图表检查需单独执行。其他旧版工具见 `--help`。 |
 | 本地工作台 | 任务保存在独立的 `.quilltrace/task.json` 中。支持版本、反馈、下载和预览。保留原单篇工作方式。 |
 | 多任务工作台与 MCP | [Web](WEB.md) 和 [MCP](MCP.md) 共用新 SQLite 存储，支持版本并发、只读材料、选择、成果、审核、交付和部分阶段流程。已注册参考插件全部 34 个 paperspine5_ 工具名。任务字段、权限和历史记录仍有差异，见 [MCP 对照](MCP.md)。 |
-| Windows x64 | [本地插件](WINDOWS.md) 支持打包、安装、Codex 注册、诊断、固定 GitHub 频道在线更新、离线校验、回退及卸载。更新信任仓库与 HTTPS，尚无独立签名。 |
-| 自动研究 | [调度器](AGENT.md) 按任务推进、持久化、限时、暂停答复、取消、独立进程复核。使用 Codex 或本地程序。研究质量需复核，未移植全部原版提示词、宿主内部恢复策略或自动绘图排名。 |
+| Windows x64 | [本地插件](WINDOWS.md) 支持打包、安装、Codex 注册、诊断、固定 GitHub 频道在线更新、离线校验、回退及卸载。自动更新校验 HTTPS、[发布者 Ed25519 签名](SIGNING.md)和多层 SHA-256。手动首次安装需自行核对。 |
+| 自动研究 | [调度器](AGENT.md) 按任务推进、持久化、限时、暂停答复、取消、独立进程复核。使用 Codex 或本地程序。[在线实测](RESEARCH_QUALITY.md)只覆盖三个研究样例。提示词与宿主恢复策略仍有差异。 |
 | 旧数据库 | [迁移工具](MIGRATION.md) 读取支持的内核与事件库，导入校验过的成果和历史。旧授权、独立审核结论和可执行环境需重新确认。 |
-| 旧文件任务 | [兼容接口](LEGACY_API.md) 支持稿件和发布周期操作。复杂多文件工程、部分排版规则与 FigMirror 流程仍有差异。 |
+| 旧文件任务 | [兼容接口](LEGACY_API.md) 支持稿件和发布周期操作。可在隔离目录重建工程。期刊专属排版与编辑判断仍需复核。 |
 | 补充审计 | [八项旧版命令](LEGACY.md) 覆盖翻译、投稿、审阅与中文引文等场景。未覆盖全部 V5 脚本、官网、社区图谱和发布后台。 |
 
 ## 写作证据示例

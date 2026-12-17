@@ -46,7 +46,7 @@ fn reserved(part: &str) -> bool {
             )
         })
 }
-fn relative_path(s: &str) -> Result<()> {
+pub(crate) fn relative_path(s: &str) -> Result<()> {
     ensure!(
         !s.contains(['\\', ':'])
             && !s.chars().any(char::is_control)
@@ -59,7 +59,7 @@ fn relative_path(s: &str) -> Result<()> {
     );
     Ok(())
 }
-pub(super) fn open(root: &Path, relative: &str) -> Result<fs::File> {
+pub(crate) fn open(root: &Path, relative: &str) -> Result<fs::File> {
     relative_path(relative)?;
     plain(&root.symlink_metadata()?)?;
     let mut path = root.to_owned();

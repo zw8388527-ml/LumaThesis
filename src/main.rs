@@ -1,6 +1,8 @@
 //! A single native process for local paper tasks and check commands.
 mod documents;
 mod evidence;
+mod figmirror;
+mod journal;
 mod legacy;
 mod plugin;
 mod quality;
@@ -8,6 +10,7 @@ mod research;
 mod review;
 mod service;
 mod skills;
+mod tex_syntax;
 mod visual;
 mod workspace;
 use anyhow::{Context, Result};
@@ -37,6 +40,10 @@ enum Action {
     Service(service::Commands),
     #[command(flatten)]
     Legacy(legacy::Commands),
+    #[command(flatten)]
+    Journal(journal::Commands),
+    #[command(flatten)]
+    Figmirror(figmirror::Commands),
     #[command(flatten)]
     Plugin(plugin::Commands),
     #[command(flatten)]
@@ -154,6 +161,8 @@ fn run() -> Result<u8> {
             a.run()
         }
         Action::Legacy(a) => a.run(),
+        Action::Journal(a) => a.run(),
+        Action::Figmirror(a) => a.run(),
         Action::Plugin(a) => a.run(),
         Action::Documents(a) => a.run(),
         Action::Research(a) => {

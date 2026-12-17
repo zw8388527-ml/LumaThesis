@@ -1,10 +1,11 @@
 //! Profile-scoped service. Snapshot, artifact bytes and idempotency records share one transaction.
 mod agent;
-mod files;
+pub(crate) mod files;
 mod host;
 mod kernel;
 mod legacy_api;
 mod migration;
+mod production;
 mod protocol;
 mod runner;
 mod web;
@@ -279,6 +280,13 @@ impl Service {
         )?;
         let mut db = self.db()?;
         match op {
+            "rank_figures" | "audit_journal" => {
+                let t = task(&db, id)?;
+                let mut report = production::inspect(&self.workspace(id)?, op, req)?;
+                report["task_id"] = json!(id);
+                report["task_version"] = t["task_version"].clone();
+                return Ok(report);
+            }
             "get_task" => return task(&db, id),
             "get_runner_snapshot" => {
                 return Ok(json!({"task_id":id,"snapshot":runner::snapshot(&task(&db,id)?)}));
@@ -487,6 +495,12 @@ impl Service {
         web: bool,
     ) -> Result<&'static str> {
         let event = match op {
+            "generate_figures" => {
+                ensure!(t["status"] != "archived", "archived task");
+                let root = self.workspace(field(t, "task_id")?)?;
+                t["last_figure_job"] = production::generate(&root, p)?;
+                "figures.generated"
+            }
             "rename" => {
                 t["title"] = json!(field(p, "title")?.trim());
                 "task.renamed"

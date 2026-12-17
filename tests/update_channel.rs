@@ -3,7 +3,6 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{Cursor, Read, Write},
     path::Path,
     process::{Command, Output},
 };
@@ -48,10 +47,14 @@ fn kit(dir: &Path, exe: &str) -> Value {
     ));
     let bytes = fs::read(dir.join("channel.json")).unwrap();
     assert_eq!(hash(&bytes), result["channel_sha256"]);
+    assert_eq!(result["needs_signature"], true);
     serde_json::from_slice(&bytes).unwrap()
 }
 fn channel(dir: &Path, verb: &str, value: &Value) -> Output {
-    let bytes = serde_json::to_vec(value).unwrap();
+    let bytes = fs::read(dir.join("channel.json"))
+        .ok()
+        .filter(|b| serde_json::from_slice::<Value>(b).as_ref().ok() == Some(value))
+        .unwrap_or_else(|| serde_json::to_vec(value).unwrap());
     fs::write(dir.join("channel.json"), &bytes).unwrap();
     run(
         dir,
@@ -79,15 +82,44 @@ fn fixture(dir: &Path) -> Value {
     kit(dir, "fixture.exe")
 }
 
+fn signed_distribution(d: &Path) -> Value {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("distribution");
+    for file in ["channel.json", "channel.json.sig", &name()] {
+        fs::copy(root.join(file), d.join(file)).unwrap();
+    }
+    serde_json::from_slice(&fs::read(d.join("channel.json")).unwrap()).unwrap()
+}
+
+#[test]
+fn release_requires_a_trusted_signature_even_if_repinned() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let unsigned = fixture(d);
+    assert!(!channel(d, "verify-update", &unsigned).status.success());
+    let feed = signed_distribution(d);
+    let path = d.join("channel.json.sig");
+    let original = fs::read(&path).unwrap();
+    fs::write(&path, b"bogus").unwrap();
+    assert!(!channel(d, "check-updates", &feed).status.success());
+    fs::write(&path, original).unwrap();
+    let mut zip = fs::read(d.join(name())).unwrap();
+    zip[99] ^= 1;
+    fs::write(d.join(name()), zip).unwrap();
+    let failed = channel(d, "verify-update", &feed);
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("SHA-256 mismatch"));
+    assert!(!d.join("managed").exists());
+}
+
 #[test]
 fn pinned_channel_roundtrip_rejects_identity_length_and_digest_changes() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
-    let feed = fixture(d);
-    assert_eq!(
-        success(channel(d, "verify-update", &feed))["status"],
-        "verified"
-    );
+    let feed = signed_distribution(d);
+    let result = success(channel(d, "verify-update", &feed));
+    assert_eq!(result["status"], "verified");
+    assert_eq!(result["signature"]["verified"], true);
+    assert_eq!(result["signature"]["algorithm"], "Ed25519");
     assert_eq!(
         success(channel(d, "check-updates", &feed))["status"],
         "not_installed"
@@ -130,44 +162,12 @@ fn pinned_channel_roundtrip_rejects_identity_length_and_digest_changes() {
     }
 }
 
-#[test]
-fn changing_archive_and_repinning_does_not_skip_per_file_checks() {
-    let dir = tempfile::tempdir().unwrap();
-    let d = dir.path();
-    let mut feed = fixture(d);
-    let original = fs::read(d.join(name())).unwrap();
-    for replacement in ["Launch.cmd", "../evil.cmd", "Injected.dll"] {
-        let mut src = zip::ZipArchive::new(Cursor::new(&original)).unwrap();
-        let mut dst = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        for i in 0..src.len() {
-            let mut f = src.by_index(i).unwrap();
-            let mut content = Vec::new();
-            f.read_to_end(&mut content).unwrap();
-            let mut label = f.name();
-            if label == "Launch.cmd" {
-                content.push(0);
-                label = replacement;
-            }
-            dst.start_file(label, zip::write::SimpleFileOptions::default())
-                .unwrap();
-            dst.write_all(&content).unwrap();
-        }
-        let mutated = dst.finish().unwrap().into_inner();
-        feed["editions"]["web-plugin"]["bytes"] = json!(mutated.len());
-        feed["editions"]["web-plugin"]["sha256"] = json!(hash(&mutated));
-        fs::write(d.join(name()), &mutated).unwrap();
-        let status = channel(d, "verify-update", &feed);
-        assert!(!status.status.success(), "accepted {replacement}");
-        assert!(!d.join("evil.cmd").exists());
-    }
-}
-
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[test]
 fn activate_verified_native_candidate_and_rollback_without_codex() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
-    let feed = kit(d, CLI);
+    let feed = signed_distribution(d);
     let old = success(run(
         d,
         &[

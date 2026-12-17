@@ -70,7 +70,7 @@ JSON
 }
 ```
 
-默认从 `out/final_paper/main.tex` 读取正文，按顶层 `\\section` 或 `\\section*` 分节。旧版本保存在 `out/manuscript_revisions/<修订编号>/before/`。需要 PDF 时支持 `auto` 或 `tectonic`，使用本地 Tectonic 的 `--untrusted --only-cached`。需要 Word 时使用本机 Pandoc 的 `--sandbox`。仅把主源文件交给临时构建目录。缺少可执行程序、离线宏包、外部图件或自定义样式时，重建可能失败。失败记录和候选文件保留，任一所需产品编译失败时保留原稿。显式关闭的产品不会自动更新。
+默认从 `out/final_paper/main.tex` 读取正文。Rust 解析本地依赖、定位分文件章节，在临时工程中调用离线 Tectonic 和受限 Pandoc。缺少依赖或构建失败时保留原稿。详见[支持的工程结构、依赖与撤回限制](TEX.md)。
 
 手工复核后更新四组回执及输出目录的 `progress.json`、`progress_check.json` 或 `paper_progress.json`。确认使用 `is_complete` 与 `readiness` 下的 `scientific_content_ready`、`visual_ready`、`citation_verified`、`metadata_ready`、`artifact_portable` 五项布尔值。四组回执按原任务的 `manuscript.receipt_groups` 或默认文件名核对存在性、非空、修改时间和哈希。请勿通过手填通过标记代替实际审核。
 
@@ -78,7 +78,7 @@ JSON
 
 ## 与原版的差异
 
-- 图件使用已生成的文件及元数据，支持保留原图、候选检查、人工选择和本机装配。未运行 FigMirror 自动绘图或排名，正文交接为简化的 JSON 清单。
+- [FigMirror](FIGURES.md) 支持按配置生成和排名矢量图。无法可靠自动选图时保留人工确认，既有原图和研究结论不会由评分直接替换。
 - 进度来自已存在的报告和状态。默认不会调用旧版 Python 进度或交付程序。任务输入、可访问路径和外部编译器受到额外限制。
-- 章节编辑适合普通单文件 LaTeX。复杂宏、嵌套标题、多文件编译及旧构建失败的原引擎重试未完整移植。修复失败原因后请重新提交原修订。
-- 期刊和返修流程检查常见字段、文件和证据，尚未覆盖原版全部刊物规则、自动排版和人工判断。输出仅供本地复核，授权和投稿仍由作者独立完成。
+- TeX 章节按静态源文件结构定位，动态文件名、特殊宏和需要执行外部脚本的工程仍有兼容限制。
+- [期刊规则和返修](JOURNAL.md)使用本地提供的规则与证据。期刊独有排版和编辑判断需人工复核，授权和投稿由作者完成。

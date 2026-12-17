@@ -244,8 +244,26 @@ fn profile_contract_and_local_receipt() {
     t.canonical();
     let mut p = json!({"schema_version":"1.0","target":{"name":"Sample","article_type":"Article","researched_at":"2026-01-01"},
         "sources":[{"id":"source","authority":"official","url":"https://example.org/","checked_at":"2026-01-01"}],
-        "format":{"manuscript_formats":["tex"]},"five_part_preferences":{},
-        "package_requirements":[{"id":"main","disposition":"required","accepted_extensions":[".tex"]}]});
+        "format":{"manuscript_formats":["tex"],"source_ids":["source"]},"five_part_preferences":{},
+        "package_requirements":[{"id":"main","role":"main_manuscript","disposition":"required","condition_status":"applies","accepted_extensions":[".tex"],"reuse_policy":"revalidate","source_ids":["source"]}],
+        "compliance":{"coverage":[],"rules":[{"id":"title-words","area":"title","metric":"word_count","scope":"title",
+            "verification":"machine_verifiable","unit":"words","operator":"max","limit":10,
+            "source_ids":["source"],"source_locator":"§1","remediation":"Shorten the title."}]}});
+    for area in [
+        "title",
+        "abstract",
+        "body",
+        "figures",
+        "tables",
+        "references",
+        "attachments",
+        "required_sections",
+        "required_materials",
+    ] {
+        p["compliance"]["coverage"].as_array_mut().unwrap().push(json!({
+            "area":area,"source_ids":["source"],"source_locator":"§1",
+            "status":if area=="title" {"known"} else {"not_applicable"},"note":"No additional limit."}));
+    }
     for key in [
         "front_matter",
         "introduction",
@@ -253,8 +271,7 @@ fn profile_contract_and_local_receipt() {
         "results_or_analysis",
         "discussion_and_conclusion",
     ] {
-        p["five_part_preferences"][key] =
-            json!({"preferred_moves":["text"],"avoid":[],"evidence_expectations":[]});
+        p["five_part_preferences"][key] = json!({"preferred_moves":["text"],"avoid":[],"evidence_expectations":[],"source_ids":["source"]});
     }
     t.write("profile.json", p);
     let request =

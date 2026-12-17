@@ -47,4 +47,4 @@ quilltrace agent --profile-root ./profile configure --program /opt/research/prod
 - J8 以 `host_canonical_files.files` 指向实际的 source、pdf、word 文件。J9 的 `host_review_pages.pdf` 和 `host_review_pages.word` 为本机已渲染的 PNG 路径数组。两个阶段均需独立复核，并核验复核前后文件哈希。J10 使用 `{"requested_scope":"local_delivery"}`。服务不会代理投稿、签字或确认作者事实。
 - REST 路径以 `/api/v1/tasks/{id}/agent` 为前缀。GET 读取状态，GET `/history` 查看历史。POST `/start`、`/reply` 和 `/cancel` 分别启动、答复和取消。答复需要 `user_message`。写入需工作台凭据和同源请求，建议携带 `expected_version`。
 
-验证使用可重复的本机测试程序和合成材料。在线模型生成的内容、账户权限、服务可用性和审稿质量取决于实际环境。
+自动回归使用本机测试程序和合成材料。另见[真实在线研究实测和复现方式](RESEARCH_QUALITY.md)。在线模型生成的内容、账户权限、服务可用性和审稿质量取决于实际环境。

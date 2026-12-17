@@ -1,4 +1,4 @@
-//! The online trust root is the QuillTrace repository over authenticated HTTPS.
+//! An embedded Ed25519 public key authenticates the channel before parsing any URLs.
 //! Offline mirrors require a separate channel digest. Never execute a launcher
 //! from the ZIP, consult executable search paths, or follow a redirect.
 use super::{
@@ -6,6 +6,8 @@ use super::{
 };
 use crate::{save_json, sha};
 use anyhow::{Context, Result, ensure};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use ed25519_dalek::{Signature, VerifyingKey, pkcs8::DecodePublicKey};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -20,6 +22,9 @@ pub(super) const SUPPORTED: bool = cfg!(all(target_os = "windows", target_arch =
 const BASE: &str = "https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/main/distribution/";
 pub(super) const CHANNEL: &str =
     "https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/main/distribution/channel.json";
+const KEY_PEM: &str = include_str!("../distribution/release-ed25519.pem");
+const MAX_SIGNATURE: u64 = 256;
+const SIGNATURE_NAME: &str = "channel.json.sig";
 const FORMAT: &str = "quilltrace-editions/1";
 const MAX_CHANNEL: u64 = 64 << 10;
 const MAX_ARCHIVE: u64 = 128 << 20;
@@ -98,6 +103,36 @@ fn is_digest(s: &str) -> bool {
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
+fn publisher() -> Result<VerifyingKey> {
+    let key = VerifyingKey::from_public_key_pem(KEY_PEM).context("invalid embedded release key")?;
+    ensure!(!key.is_weak(), "weak Ed25519 public key");
+    Ok(key)
+}
+fn authenticate(data: &[u8], signature: &[u8], key: &VerifyingKey) -> Result<Entry> {
+    ensure!(
+        data.len() as u64 <= MAX_CHANNEL && signature.len() as u64 <= MAX_SIGNATURE,
+        "channel or signature too large"
+    );
+    let text = std::str::from_utf8(signature)?
+        .strip_suffix('\n')
+        .unwrap_or(std::str::from_utf8(signature)?);
+    let encoded = text.strip_suffix('\r').unwrap_or(text);
+    let raw = STANDARD
+        .decode(encoded)
+        .context("invalid release signature encoding")?;
+    let signature = Signature::from_slice(&raw).context("invalid release signature size")?;
+    // Git for Windows can check out channel.json as CRLF. The signed wire
+    // representation is UTF-8 with LF. Do not reserialize JSON or trim bytes.
+    let normalized = std::str::from_utf8(data)?.replace("\r\n", "\n");
+    key.verify_strict(normalized.as_bytes(), &signature)
+        .context("untrusted Ed25519 channel signature")?;
+    parse_channel(normalized.as_bytes())
+}
+fn attestation() -> Result<Value> {
+    Ok(
+        json!({"algorithm":"Ed25519","public_key_sha256":digest(publisher()?.as_bytes()),"verified":true}),
+    )
+}
 fn parse_channel(data: &[u8]) -> Result<Entry> {
     let channel: Channel = serde_json::from_slice(data)?;
     let e = channel.editions.plugin;
@@ -170,7 +205,11 @@ fn fetch(url: &str, limit: u64) -> Result<Vec<u8>> {
             "--connect-timeout",
             "5",
             "--max-time",
-            if url == CHANNEL { "10" } else { "120" },
+            if url == CHANNEL || url.ends_with(".sig") {
+                "15"
+            } else {
+                "120"
+            },
             "--max-filesize",
             &limit.to_string(),
             "--write-out",
@@ -213,7 +252,12 @@ impl Feed {
         } else {
             fetch(CHANNEL, MAX_CHANNEL)?
         };
-        parse_channel(&bytes)
+        let sig = if let Some(path) = &self.channel {
+            local(&path.with_file_name(SIGNATURE_NAME), MAX_SIGNATURE)?
+        } else {
+            fetch(&format!("{BASE}{SIGNATURE_NAME}"), MAX_SIGNATURE)?
+        };
+        authenticate(&bytes, &sig, &publisher()?)
     }
 
     fn verify(&self, e: &Entry, stage: &Path) -> Result<()> {
@@ -328,6 +372,7 @@ pub(super) fn pack(exe: &Path, output: &Path, channel: Option<&Path>) -> Result<
             editions: Editions { plugin: entry },
         },
     )?;
+    result["needs_signature"] = json!(true);
     result["channel"] = json!(channel);
     result["channel_sha256"] = json!(sha(channel)?);
     Ok(result)
@@ -337,7 +382,7 @@ pub(super) fn verify(feed: &Feed) -> Result<Value> {
     let e = feed.entry()?;
     let stage = tempfile::tempdir()?;
     feed.verify(&e, stage.path())?;
-    Ok(json!({"status":"verified","release":e}))
+    Ok(json!({"status":"verified","release":e,"signature":attestation()?}))
 }
 
 fn newer(state: &State, entry: &Entry) -> Result<bool> {
@@ -371,7 +416,9 @@ pub(super) fn check(feed: &Feed, dest: &Path) -> Result<bool> {
     };
     println!(
         "{}",
-        serde_json::to_string_pretty(&json!({"status":status,"release":entry}))?
+        serde_json::to_string_pretty(
+            &json!({"status":status,"release":entry,"signature":attestation()?})
+        )?
     );
     Ok(true)
 }
@@ -538,6 +585,77 @@ mod tests {
         assert!(due(&config, 5));
         config.enabled = false;
         assert!(!due(&config, 10 + INTERVAL));
+    }
+
+    #[test]
+    fn signed_channel_requires_exact_bytes_and_expected_publisher() -> Result<()> {
+        use ed25519_dalek::{Signer, SigningKey};
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let wrong = SigningKey::from_bytes(&[8; 32]);
+        let data = serde_json::to_string_pretty(
+            &json!({"format":FORMAT,"editions":{"web-plugin":{
+                "edition":"web-plugin","platform":"windows-x64","version":"0.4.0","sequence":4000,"bytes":100,
+                "sha256":digest(b"kit"),"executable_sha256":digest(b"exe"),"file":format!("{BASE}{}",filename("0.4.0"))
+            }}}),
+        )? + "\n";
+        let sig = STANDARD.encode(key.sign(data.as_bytes()).to_bytes());
+        let validate =
+            |bytes: &[u8], sig: &str| authenticate(bytes, sig.as_bytes(), &key.verifying_key());
+        assert!(validate(data.as_bytes(), &sig).is_ok());
+        assert!(validate(data.replace('\n', "\r\n").as_bytes(), &format!("{sig}\r\n")).is_ok());
+        assert!(validate(data.trim_end().as_bytes(), &sig).is_err());
+        assert!(validate(data.replace("100", "101").as_bytes(), &sig).is_err());
+        assert!(validate(data.as_bytes(), "").is_err());
+        assert!(validate(data.as_bytes(), &sig[..80]).is_err());
+        assert!(authenticate(data.as_bytes(), sig.as_bytes(), &wrong.verifying_key()).is_err());
+        assert!(authenticate(data.as_bytes(), sig.as_bytes(), &publisher()?).is_err());
+        Ok(())
+    }
+    #[test]
+    fn changing_archive_and_repinning_does_not_skip_per_file_checks() -> Result<()> {
+        use std::io::Write;
+        let d = tempfile::tempdir()?;
+        let exe = d.path().join("fake.exe");
+        let mut marker = vec![0u8; 512];
+        marker[..2].copy_from_slice(b"MZ");
+        marker[60] = 64;
+        marker[64..70].copy_from_slice(b"PE\0\0\x64\x86");
+        marker[86] = 2;
+        marker[88..90].copy_from_slice(b"\x0b\x02");
+        marker.extend_from_slice(format!("quilltrace.web-plugin/{VERSION}/windows-x64").as_bytes());
+        fs::write(&exe, marker)?;
+        let channel = d.path().join("channel.json");
+        let archive = d.path().join(filename(VERSION));
+        pack(&exe, &archive, Some(&channel))?;
+        let mut entry = parse_channel(&fs::read(channel)?)?;
+        let original = fs::read(archive)?;
+        for replacement in ["Launch.cmd", "../evil.cmd", "Injected.dll"] {
+            let mut src = zip::ZipArchive::new(Cursor::new(&original)).unwrap();
+            let mut dst = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            for i in 0..src.len() {
+                let mut f = src.by_index(i).unwrap();
+                let mut content = Vec::new();
+                f.read_to_end(&mut content).unwrap();
+                let mut label = f.name();
+                if label == "Launch.cmd" {
+                    content.push(0);
+                    label = replacement;
+                }
+                dst.start_file(label, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                dst.write_all(&content).unwrap();
+            }
+            let mutated = dst.finish().unwrap().into_inner();
+            entry.bytes = mutated.len() as u64;
+            entry.sha256 = digest(&mutated);
+            let stage = tempfile::tempdir_in(d.path())?;
+            assert!(
+                inspect(&mutated, &entry, stage.path()).is_err(),
+                "accepted {replacement}"
+            );
+            assert!(!d.path().join("evil.cmd").exists());
+        }
+        Ok(())
     }
 
     #[test]

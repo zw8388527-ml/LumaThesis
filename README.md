@@ -4,11 +4,14 @@
 
 **QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
 
-## 0.3.1
+## 0.4.0
 
-[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.3.1-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [兼容性说明](COMPATIBILITY.md)
+[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.4.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [核对 Ed25519 签名](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
 
-工作台可以启动、取消和继续研究作业。需要先在本机配置可信的研究程序。迁移旧版 SQLite 前请先预演。已安装的 Windows 插件支持在线检查、校验、升级和回退。
+- 用 [FigMirror](FIGURES.md) 从数据或流程步骤绘制多个矢量候选，检查来源、图面和可编辑性，按八项指标排名。
+- 在[多文件 TeX 工程](TEX.md)中按章节修改、重建 PDF 和 Word、撤回修改。用[期刊规则](JOURNAL.md)核查字数、结构、图表和附件，生成本地投稿包。
+- [自动研究实测](RESEARCH_QUALITY.md)给出一次真实在线模型的论文查证、配对计算和缺失证据测试，附复现命令。
+- 已安装的 Windows 0.4.0 插件会在下载新版前核验发布者签名。首次安装或从 0.3.x 升级，请按[签名说明](SIGNING.md)核对安装包。
 
 ## 快速开始
 
