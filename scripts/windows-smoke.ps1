@@ -90,6 +90,7 @@ try {
         $check = Invoke-QuillTraceJson $Exe @('plugin','verify-update','--channel',$channel,'--sha256',$pin)
         if ($check.status -ne 'verified') { throw 'Unverified distribution' }
         if ($check.signature.verified -ne $true -or $check.signature.algorithm -ne 'Ed25519') { throw 'Missing release signature' }
+        if ($check.authenticode.verified -ne $true -or $check.authenticode.timestamp_attribute_present -ne $true) { throw 'Missing EXE signature or timestamp' }
         $version = $check.release.version
         $shipped = Join-Path (Split-Path $channel -Parent) "QuillTrace-$version-windows-x64.zip"
         if ((Get-FileHash -LiteralPath $shipped -Algorithm SHA256).Hash -ne $check.release.sha256) { throw 'Wrong distribution hash' }
@@ -98,6 +99,13 @@ try {
             Expand-Archive -LiteralPath $shipped -DestinationPath $releaseDir
             $releaseExe = Join-Path $releaseDir 'quilltrace.exe'
             if ((Get-FileHash -LiteralPath $releaseExe -Algorithm SHA256).Hash -ne $check.release.executable_sha256) { throw 'Wrong executable' }
+            # Check the embedded identity with Windows as well. This never installs a root certificate.
+            $nativeSignature = Get-AuthenticodeSignature -LiteralPath $releaseExe
+            if (-not $nativeSignature.SignerCertificate -or $nativeSignature.Status -in @('HashMismatch','NotSigned','NotSupportedFileFormat')) { throw "Windows rejected the embedded signature: $($nativeSignature.Status)" }
+            $signer = $nativeSignature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
+            if ($signer -ne $check.authenticode.certificate_sha256) { throw 'Windows identified a different Authenticode signer' }
+            if (-not $check.authenticode.self_issued -and $nativeSignature.Status -ne 'Valid') { throw 'Untrusted CA signer' }
+            Write-Host "Windows signature status $($nativeSignature.Status), pinned leaf $signer."
             $receipt = Invoke-QuillTraceJson $releaseExe @('plugin','check',(Join-Path $releaseDir 'edition.json'))
             if ($receipt.version -ne $version) { throw 'Wrong shipped version' }
             $tools = Invoke-QuillTraceJson $releaseExe @('host','--profile-root',(Join-Path $dir 'ChannelProfile'),'tools')

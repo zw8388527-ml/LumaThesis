@@ -1,4 +1,6 @@
 //! Maintainer-only tool. The installed updater needs only the public key.
+#[path = "../src/windows_signature.rs"]
+mod windows_signature;
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use clap::{Parser, Subcommand};
@@ -147,12 +149,14 @@ fn sign(root: &Path, key: &SigningKey, vk: &VerifyingKey, expected: &str) -> Res
     let mut zip = zip::ZipArchive::new(file)?;
     let mut exe = zip.by_name("quilltrace.exe")?;
     ensure!(exe.size() <= 192 << 20, "invalid executable size");
-    let mut hash = Sha256::new();
-    std::io::copy(&mut exe, &mut hash)?;
+    let mut buf = Vec::new();
+    let size = exe.size();
+    exe.by_ref().take(size + 1).read_to_end(&mut buf)?;
     ensure!(
-        e["executable_sha256"] == format!("{:x}", hash.finalize()),
+        buf.len() as u64 == size && e["executable_sha256"] == format!("{:x}", Sha256::digest(&buf)),
         "executable mismatch"
     );
+    windows_signature::verify(&buf).context("untrusted Windows code signature")?;
     let signature = key.sign(&bytes);
     vk.verify_strict(&bytes, &signature)?;
     let mut tmp = tempfile::NamedTempFile::new_in(root)?;

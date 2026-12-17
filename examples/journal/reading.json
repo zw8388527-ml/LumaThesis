@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "purpose": "draft",
+  "name": "article layout example",
+  "version": "1.4n",
+  "source_url": "https://ctan.org/pkg/latex-base",
+  "source_locator": "Document class release and package documentation. Example settings chosen by QuillTrace.",
+  "checked_at": "2026-12-17",
+  "template": {
+    "path": "reading.in",
+    "sha256": "7becf07e80b61879504b29bdd004a581eea63ceb0d8e2b9812084b1332e34e6e"
+  },
+  "rules": {
+    "document_class": "article",
+    "class_options": [
+      "10pt",
+      "onecolumn",
+      "a4paper"
+    ],
+    "forbidden_packages": [
+      "geometry"
+    ],
+    "section_order": [
+      "Introduction",
+      "Methods",
+      "Results",
+      "Discussion"
+    ],
+    "abstract_labels": [
+      "Objective:",
+      "Results:"
+    ],
+    "keywords_min": 2,
+    "keywords_max": 5,
+    "keyword_environment": "quotation",
+    "bibliography_style": "plain",
+    "require_citations": true,
+    "figure_caption": "after",
+    "table_caption": "before",
+    "columns": 1,
+    "font_size_pt": 10,
+    "line_spread": 1.25
+  }
+}

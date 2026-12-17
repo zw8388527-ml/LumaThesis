@@ -1,0 +1,17 @@
+\documentclass[10pt,onecolumn,a4paper]{article}
+{{qt:preamble}}
+\linespread{1.25}
+\title{ {{qt:title}} }
+\author{ {{qt:author}} }
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+{{qt:abstract}}
+\end{abstract}
+\begin{quotation}
+\textbf{Keywords} {{qt:keywords}}
+\end{quotation}
+\bibliographystyle{plain}
+{{qt:body}}
+\end{document}

@@ -1,0 +1,61 @@
+{
+  "project_id": "evaluation-panels",
+  "candidate_count": 3,
+  "review_mode": "manual",
+  "quality_profile": "prototype",
+  "figures": [
+    {
+      "figure_id": "F1",
+      "figure_kind": "data",
+      "title": "Evaluation by split",
+      "source_data": ["examples/pairs.csv"],
+      "panel_count": 3,
+      "hero_panel": "comparison",
+      "layout": {
+        "mode": "grid",
+        "columns": [1.2, 1],
+        "rows": [0.64, 1],
+        "height": 688,
+        "gap": 22
+      },
+      "panels": [
+        {
+          "panel_id": "design",
+          "title": "Paired evaluation",
+          "grid": [0, 0, 1, 2],
+          "chart": "schematic",
+          "nodes": [
+            {"id": "splits", "label": "Splits A–F", "shape": "ellipse"},
+            {"id": "baseline", "label": "Baseline"},
+            {"id": "treatment", "label": "Treatment"},
+            {"id": "pair", "label": "Pair by split"},
+            {"id": "scores", "label": "Score pairs", "shape": "ellipse"}
+          ],
+          "edges": [
+            {"source": "splits", "target": "baseline"},
+            {"source": "splits", "target": "treatment"},
+            {"source": "baseline", "target": "pair"},
+            {"source": "treatment", "target": "pair"},
+            {"source": "pair", "target": "scores"}
+          ]
+        },
+        {
+          "panel_id": "comparison",
+          "title": "Scores by split",
+          "grid": [1, 0, 1, 1],
+          "chart": "auto",
+          "x": "split",
+          "y": ["baseline", "treatment"]
+        },
+        {
+          "panel_id": "relation",
+          "title": "Treatment vs. baseline",
+          "grid": [1, 1, 1, 1],
+          "chart": "scatter",
+          "x": "baseline",
+          "y": ["treatment"]
+        }
+      ]
+    }
+  ]
+}

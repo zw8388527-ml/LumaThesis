@@ -32,24 +32,6 @@ fn success(result: Output) -> Value {
 fn name() -> String {
     format!("QuillTrace-{VERSION}-windows-x64.zip")
 }
-fn kit(dir: &Path, exe: &str) -> Value {
-    let result = success(run(
-        dir,
-        &[
-            "pack",
-            "--exe",
-            exe,
-            "--output",
-            &name(),
-            "--channel-output",
-            "channel.json",
-        ],
-    ));
-    let bytes = fs::read(dir.join("channel.json")).unwrap();
-    assert_eq!(hash(&bytes), result["channel_sha256"]);
-    assert_eq!(result["needs_signature"], true);
-    serde_json::from_slice(&bytes).unwrap()
-}
 fn channel(dir: &Path, verb: &str, value: &Value) -> Output {
     let bytes = fs::read(dir.join("channel.json"))
         .ok()
@@ -70,7 +52,7 @@ fn channel(dir: &Path, verb: &str, value: &Value) -> Output {
     )
 }
 // A minimal PE header for the archive reader. Never passed to the installer.
-fn fixture(dir: &Path) -> Value {
+fn fixture(dir: &Path) {
     let mut marker = [0u8; 512].to_vec();
     marker[..2].copy_from_slice(b"MZ");
     marker[60] = 64;
@@ -79,7 +61,22 @@ fn fixture(dir: &Path) -> Value {
     marker[88..90].copy_from_slice(b"\x0b\x02");
     marker.extend_from_slice(format!("quilltrace.web-plugin/{VERSION}/windows-x64").as_bytes());
     fs::write(dir.join("fixture.exe"), marker).unwrap();
-    kit(dir, "fixture.exe")
+    let result = run(
+        dir,
+        &[
+            "pack",
+            "--exe",
+            "fixture.exe",
+            "--output",
+            &name(),
+            "--channel-output",
+            "channel.json",
+        ],
+    );
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Authenticode"));
+    assert!(!dir.join(name()).exists());
+    assert!(!dir.join("channel.json").exists());
 }
 
 fn signed_distribution(d: &Path) -> Value {
@@ -94,11 +91,12 @@ fn signed_distribution(d: &Path) -> Value {
 fn release_requires_a_trusted_signature_even_if_repinned() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
-    let unsigned = fixture(d);
-    assert!(!channel(d, "verify-update", &unsigned).status.success());
+    fixture(d);
     let feed = signed_distribution(d);
     let path = d.join("channel.json.sig");
     let original = fs::read(&path).unwrap();
+    fs::remove_file(&path).unwrap();
+    assert!(!channel(d, "verify-update", &feed).status.success());
     fs::write(&path, b"bogus").unwrap();
     assert!(!channel(d, "check-updates", &feed).status.success());
     fs::write(&path, original).unwrap();
@@ -120,6 +118,10 @@ fn pinned_channel_roundtrip_rejects_identity_length_and_digest_changes() {
     assert_eq!(result["status"], "verified");
     assert_eq!(result["signature"]["verified"], true);
     assert_eq!(result["signature"]["algorithm"], "Ed25519");
+    assert_eq!(result["authenticode"]["verified"], true);
+    assert_eq!(result["authenticode"]["algorithm"], "RSA-SHA256");
+    assert_eq!(result["authenticode"]["system_trust_checked"], false);
+    assert_eq!(result["authenticode"]["timestamp_attribute_present"], true);
     assert_eq!(
         success(channel(d, "check-updates", &feed))["status"],
         "not_installed"
@@ -195,4 +197,74 @@ fn activate_verified_native_candidate_and_rollback_without_codex() {
     let restored = success(run(d, &["rollback", "--dest", "managed"]));
     assert_eq!(restored["executable"], old["executable"]);
     assert_eq!(restored["updates"]["enabled"], false);
+}
+
+#[test]
+fn authenticode_verifies_the_pe_content_signature_and_pinned_leaf() {
+    use authenticode::{AttributeCertificateIterator, PeTrait};
+    use cms::cert::x509::Certificate;
+    use der::{DecodePem, Encode};
+    use object::read::pe::PeFile64;
+    use std::io::Read;
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("distribution");
+    let mut zip = zip::ZipArchive::new(fs::File::open(root.join(name())).unwrap()).unwrap();
+    let mut bytes = Vec::new();
+    zip.by_name("quilltrace.exe")
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let verify = |bytes: &[u8]| {
+        fs::write(temp.path().join("test.exe"), bytes).unwrap();
+        run(temp.path(), &["verify-authenticode", "test.exe"])
+    };
+    let report = success(verify(&bytes));
+    assert_eq!(report["policy"], "pinned_leaf");
+    assert_eq!(report["verified"], true);
+    let pe = PeFile64::parse(&bytes[..]).unwrap();
+    let location = pe.certificate_table_range().unwrap().unwrap();
+    let signature = AttributeCertificateIterator::new(&pe)
+        .unwrap()
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .get_authenticode_signature()
+        .unwrap();
+    let cert = fs::read_to_string(root.join("authenticode.pem")).unwrap();
+    let der = cert
+        .split_inclusive("-----END CERTIFICATE-----")
+        .filter_map(|s| Certificate::from_pem(s.trim()).ok())
+        .map(|c| c.to_der().unwrap())
+        .find(|b| hash(b) == report["certificate_sha256"])
+        .unwrap();
+    let locate = |needle: &[u8]| {
+        location.start
+            + bytes[location.clone()]
+                .windows(needle.len())
+                .position(|p| p == needle)
+                .unwrap()
+    };
+    let edits = [
+        (
+            pe.section_data_range(1).unwrap().start,
+            "PE digest mismatch",
+        ),
+        (
+            locate(signature.signature()),
+            "invalid Authenticode signature",
+        ),
+        (locate(&der) + der.len() - 1, "missing pinned certificate"),
+    ];
+    for (i, why) in edits {
+        bytes[i] ^= 1;
+        let out = verify(&bytes);
+        assert!(!out.status.success());
+        let msg = String::from_utf8_lossy(&out.stderr);
+        assert!(msg.contains(why), "{msg}");
+        bytes[i] ^= 1;
+    }
+    bytes.push(0);
+    assert!(!verify(&bytes).status.success());
 }

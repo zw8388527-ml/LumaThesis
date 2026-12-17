@@ -159,6 +159,7 @@ pub(crate) fn validate_profile(path: &Path, p: &Value, digest: &str) -> Audit {
         !requirements.is_empty(),
         "package_requirements must contain at least one item.",
     );
+    layout::profile(path, p, &mut a);
     compliance(&mut a, p, &ids, &official, &requirements);
     a.details = json!({"target":p["target"]["name"],"profile_sha256":digest,"source_count":ids.len(),
         "official_source_count":official.len(),"requirement_count":requirements.len(),

@@ -4,14 +4,15 @@
 
 **QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
 
-## 0.4.0
+## 0.5.0
 
-[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.4.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [核对 Ed25519 签名](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
+[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.5.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
 
-- 用 [FigMirror](FIGURES.md) 从数据或流程步骤绘制多个矢量候选，检查来源、图面和可编辑性，按八项指标排名。
-- 在[多文件 TeX 工程](TEX.md)中按章节修改、重建 PDF 和 Word、撤回修改。用[期刊规则](JOURNAL.md)核查字数、结构、图表和附件，生成本地投稿包。
-- [自动研究实测](RESEARCH_QUALITY.md)给出一次真实在线模型的论文查证、配对计算和缺失证据测试，附复现命令。
-- 已安装的 Windows 0.4.0 插件会在下载新版前核验发布者签名。首次安装或从 0.3.x 升级，请按[签名说明](SIGNING.md)核对安装包。
+- [科研绘图](FIGURES.md)支持最多八个面板，按坐标自由摆放或跨行列组合数据图和节点示意图。组合图与单个面板均可导出 SVG、PDF 和 PNG。
+- [多文件 TeX](TEX.md)支持带参宏、嵌套宏、图件和路径展开。使用本地 Biber 处理 biblatex 书目，重建后可核对并撤回修订。
+- [期刊排版与审计](JOURNAL.md)附带 IEEEtran、elsarticle、acmart 和 article 四份示例配置。指定自己的模板和要求后，可排版到新目录，再逐项复查。
+- Windows 发布包中的 EXE 带有自签名 Authenticode 签名和 RFC 3161 时间戳。系统默认不会信任自签名发布者。更新器独立核对内置证书、Ed25519 频道签名和 SHA-256。
+- [在线研究实测](RESEARCH_QUALITY.md)记录公开论文查证、配对计算和缺失证据测试。
 
 ## 快速开始
 
@@ -23,6 +24,17 @@ cd QuillTrace
 cargo test --locked
 cargo install --path . --locked
 quilltrace --help
+```
+
+### 尝试组合绘图与模板排版
+
+以下示例使用仓库内的合成数据和演示稿。排版命令输出 TeX 源码及复查记录，实际生成 PDF 还要安装相应的 TeX 类、字体和工具。
+
+```sh
+quilltrace figmirror generate composite --config examples/multipanel.json
+quilltrace figmirror check composite
+quilltrace publication-cycle layout examples/journal/ieee.json examples/journal/pilot.tex ieee-draft
+quilltrace publication-cycle layout-check examples/journal/ieee.json ieee-draft/main.tex --receipt ieee-draft/layout_receipt.json
 ```
 
 ### 多篇论文、MCP 和 Windows 插件

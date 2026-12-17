@@ -12,6 +12,7 @@ mod service;
 mod skills;
 mod tex_syntax;
 mod visual;
+mod windows_signature;
 mod workspace;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};

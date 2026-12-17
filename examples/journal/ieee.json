@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "purpose": "draft",
+  "name": "IEEEtran layout example",
+  "version": "1.8b",
+  "source_url": "https://ctan.org/pkg/ieeetran",
+  "source_locator": "Document class release and package documentation. Example settings chosen by QuillTrace.",
+  "checked_at": "2026-12-17",
+  "template": {
+    "path": "ieee.in",
+    "sha256": "6f24315bccf22cfb7d1ae05c6b586e1d019ea59f52eb8a8b09e53be726eda132"
+  },
+  "rules": {
+    "document_class": "IEEEtran",
+    "class_options": [
+      "10pt",
+      "journal",
+      "twocolumn"
+    ],
+    "forbidden_packages": [
+      "geometry"
+    ],
+    "section_order": [
+      "Introduction",
+      "Methods",
+      "Results",
+      "Discussion"
+    ],
+    "abstract_labels": [
+      "Objective:",
+      "Results:"
+    ],
+    "keywords_min": 2,
+    "keywords_max": 5,
+    "keyword_environment": "IEEEkeywords",
+    "bibliography_style": "IEEEtran",
+    "require_citations": true,
+    "figure_caption": "after",
+    "table_caption": "before",
+    "columns": 2,
+    "font_size_pt": 10
+  }
+}

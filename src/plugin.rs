@@ -81,6 +81,8 @@ pub enum Action {
     },
     /// Verify an extracted Windows package against its edition.json.
     Check { manifest: PathBuf },
+    /// Verify the embedded PE signature against the pinned QuillTrace code-signing certificate.
+    VerifyAuthenticode { exe: PathBuf },
     /// Inspect the Windows channel without changing any installation.
     CheckUpdates(update::Feed),
     /// Download and verify the entire Windows release without executing it.
@@ -537,6 +539,8 @@ impl Commands {
             } => update::pack(&exe, &output, channel_output.as_deref())?,
             Action::Check { manifest } => package::verify(&manifest, None)?,
             Action::VerifyUpdate(feed) => update::verify(&feed)?,
+            Action::VerifyAuthenticode { exe } => update::verify_executable(&exe)?,
+
             _ => {
                 let dest = match dest {
                     Some(d) => d,

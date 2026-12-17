@@ -39,7 +39,7 @@ fn group(s: &str, start: usize, open: u8, close: u8) -> Option<(&str, usize)> {
     }
     None
 }
-fn arguments<'a>(s: &'a str, name: &str) -> Vec<(&'a str, Range<usize>)> {
+pub(super) fn arguments<'a>(s: &'a str, name: &str) -> Vec<(&'a str, Range<usize>)> {
     let mut out = Vec::new();
     let mut skip = 0;
     for cap in re(r"\\([a-zA-Z@]+)\*?").captures_iter(s) {

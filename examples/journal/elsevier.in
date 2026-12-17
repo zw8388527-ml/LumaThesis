@@ -1,0 +1,16 @@
+\documentclass[preprint,12pt]{elsarticle}
+{{qt:preamble}}
+\begin{document}
+\begin{frontmatter}
+\title{ {{qt:title}} }
+\author{ {{qt:author}} }
+\begin{abstract}
+{{qt:abstract}}
+\end{abstract}
+\begin{keyword}
+{{qt:keywords}}
+\end{keyword}
+\end{frontmatter}
+\bibliographystyle{elsarticle-num}
+{{qt:body}}
+\end{document}

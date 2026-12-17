@@ -1,13 +1,47 @@
 //! Workspace-only production tools. Recommendations do not change the approved manuscript.
 use super::*;
 
-fn directory(p: &Value) -> Result<String> {
+fn job_id(p: &Value) -> Result<&str> {
     let job = identifier(field(p, "job_id")?)?;
     ensure!(
         job.len() <= 48 && !job.contains(['.', ':']),
-        "invalid figure job_id"
+        "invalid job_id"
     );
-    Ok(format!("paper/figure-candidates/job-{job}"))
+    Ok(job)
+}
+fn directory(p: &Value) -> Result<String> {
+    Ok(format!("paper/figure-candidates/job-{}", job_id(p)?))
+}
+fn input(root: &Path, p: &Value, key: &str) -> Result<PathBuf> {
+    let rel = field(p, key)?;
+    ensure!(rel.starts_with("paper/"), "expected path under paper/");
+    files::open(root, rel)?;
+    Ok(root.join(rel))
+}
+
+pub(super) fn layout(root: &Path, p: &Value) -> Result<Value> {
+    let job = job_id(p)?;
+    let config = input(root, p, "layout")?;
+    let source = input(root, p, "manuscript")?;
+    let dir = format!("paper/journal-layouts/job-{job}");
+    let out = root.join(&dir);
+    files::directory(&root.join("paper/journal-layouts"))?;
+    ensure!(
+        !out.try_exists()? && !out.is_symlink(),
+        "use a new journal job_id"
+    );
+    let report = crate::journal::layout_project(&config, &source, Some(&out), None)?;
+    ensure!(
+        report.ok(),
+        "layout blocked: {}",
+        report.findings.join(", ")
+    );
+    Ok(
+        json!({"job_id":job,"layout":p["layout"],"source":p["manuscript"],
+        "manuscript":format!("{dir}/main.tex"),"receipt":format!("{dir}/layout_receipt.json"),
+        "layout_sha256":report.details["layout_sha256"],"manuscript_sha256":report.details["manuscript_sha256"],
+        "rendered_layout_verified":false,"submission_ready":false}),
+    )
 }
 
 pub(super) fn generate(root: &Path, p: &Value) -> Result<Value> {
@@ -29,13 +63,17 @@ pub(super) fn inspect(root: &Path, op: &str, p: &Value) -> Result<Value> {
         report["job_id"] = p["job_id"].clone();
         return Ok(report);
     }
-    let path = |key: &str| -> Result<PathBuf> {
-        let rel = field(p, key)?;
-        ensure!(rel.starts_with("paper/"), "expected path under paper/");
-        files::open(root, rel)?;
-        Ok(root.join(rel))
-    };
+    let path = |key: &str| input(root, p, key);
     let optional = |k: &str| p.get(k).map(|_| path(k)).transpose();
+    if op == "check_journal_layout" {
+        return Ok(crate::journal::layout_project(
+            &path("layout")?,
+            &path("manuscript")?,
+            None,
+            optional("receipt")?.as_deref(),
+        )?
+        .payload());
+    }
     let phase = if p.get("phase").is_some() {
         field(p, "phase")?
     } else {

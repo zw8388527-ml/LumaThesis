@@ -5,10 +5,36 @@ use std::collections::HashMap;
 
 const LIMIT: usize = 128 << 20;
 
-fn tool(dir: &Path, name: &str, args: &[&str]) -> Result<()> {
+pub(super) fn tool(dir: &Path, name: &str, args: &[&str]) -> Result<()> {
     use std::io::Seek;
     let mut errors = tempfile::tempfile()?;
-    let mut child = Command::new(name)
+    let paths = std::env::var_os("PATH").context("missing executable search path")?;
+    let executable = |s: &str| format!("{s}{}", std::env::consts::EXE_SUFFIX);
+    let path = std::env::split_paths(&paths)
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join(executable(name)))
+        .find(|p| p.is_file())
+        .with_context(|| format!("install a local {name} for this output"))?;
+    let mut command = Command::new(path);
+    if name == "tectonic" {
+        // Automatic Biber discovery would bypass the validated, offline phase.
+        let filtered = std::env::split_paths(&paths)
+            .filter(|p| p.is_absolute() && !p.join(executable("biber")).is_file());
+        command.env("PATH", std::env::join_paths(filtered)?);
+    } else if name == "biber" {
+        for key in [
+            "BIBINPUTS",
+            "BIBER_CONFIG",
+            "BIBER_CONF",
+            "PERL5OPT",
+            "PERL5LIB",
+            "TEXINPUTS",
+            "TEXMFOUTPUT",
+        ] {
+            command.env_remove(key);
+        }
+    }
+    let mut child = command
         .args(args)
         .current_dir(dir)
         .stdin(Stdio::null())
@@ -111,7 +137,7 @@ impl WordAssets {
     }
 }
 
-fn staged(dir: &Path, path: &Path, data: &[u8]) -> Result<()> {
+pub(super) fn staged(dir: &Path, path: &Path, data: &[u8]) -> Result<()> {
     use std::io::Write;
     let target = dir.join(path);
     fs::create_dir_all(target.parent().context("missing stage directory")?)?;
@@ -120,7 +146,7 @@ fn staged(dir: &Path, path: &Path, data: &[u8]) -> Result<()> {
 }
 
 impl Project {
-    fn pdf(&self, j: &Job) -> Result<Vec<u8>> {
+    fn pdf(&self, j: &Job, dest: &Path, biber: &mut Value) -> Result<Vec<u8>> {
         let engine = j.job["manuscript"]["pdf_engine"].as_str().unwrap_or("auto");
         ensure!(
             matches!(engine, "auto" | "tectonic"),
@@ -129,7 +155,11 @@ impl Project {
         let tmp = tempfile::tempdir()?;
         let root = tmp.path().canonicalize()?;
         for (name, entry) in &self.files {
-            staged(&root, Path::new(name), &entry.bytes)?;
+            if self.biber && *name == self.main {
+                staged(&root, Path::new(name), self.biber_source()?.as_bytes())?;
+            } else {
+                staged(&root, Path::new(name), &entry.bytes)?;
+            }
         }
         let source = root.join(&self.main);
         let name = source
@@ -142,6 +172,9 @@ impl Project {
             !name.starts_with('-') && !output.try_exists()?,
             "unsafe TeX input or output name"
         );
+        if self.biber {
+            *biber = self.bibliography(j, &root, &source, dest)?;
+        }
         tool(
             dir,
             "tectonic",
@@ -175,7 +208,7 @@ impl Project {
             "too many expanded inputs"
         );
         let entry = &self.files[key];
-        let text = std::str::from_utf8(&entry.bytes)?;
+        let text = &entry.expanded;
         let mut start = 0;
         for link in &entry.links {
             out.push_str(&text[start..link.span.start]);
@@ -230,16 +263,10 @@ impl Project {
         let mut tex = String::new();
         let mut bibs = Vec::new();
         for entry in self.files.values() {
-            match entry.kind {
-                "class" | "package" => {
-                    tex.push_str(&syntax::definitions(std::str::from_utf8(&entry.bytes)?)?)
-                }
-                "bibliography" => {
-                    let name = format!("references-{}.bib", bibs.len());
-                    staged(&root, Path::new(&name), &entry.bytes)?;
-                    bibs.push(format!("--bibliography={name}"));
-                }
-                _ => {}
+            if entry.kind == "bibliography" {
+                let name = format!("references-{}.bib", bibs.len());
+                staged(&root, Path::new(&name), &entry.bytes)?;
+                bibs.push(format!("--bibliography={name}"));
             }
         }
         if !bibs.is_empty() {
@@ -279,10 +306,16 @@ impl Project {
         Ok(bytes)
     }
 
-    pub fn compile(&self, j: &Job, m: &Manuscript) -> Result<Vec<(usize, Vec<u8>)>> {
+    pub fn compile(
+        &self,
+        j: &Job,
+        m: &Manuscript,
+        dest: &Path,
+        biber: &mut Value,
+    ) -> Result<Vec<(usize, Vec<u8>)>> {
         let mut artifacts = Vec::new();
         if m.pdf {
-            artifacts.push((1, self.pdf(j)?));
+            artifacts.push((1, self.pdf(j, dest, biber)?));
         }
         if m.word {
             artifacts.push((2, self.word()?));

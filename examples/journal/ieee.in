@@ -1,0 +1,15 @@
+\documentclass[10pt,journal,twocolumn]{IEEEtran}
+{{qt:preamble}}
+\title{ {{qt:title}} }
+\author{ {{qt:author}} }
+\begin{document}
+\maketitle
+\begin{abstract}
+{{qt:abstract}}
+\end{abstract}
+\begin{IEEEkeywords}
+{{qt:keywords}}
+\end{IEEEkeywords}
+\bibliographystyle{IEEEtran}
+{{qt:body}}
+\end{document}

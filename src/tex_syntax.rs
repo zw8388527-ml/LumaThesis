@@ -1,5 +1,5 @@
-//! Extract literal file references without expanding user macros. Offsets always
-//! refer to the original UTF-8 document, even where comments have been masked.
+//! Bounded TeX macro expansion shared by manuscript builds and journal audits.
+//! Reference offsets index the expanded document. Original files stay untouched.
 use anyhow::{Context, Result, bail, ensure};
 use regex::Regex;
 use std::ops::Range;
@@ -71,6 +71,7 @@ pub(super) struct Reference {
     pub span: Range<usize>,
     pub names: Vec<String>,
     pub page: u32,
+    pub biber: bool,
 }
 
 fn space(bytes: &[u8], pos: &mut usize) {
@@ -103,153 +104,363 @@ fn block(bytes: &[u8], pos: &mut usize, open: u8, close: u8) -> Result<Range<usi
     bail!("unclosed TeX argument")
 }
 
-pub(super) fn references(source: &str) -> Result<Vec<Reference>> {
+fn kind(command: &str) -> Result<Option<Kind>> {
     use Kind::*;
-    let clean = visible(source)?;
-    let bytes = clean.as_bytes();
-    let mut result = Vec::new();
-    let mut last = 0;
-    for cap in COMMAND.captures_iter(&clean) {
-        let token = cap.get(0).context("missing TeX command")?;
-        if token.start() < last {
-            continue;
+    let kind = match command {
+        "input" => Input,
+        "include" => Include,
+        "subfile" => Subfile,
+        "usepackage" | "RequirePackage" | "RequirePackageWithOptions" => Package,
+        "documentclass" | "LoadClass" | "LoadClassWithOptions" => Class,
+        "bibliography" | "addbibresource" => Bib,
+        "bibliographystyle" => BibStyle,
+        "includegraphics" => Graphic,
+        "graphicspath" => GraphicPath,
+        "openin" | "openout" | "read" | "readline" | "write" | "immediatewrite" | "directlua"
+        | "latelua" | "special" | "ShellEscape" | "DelayedShellEscape" | "includesvg"
+        | "inputminted" | "lstinputlisting" | "verbatiminput" | "import" | "subimport"
+        | "includeonly" | "scantokens" | "catcode" | "csname" | "pdfobj" | "pdfximage"
+        | "pdfxform" | "pdfextension" | "XeTeXpicfile" | "XeTeXpdffile" | "addglobalbib"
+        | "addsectionbib" => {
+            bail!("unsupported I/O or conditional TeX command: \\{command}")
         }
-        let command = &cap[1];
-        let kind = match command {
-            "input" => Input,
-            "include" => Include,
-            "subfile" => Subfile,
-            "usepackage" | "RequirePackage" | "RequirePackageWithOptions" => Package,
-            "documentclass" | "LoadClass" | "LoadClassWithOptions" => Class,
-            "bibliography" | "addbibresource" => Bib,
-            "bibliographystyle" => BibStyle,
-            "includegraphics" => Graphic,
-            "graphicspath" => GraphicPath,
-            "openin" | "openout" | "read" | "readline" | "write" | "immediatewrite"
-            | "directlua" | "latelua" | "special" | "ShellEscape" | "DelayedShellEscape"
-            | "includesvg" | "inputminted" | "lstinputlisting" | "verbatiminput" | "import"
-            | "subimport" | "includeonly" | "scantokens" => {
-                bail!("unsupported I/O or conditional TeX command: \\{command}")
-            }
-            _ => continue,
-        };
-        ensure!(result.len() < 4096, "too many TeX references");
-        let mut pos = token.end();
-        if bytes.get(pos) == Some(&b'*') {
-            pos += 1;
+        "logrequest" | "ltxrequest" | "DeclareSourcemap" | "DeclareStyleSourcemap" => {
+            bail!("unsupported build or bibliography override")
         }
-        space(bytes, &mut pos);
-        while bytes.get(pos) == Some(&b'[') {
-            block(bytes, &mut pos, b'[', b']')?;
-            space(bytes, &mut pos);
-        }
-        let body = if kind == Input && bytes.get(pos) != Some(&b'{') {
-            let start = pos;
-            while bytes
-                .get(pos)
-                .is_some_and(|&c| !c.is_ascii_whitespace() && !matches!(c, b'\\' | b'}' | b'{'))
-            {
-                pos += 1;
-            }
-            start..pos
-        } else {
-            block(bytes, &mut pos, b'{', b'}')
-                .with_context(|| format!("static path required for \\{command}"))?
-        };
-        let raw = clean[body.clone()].trim();
-        ensure!(
-            !raw.is_empty() && raw.len() <= 4096,
-            "missing or oversized TeX path"
-        );
-        let names = match kind {
-            GraphicPath => {
-                let mut names = Vec::new();
-                let mut start = 0;
-                while start < raw.len() {
-                    let range = block(raw.as_bytes(), &mut start, b'{', b'}')?;
-                    names.push(raw[range].trim().to_owned());
-                    space(raw.as_bytes(), &mut start);
-                }
-                names
-            }
-            Package | Bib => raw.split(',').map(|s| s.trim().to_owned()).collect(),
-            _ => vec![raw.to_owned()],
-        };
-        ensure!(names.len() <= 64, "too many files in one TeX declaration");
-        let mut page = 1;
-        let span = if kind == Graphic {
-            let options = &clean[token.end()..body.start - 1];
-            for item in options.split([',', '[', ']']) {
-                if let Some((key, value)) = item.split_once('=')
-                    && key.trim() == "page"
-                {
-                    page = value
-                        .trim()
-                        .parse()
-                        .context("numeric graphic page required")?;
-                    ensure!(page > 0 && page <= 100_000, "invalid PDF page");
-                }
-            }
-            body
-        } else {
-            token.start()..pos
-        };
-        result.push(Reference {
-            kind,
-            span,
-            names,
-            page,
-        });
-        last = pos;
+        _ => return Ok(None),
+    };
+
+    Ok(Some(kind))
+}
+fn arg_range(bytes: &[u8], command: &str, kind: Kind, pos: &mut usize) -> Result<Range<usize>> {
+    use Kind::*;
+    let mut pos0 = *pos;
+    if bytes.get(pos0) == Some(&b'*') {
+        pos0 += 1;
     }
-    Ok(result)
+    space(bytes, &mut pos0);
+    while bytes.get(pos0) == Some(&b'[') {
+        block(bytes, &mut pos0, b'[', b']')?;
+        space(bytes, &mut pos0);
+    }
+    let body = if kind == Input && bytes.get(pos0) != Some(&b'{') {
+        let start = pos0;
+        while bytes
+            .get(pos0)
+            .is_some_and(|&c| !c.is_ascii_whitespace() && !matches!(c, b'\\' | b'}' | b'{'))
+        {
+            pos0 += 1;
+        }
+        start..pos0
+    } else {
+        block(bytes, &mut pos0, b'{', b'}')
+            .with_context(|| format!("static path required for \\{command}"))?
+    };
+
+    *pos = pos0;
+    Ok(body)
+}
+fn reference(
+    clean: &str,
+    command: &str,
+    kind: Kind,
+    command_end: usize,
+    offset: usize,
+) -> Result<Reference> {
+    use Kind::*;
+    let mut pos = command_end;
+    let body = arg_range(clean.as_bytes(), command, kind, &mut pos)?;
+    let raw = clean[body.clone()].trim();
+    ensure!(
+        !raw.is_empty() && raw.len() <= 4096,
+        "missing or oversized TeX path"
+    );
+    let names = match kind {
+        GraphicPath => {
+            let mut names = Vec::new();
+            let mut start = 0;
+            while start < raw.len() {
+                let range = block(raw.as_bytes(), &mut start, b'{', b'}')?;
+                names.push(raw[range].trim().to_owned());
+                space(raw.as_bytes(), &mut start);
+            }
+            names
+        }
+        Package | Bib => raw.split(',').map(|s| s.trim().to_owned()).collect(),
+        _ => vec![raw.to_owned()],
+    };
+    ensure!(names.len() <= 64, "too many files in one TeX declaration");
+    let mut page = 1;
+    let span = if kind == Graphic {
+        let options = &clean[command_end..body.start - 1];
+        for item in options.split([',', '[', ']']) {
+            if let Some((key, value)) = item.split_once('=')
+                && key.trim() == "page"
+            {
+                page = value
+                    .trim()
+                    .parse()
+                    .context("numeric graphic page required")?;
+                ensure!(page > 0 && page <= 100_000, "invalid PDF page");
+            }
+        }
+        body.clone()
+    } else {
+        0..pos
+    };
+
+    if command == "addbibresource" {
+        let opts = clean[..body.start].split_whitespace().collect::<String>();
+        ensure!(
+            !opts.contains("location=remote") && !opts.contains("glob=true"),
+            "Biber requires literal local files"
+        );
+    }
+    let biber = command == "addbibresource"
+        || (kind == Package
+            && names.iter().any(|s| s == "biblatex")
+            && !clean
+                .split_whitespace()
+                .collect::<String>()
+                .contains("backend=bibtex"));
+    Ok(Reference {
+        kind,
+        span: offset + span.start..offset + span.end,
+        names,
+        page,
+        biber,
+    })
 }
 
-// Pandoc's sandbox does not load custom packages. Preserve simple macro
-// declarations that its LaTeX reader understands, without copying package I/O.
-pub(super) fn definitions(source: &str) -> Result<String> {
-    let clean = visible(source)?;
-    let mut defs = String::new();
-    let bytes = clean.as_bytes();
-    let mut last = 0;
-    for cap in COMMAND.captures_iter(&clean) {
-        if !matches!(
-            &cap[1],
-            "newcommand" | "renewcommand" | "providecommand" | "DeclareMathOperator"
-        ) {
-            continue;
+struct Definition {
+    body: String,
+    parameters: usize,
+    default: Option<String>,
+}
+
+impl Definition {
+    fn read(text: &str, command: &str, pos: &mut usize) -> Result<(String, Self)> {
+        let bytes = text.as_bytes();
+        if bytes.get(*pos) == Some(&b'*') {
+            *pos += 1;
         }
-        let token = cap.get(0).context("missing TeX definition")?;
-        if token.start() < last {
-            continue;
-        }
-        let mut pos = token.end();
-        if bytes.get(pos) == Some(&b'*') {
-            pos += 1;
-        }
-        space(bytes, &mut pos);
-        if bytes.get(pos) == Some(&b'{') {
-            block(bytes, &mut pos, b'{', b'}')?;
-        } else if bytes.get(pos) == Some(&b'\\') {
-            pos += 1;
-            while bytes.get(pos).is_some_and(u8::is_ascii_alphabetic) {
-                pos += 1;
-            }
+        space(bytes, pos);
+        let symbol = if bytes.get(*pos) == Some(&b'{') {
+            text[block(bytes, pos, b'{', b'}')?].trim()
         } else {
-            continue;
+            let start = *pos;
+            ensure!(bytes.get(*pos) == Some(&b'\\'), "expected macro name");
+            *pos += 1;
+            while bytes
+                .get(*pos)
+                .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'@')
+            {
+                *pos += 1;
+            }
+            &text[start..*pos]
+        };
+        let name = symbol
+            .strip_prefix('\\')
+            .context("expected TeX command name")?;
+        ensure!(
+            !name.is_empty()
+                && name.bytes().all(|b| b.is_ascii_alphabetic() || b == b'@')
+                && kind(name)?.is_none(),
+            "invalid or reserved macro name: {name}"
+        );
+        space(bytes, pos);
+        let mut default = None;
+        let mut parameters = 0;
+        if matches!(command, "def" | "gdef" | "edef" | "xdef") {
+            while bytes.get(*pos) == Some(&b'#') {
+                parameters += 1;
+                ensure!(
+                    parameters <= 9 && bytes.get(*pos + 1) == Some(&(b'0' + parameters as u8)),
+                    "only consecutive macro parameters are supported"
+                );
+                *pos += 2;
+            }
+        } else if bytes.get(*pos) == Some(&b'[') {
+            let range = block(bytes, pos, b'[', b']')?;
+            parameters = text[range].trim().parse()?;
+            ensure!(parameters <= 9, "too many TeX macro parameters");
+            space(bytes, pos);
+            if bytes.get(*pos) == Some(&b'[') {
+                ensure!(parameters != 0, "default without argument");
+                default = Some(text[block(bytes, pos, b'[', b']')?].to_owned());
+            }
         }
-        space(bytes, &mut pos);
-        while bytes.get(pos) == Some(&b'[') {
-            block(bytes, &mut pos, b'[', b']')?;
-            space(bytes, &mut pos);
+        space(bytes, pos);
+        let range = block(bytes, pos, b'{', b'}')?;
+        ensure!(range.len() <= 65536, "TeX macro definition too long");
+        let body = &text[range];
+        for token in COMMAND.captures_iter(body) {
+            kind(&token[1])?;
         }
-        if bytes.get(pos) != Some(&b'{') {
-            continue;
-        }
-        block(bytes, &mut pos, b'{', b'}')?;
-        defs.push_str(&source[token.start()..pos]);
-        defs.push('\n');
-        last = pos;
+        Ok((
+            name.to_owned(),
+            Self {
+                body: body.to_owned(),
+                parameters,
+                default,
+            },
+        ))
     }
-    Ok(defs)
+
+    fn apply(&self, text: &str, pos: &mut usize) -> Result<String> {
+        let bytes = text.as_bytes();
+        let mut args = Vec::new();
+        if let Some(default) = self.default.as_ref() {
+            space(bytes, pos);
+            args.push(if bytes.get(*pos) == Some(&b'[') {
+                &text[block(bytes, pos, b'[', b']')?]
+            } else {
+                default.as_str()
+            });
+        }
+        while args.len() < self.parameters {
+            space(bytes, pos);
+            args.push(
+                &text[block(bytes, pos, b'{', b'}').context("braced macro argument required")?],
+            );
+        }
+        let mut out = String::new();
+        let mut body = self.body.chars();
+        while let Some(ch) = body.next() {
+            if ch == '#' {
+                let index = body
+                    .next()
+                    .and_then(|n| n.to_digit(10))
+                    .context("invalid parameter marker")?;
+                ensure!(
+                    index > 0 && index as usize <= args.len(),
+                    "invalid TeX parameter number"
+                );
+                out.push_str(args[index as usize - 1]);
+            } else if ch == '\\' {
+                out.push(ch);
+                if let Some(c) = body.next() {
+                    out.push(c);
+                }
+            } else {
+                out.push(ch);
+            }
+            ensure!(out.len() <= (2 << 20), "oversized TeX macro expansion");
+        }
+        Ok(out)
+    }
+}
+
+// A single table follows the source order across includes and local classes.
+// The caller opens only the literal references produced after substitution.
+#[derive(Default)]
+pub(super) struct Macros {
+    defs: std::collections::BTreeMap<String, Definition>,
+    steps: usize,
+    generated: usize,
+    input_depth: usize,
+}
+
+type Visit<'a> = dyn FnMut(&mut Macros, Reference) -> Result<()> + 'a;
+impl Macros {
+    pub fn expand(&mut self, text: &str, visit: &mut Visit<'_>) -> Result<String> {
+        let mut out = String::new();
+        self.emit(text, visit, &mut out, 0, false)?;
+        Ok(out)
+    }
+    fn emit(
+        &mut self,
+        text: &str,
+        visit: &mut Visit<'_>,
+        out: &mut String,
+        depth: usize,
+        argument: bool,
+    ) -> Result<()> {
+        ensure!(
+            depth + self.input_depth <= 48,
+            "cyclic or deeply nested TeX macro"
+        );
+        let clean = visible(text)?;
+        let mut start = 0;
+        for token in COMMAND.captures_iter(&clean) {
+            let m = token.get(0).context("invalid TeX command")?;
+            if m.start() < start {
+                continue;
+            }
+            let cmd = &token[1];
+            let mut pos = m.end();
+            let reference_kind = kind(cmd)?;
+            let declaration = matches!(
+                cmd,
+                "newcommand"
+                    | "renewcommand"
+                    | "providecommand"
+                    | "DeclareRobustCommand"
+                    | "def"
+                    | "gdef"
+                    | "edef"
+                    | "xdef"
+            );
+            if !declaration && reference_kind.is_none() && !self.defs.contains_key(cmd) {
+                continue;
+            }
+            self.steps += 1;
+            ensure!(self.steps <= 65_536, "excessive TeX expansion");
+            out.push_str(&text[start..m.start()]);
+            if declaration {
+                ensure!(!argument, "definition in TeX path");
+                let (name, def) = Definition::read(&clean, cmd, &mut pos)?;
+                if cmd != "providecommand" || !self.defs.contains_key(&name) {
+                    self.defs.insert(name, def);
+                    ensure!(self.defs.len() <= 4096, "too many TeX definitions");
+                }
+            } else if let Some(k) = reference_kind {
+                ensure!(!argument, "nested file operation in TeX path");
+                arg_range(clean.as_bytes(), cmd, k, &mut pos)?;
+                let mut resolved = m.as_str().to_owned();
+                self.emit(&clean[m.end()..pos], visit, &mut resolved, depth + 1, true)?;
+                let r = reference(&resolved, cmd, k, m.len(), out.len())?;
+                ensure!(
+                    r.names.iter().all(|v| !v.contains(['\\', '#', '$', '^'])),
+                    "unresolved TeX path macro"
+                );
+                self.input_depth += depth + 1;
+                visit(self, r)?;
+                self.input_depth -= depth + 1;
+                out.push_str(&resolved);
+            } else if let Some(def) = self.defs.get(cmd) {
+                let expanded = def.apply(&clean, &mut pos)?;
+                self.generated += expanded.len();
+                ensure!(
+                    self.generated <= 32 << 20,
+                    "TeX macro expansion exceeds 32 MiB"
+                );
+                self.emit(&expanded, visit, out, depth + 1, argument)?;
+            }
+            start = pos;
+            ensure!(out.len() <= 32 << 20, "expanded TeX too long");
+        }
+        out.push_str(&text[start..]);
+        ensure!(out.len() <= 32 << 20, "expanded TeX too long");
+        Ok(())
+    }
+}
+
+// Bibliography fields are typeset as TeX too. Do not let an entry load
+// extra files after the source dependency graph has already been verified.
+pub(super) fn check_bibliography(text: &str) -> Result<()> {
+    for token in COMMAND.captures_iter(text) {
+        ensure!(kind(&token[1])?.is_none(), "file operation in bibliography");
+    }
+    Ok(())
+}
+
+pub(super) fn references(text: &str) -> Result<Vec<Reference>> {
+    let mut result = Vec::new();
+    Macros::default().expand(text, &mut |_, link| {
+        ensure!(result.len() < 4096, "too many TeX references");
+        result.push(link);
+        Ok(())
+    })?;
+    Ok(result)
 }

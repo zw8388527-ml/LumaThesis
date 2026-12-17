@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "purpose": "draft",
+  "name": "acmart layout example",
+  "version": "2.22",
+  "source_url": "https://ctan.org/pkg/acmart",
+  "source_locator": "Document class release and package documentation. Example settings chosen by QuillTrace.",
+  "checked_at": "2026-12-17",
+  "template": {
+    "path": "acm.in",
+    "sha256": "f9627427bb53d21866ee281930b0a12727afbada4e6991f3d8314cb346e87b8b"
+  },
+  "rules": {
+    "document_class": "acmart",
+    "class_options": [
+      "acmsmall",
+      "nonacm"
+    ],
+    "forbidden_packages": [
+      "geometry"
+    ],
+    "section_order": [
+      "Introduction",
+      "Methods",
+      "Results",
+      "Discussion"
+    ],
+    "abstract_labels": [
+      "Objective:",
+      "Results:"
+    ],
+    "keywords_min": 2,
+    "keywords_max": 5,
+    "keyword_environment": null,
+    "bibliography_style": "ACM-Reference-Format",
+    "require_citations": true,
+    "figure_caption": "after",
+    "table_caption": "before"
+  }
+}

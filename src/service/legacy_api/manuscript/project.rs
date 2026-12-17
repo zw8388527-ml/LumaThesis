@@ -22,6 +22,7 @@ pub(super) struct Entry {
     pub bytes: Arc<[u8]>,
     pub digest: String,
     pub links: Vec<Link>,
+    pub expanded: String,
 }
 
 impl Entry {
@@ -36,6 +37,7 @@ impl Entry {
 pub(super) struct Project {
     pub main: String,
     pub files: BTreeMap<String, Entry>,
+    pub biber: bool,
     pub digest: String,
 }
 
@@ -82,10 +84,16 @@ struct Scan<'a> {
     graphics: Vec<PathBuf>,
     bytes: u64,
     references: usize,
+    biber: bool,
 }
 
 impl Scan<'_> {
-    fn file(&mut self, path: &Path, kind: &'static str) -> Result<String> {
+    fn file(
+        &mut self,
+        path: &Path,
+        kind: &'static str,
+        macros: &mut syntax::Macros,
+    ) -> Result<String> {
         let key = relative(self.j, path)?;
         let folded = key.to_lowercase();
         ensure!(!self.active.contains(&folded), "cyclic TeX input: {key}");
@@ -125,33 +133,41 @@ impl Scan<'_> {
         );
         self.active.insert(folded.clone());
         let mut links = Vec::new();
+        let mut expanded = String::new();
+        if kind == "bibliography" {
+            syntax::check_bibliography(std::str::from_utf8(&data)?)?;
+        }
         if !matches!(kind, "graphic" | "bibliography" | "bibliography_style") {
             let text =
                 std::str::from_utf8(&data).with_context(|| format!("UTF-8 required for {key}"))?;
-            for reference in syntax::references(text).with_context(|| format!("parse {key}"))? {
-                self.references += reference.names.len();
-                ensure!(self.references <= 4096, "too many project references");
-                let mut target = None;
-                if reference.kind == Kind::GraphicPath {
-                    let dirs = reference
-                        .names
-                        .iter()
-                        .map(|name| resolve(self.j, self.dir, name))
-                        .collect::<Result<Vec<_>>>()?;
-                    ensure!(dirs.len() <= 16, "too many graphics paths");
-                    self.graphics = dirs;
-                } else {
-                    for name in reference.names {
-                        target = self.find(reference.kind, &name)?;
+            expanded = macros
+                .expand(text, &mut |macros, reference| {
+                    self.biber |= reference.biber;
+                    self.references += reference.names.len();
+                    ensure!(self.references <= 4096, "too many project references");
+                    let mut target = None;
+                    if reference.kind == Kind::GraphicPath {
+                        let dirs = reference
+                            .names
+                            .iter()
+                            .map(|name| resolve(self.j, self.dir, name))
+                            .collect::<Result<Vec<_>>>()?;
+                        ensure!(dirs.len() <= 16, "too many graphics paths");
+                        self.graphics = dirs;
+                    } else {
+                        for name in reference.names {
+                            target = self.find(reference.kind, &name, macros)?;
+                        }
                     }
-                }
-                links.push(Link {
-                    span: reference.span,
-                    kind: reference.kind,
-                    target,
-                    page: reference.page,
-                });
-            }
+                    links.push(Link {
+                        span: reference.span,
+                        kind: reference.kind,
+                        target,
+                        page: reference.page,
+                    });
+                    Ok(())
+                })
+                .with_context(|| format!("parse {key}"))?;
         }
         self.active.remove(&folded);
         self.files.insert(
@@ -161,12 +177,18 @@ impl Scan<'_> {
                 digest: hash(&data),
                 bytes: data,
                 links,
+                expanded,
             },
         );
         Ok(key)
     }
 
-    fn find(&mut self, kind: Kind, name: &str) -> Result<Option<String>> {
+    fn find(
+        &mut self,
+        kind: Kind,
+        name: &str,
+        macros: &mut syntax::Macros,
+    ) -> Result<Option<String>> {
         use Kind::*;
         let (role, extensions, system) = match kind {
             Input
@@ -201,7 +223,7 @@ impl Scan<'_> {
             for dir in &dirs {
                 let path = resolve(self.j, dir, &filename)?;
                 if path.try_exists()? {
-                    return self.file(&path, role).map(Some);
+                    return self.file(&path, role, macros).map(Some);
                 }
             }
             if explicit {
@@ -234,18 +256,21 @@ impl Project {
             graphics: Vec::new(),
             bytes: 0,
             references: 0,
+            biber: false,
         };
-        let main = scan.file(&m.paths[0], "main")?;
+        let mut macros = syntax::Macros::default();
+        let main = scan.file(&m.paths[0], "main", &mut macros)?;
         // The upstream Word flow uses references.bib when no \bibliography is given.
         if m.word && !scan.files.values().any(|v| v.kind == "bibliography") {
             let default = scoped(&j.root, dir.join("references.bib"))?;
             if default.try_exists()? {
-                scan.file(&default, "bibliography")?;
+                scan.file(&default, "bibliography", &mut macros)?;
             }
         }
         let mut project = Project {
             main,
             files: scan.files,
+            biber: scan.biber,
             digest: String::new(),
         };
         project.digest = hash(serde_json::to_vec(&project.manifest())?);
@@ -282,7 +307,7 @@ impl Project {
                 remaining -= entry.bytes.len();
             }
         }
-        json!({"root_file":self.main,"sha256":self.digest,"files":files})
+        json!({"root_file":self.main,"biber":self.biber,"sha256":self.digest,"files":files})
     }
 
     pub fn candidate(&self, j: &Job, m: &Manuscript, p: &Value, restore: bool) -> Result<Self> {

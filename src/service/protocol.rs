@@ -356,6 +356,31 @@ fn catalog(reviewer: bool) -> Vec<Value> {
         ),
         true,
     );
+    let layout = object(
+        json!({"job_id":job_id,"layout":string,"manuscript":string}),
+        &["job_id", "layout", "manuscript"],
+    );
+    let layout_request = object(
+        json!({"task_id":id,"command_id":id,"expected_version":number,"payload":layout}),
+        &["task_id", "command_id", "expected_version", "payload"],
+    );
+    add(
+        &mut tools,
+        "paperspine_layout_journal",
+        "Apply a local journal template to a TeX source under paper/. Creates a separate draft and receipt without running TeX.",
+        object(json!({"request":layout_request}), &["request"]),
+        false,
+    );
+    add(
+        &mut tools,
+        "paperspine_check_journal_layout",
+        "Check journal layout rules and optionally match a layout receipt. All paths are relative to the task workspace under paper/.",
+        object(
+            json!({"task_id":id,"layout":string,"manuscript":string,"receipt":string}),
+            &["task_id", "layout", "manuscript"],
+        ),
+        true,
+    );
     tools.extend(kernel::tools());
     tools.extend(legacy_api::tools());
     for tool in &mut tools {
@@ -402,7 +427,12 @@ fn resource(s: &Service, uri: &str) -> Result<Value> {
         ],
         "materials" => &["material_grants", "inventory"],
         "evidence" => &["evidence_links"],
-        "manuscript" => &["artifacts", "feedback", "last_figure_job"],
+        "manuscript" => &[
+            "artifacts",
+            "feedback",
+            "last_figure_job",
+            "last_journal_layout",
+        ],
         "review" => &["reviews", "findings"],
         "delivery" => &["delivery", "readiness"],
         _ => bail!("unknown resource"),

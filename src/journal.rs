@@ -16,6 +16,23 @@ pub enum Commands {
 
 #[derive(clap::Subcommand)]
 pub enum Action {
+    /// Apply a pinned TeX adapter and verify its output in a new directory.
+    Layout {
+        layout: PathBuf,
+        manuscript: PathBuf,
+        output_dir: PathBuf,
+        #[command(flatten)]
+        format: Format,
+    },
+    /// Inspect a formatted TeX project and optionally verify a prior receipt.
+    LayoutCheck {
+        layout: PathBuf,
+        manuscript: PathBuf,
+        #[arg(long)]
+        receipt: Option<PathBuf>,
+        #[command(flatten)]
+        format: Format,
+    },
     /// Describe the local JSON interface.
     Describe {
         #[arg(long, hide = true)]
@@ -91,6 +108,33 @@ impl Commands {
     pub fn run(self) -> Result<bool> {
         let Self::PublicationCycle(action) = self;
         match action {
+            Action::Layout {
+                layout,
+                manuscript,
+                output_dir,
+                mut format,
+            } => {
+                let a = completed(
+                    "journal_layout",
+                    &manuscript,
+                    layout::run(&layout, &manuscript, Some(&output_dir), None),
+                );
+                format.write = false;
+                a.emit(format, &manuscript, "layout_check")
+            }
+            Action::LayoutCheck {
+                layout,
+                manuscript,
+                receipt,
+                format,
+            } => {
+                let a = completed(
+                    "journal_layout",
+                    &manuscript,
+                    layout::run(&layout, &manuscript, None, receipt.as_deref()),
+                );
+                a.emit(format, &manuscript, "layout_check")
+            }
             Action::Describe { .. } => {
                 println!("{}", serde_json::to_string_pretty(&interface::describe())?);
                 Ok(true)
@@ -260,6 +304,20 @@ impl Audit {
             self.subject.display(),
             if self.ok() { "PASS" } else { "BLOCKED" }
         );
+        if self.kind == "journal_layout" {
+            for item in list(&self.details["checks"]) {
+                text.push_str(&format!(
+                    "- {} — {} — {}\n",
+                    item["id"],
+                    if item["passed"] == true {
+                        "PASS"
+                    } else {
+                        "BLOCKED"
+                    },
+                    item["observed"]
+                ));
+            }
+        }
         if self.kind == "journal_rules" {
             text.push_str(&rules::table(&self.details));
         }
@@ -453,6 +511,8 @@ fn completed(kind: &'static str, subject: &Path, r: Result<Audit>) -> Audit {
 }
 
 mod interface;
+mod layout;
+pub(crate) use layout::run as layout_project;
 pub(crate) const OPS: [(&str, &str, &str, &str); 5] = [
     (
         "profile_check",

@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "purpose": "draft",
+  "name": "elsarticle layout example",
+  "version": "3.5",
+  "source_url": "https://ctan.org/pkg/elsarticle",
+  "source_locator": "Document class release and package documentation. Example settings chosen by QuillTrace.",
+  "checked_at": "2026-12-17",
+  "template": {
+    "path": "elsevier.in",
+    "sha256": "457cf46ccb054c72524ee80ab98bd1014232d9518a3e3353cc346bf6c6185898"
+  },
+  "rules": {
+    "document_class": "elsarticle",
+    "class_options": [
+      "preprint",
+      "12pt"
+    ],
+    "forbidden_packages": [
+      "geometry"
+    ],
+    "section_order": [
+      "Introduction",
+      "Methods",
+      "Results",
+      "Discussion"
+    ],
+    "abstract_labels": [
+      "Objective:",
+      "Results:"
+    ],
+    "keywords_min": 2,
+    "keywords_max": 5,
+    "keyword_environment": "keyword",
+    "bibliography_style": "elsarticle-num",
+    "require_citations": true,
+    "figure_caption": "after",
+    "table_caption": "before",
+    "font_size_pt": 12,
+    "keyword_separator": "\\sep"
+  }
+}

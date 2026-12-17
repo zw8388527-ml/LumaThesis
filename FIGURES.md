@@ -49,12 +49,75 @@ quilltrace figmirror rank drawings
 }
 ```
 
-批次支持 1 至 16 幅单面板图，每幅生成 2 或 3 个候选，JSON 配置默认 2 个。默认成图宽 170 mm，PNG 像素宽为宽度除以 25.4 后乘以 300，再四舍五入。PDF 和 SVG 同样按目标物理宽度生成。系统字体和回退字体可能改变排版，请按投递尺寸检查预览。
+批次支持 1 至 16 幅图，每幅生成 2 或 3 个候选，JSON 配置默认 2 个。默认成图宽 170 mm，PNG 像素宽为宽度除以 25.4 后乘以 300，再四舍五入。PDF 和 SVG 同样按目标物理宽度生成。系统字体和回退字体可能改变排版，请按投递尺寸检查预览。
 
 - 数据图支持一个 UTF-8 CSV 或 TSV，最大 2 MiB。首行是唯一列名，2 至 16 个独立分组，每组一行，1 至 4 列有限数值。省略列选择时第一列是分组，其余列都按数值读取。请自行明确各列单位，并确保适合共用坐标轴。
 - 流程图接受 2 至 10 个顺序步骤，可用 `"source_data":["steps.json"]` 替换 `steps`，文件内容为包含 `steps` 数组的对象。三种布局依次为纵向、双列和交错。程序不从论文标题猜测模型结构。
 - 可在图条目中增加 `"reference_assets":["reference.png"]`。支持 PNG 和受限的静态 SVG。参考图只用于计算墨迹分布与复杂度。不会执行脚本、请求网络或向图中嵌入参考图。含外部资源、活动内容或不支持元素的 SVG 会被拒绝。
-- 多面板、自由模型图、栅格重建和可编辑演示文稿需要额外制图。旧版任务会将无法自动绘制的请求留在 `awaiting_candidates`，可查看 `context.figmirror.deferred` 或 `generation_error`。已有人工候选仍可进入原审批流程。
+- 栅格重建、自动推断未知模型结构和可编辑演示文稿需要额外制图。旧版任务会将无法自动绘制的请求留在 `awaiting_candidates`，可查看 `context.figmirror.deferred` 或 `generation_error`。已有人工候选仍可进入原审批流程。
+
+## 组合图和独立面板
+
+在仓库根目录可以直接运行 [三面板示例](examples/multipanel.json)。该示例使用 [配对数据](examples/pairs.csv)，在上方绘制一个横跨两列的分支示意图，下方分别展示逐组比较和数值散点图。
+
+```sh
+quilltrace figmirror generate composite --config examples/multipanel.json
+quilltrace figmirror check composite
+quilltrace figmirror rank composite
+```
+
+在 `composite/candidates/F1/A/` 查看 `figure.png`，或用矢量编辑器打开 `figure.svg`。需要单独引用一个面板时，可直接取 `panels/design.pdf`、`panels/comparison.svg` 或 `panels/relation.png`。每个面板都独立导出三种格式。独立 SVG 仅包含对应面板的图元，保留原尺寸、面板标号和可编辑文本。
+
+### 放置面板
+
+图的 `panels` 数组支持 1 至 8 个显式绘图面板。分别设置唯一的 `panel_id`、简短的 `title` 和 `chart`。默认按数组顺序使用 (a)、(b) 等标号，设置 `"label":"A"` 可切换为 (A)。填写了 `panel_count` 时必须匹配实际面板数，或使用 `"auto"`。`hero_panel` 应引用已声明的面板。
+
+- 等分网格可省略 `layout`，默认按两列放置，最后一块自动填满余下列。
+- 加权网格可写为 `"layout":{"mode":"grid","columns":[1.2,1],"rows":[0.64,1],"gap":22,"height":688}`。行列均支持正权重数组或整数轨道数。面板的 `grid` 为从 0 开始的 `[行,列,跨行数,跨列数]`。例如 `[0,0,2,1]` 纵跨两行，也可写为 `{"row":0,"column":0,"row_span":2,"column_span":1}`。
+- 自由布局使用 `"mode":"free"`。每个面板的 `bbox` 为相对于标题下方可用区域的 `[左,上,宽,高]`，按 0 至 1 的比例填写。同一张图中所有面板使用同一种定位方式。
+- 画布宽 960 个 SVG 单位，`height` 是含标题的总高，范围为 285 至 2400。面板至少需要 230 × 175 个单位，图例、标签较长时应预留更多空间。图框重叠、越界、重复标号或缺少指定位置都会阻止生成。文字重叠、字号过小、文字越界会在渲染后的质量检查中报告。
+
+下面的自由布局示例可保存为 `free.json`，在仓库根目录运行 `quilltrace figmirror generate free --config free.json`。各面板共享一个表格，显式指定各自的数据列。
+
+```json
+{
+  "project_id": "free-layout",
+  "figures": [{
+    "figure_id": "scores",
+    "figure_kind": "data",
+    "title": "Split comparison",
+    "source_data": ["examples/pairs.csv"],
+    "layout": {"mode": "free", "height": 700},
+    "panels": [
+      {"panel_id":"values", "title":"Observed scores", "bbox":[0,0,0.48,1], "chart":"heatmap", "x":"split", "y":["baseline","treatment"]},
+      {"panel_id":"plot", "title":"Paired values", "bbox":[0.51,0,0.49,0.48], "chart":"scatter", "x":"baseline", "y":["treatment"]},
+      {"panel_id":"groups", "title":"Baseline", "bbox":[0.54,0.52,0.46,0.48], "chart":"bar", "x":"split", "y":["baseline"]}
+    ]
+  }]
+}
+```
+
+### 选择图形类型
+
+| `chart` | 显示内容 | 数据约束 |
+|---|---|---|
+| `auto` | 候选 A 显示分组柱，B 显示点，C 显示带数值的热图 | 各候选复用相同的原始观测 |
+| `bar` | 分组柱形，含零基线 | 每组一行 |
+| `dot` | 各组内并排的点 | 每组一行 |
+| `heatmap` | 色块附数值，正负值使用不同颜色 | 需要足够空间显示各单元格 |
+| `scatter` | 按真实横纵数值定位 | 数值横轴允许重复，最多 128 行 |
+| `line` | 按来源顺序连线 | 数值横轴严格递增，类别横轴按行等距排列，最多 128 行 |
+| `schematic` | 有向图，保留节点、文字与连接关系 | 传入 `nodes` 和 `edges`、顺序 `steps` 或单个 JSON 文件 |
+
+各面板可指定自己的 `source_data`，每个面板使用一个文件。图级 `source_data` 只有一个输入时，未指定文件的数据面板继承该文件。图级列选择 `x` 和 `y` 同样允许面板覆盖。图级声明的全部文件都必须有实际引用。固定图型时，候选保留所选图型与数据，仅调整配色、符号及图框。点可能因相同或相近坐标而重叠，程序不会对观测位置添加随机偏移。
+
+示意图节点包含唯一的 `id`、`label` 和可选的 `shape`，支持 `rect`、`ellipse`、`diamond`。每条边的 `source` 和 `target` 引用同一面板的节点 ID。支持 2 至 24 个节点和 1 至 48 条边。默认按有向无环图的深度自动分层，可用 `direction` 指定从左到右的 `LR` 或从上到下的 `TB`。需要自由位置或环路时，为所有节点提供相对于面板内容区的归一化 `bbox`。边的 `via` 可指定最多 8 个归一化折点，如 `[[0.8,0.94],[0.2,0.94]]`。程序检查端点、节点重叠和连线穿越无关节点的情况。复杂交叉和多条边共线时仍需目检。
+
+### 追踪来源与审批
+
+`panel_manifest.json` 中的 `bbox` 是组合 SVG 的实际坐标，另含每块的来源摘要、图型、检查计数、文字与像素指标和独立导出的 SHA-256。`figure_spec.json` 保留分面配置、数据行、节点边和布线路径。`check` 与 `rank` 会校验独立面板文件。任一面板质量检查失败或文件被替换，该候选不能进入通过名单。
+
+MCP 直接使用相同的 `config`。确保所有输入均在任务工作区内，并按实际位置修改 `source_data`。旧版 `figure_requests.json` 还须保留交接要求的图级科学字段和每块的 `question`、`role`、`evidence_anchor`、`intended_reading`。通过 `paperspine5_advance` 生成并送审后，可在决策的 `panel_decisions` 中引用对应的 `panel_id`。候选文件的生成不会替代 Web 确认。
 
 ## 读懂分数
 

@@ -1,3 +1,4 @@
+mod biber;
 mod build;
 mod project;
 use super::*;
@@ -331,7 +332,8 @@ impl Job {
         } else {
             candidate.save(self, &staged)?;
         }
-        let products = match candidate.compile(self, &m) {
+        let mut biber = Value::Null;
+        let products = match candidate.compile(self, &m, &dest, &mut biber) {
             Ok(v) => v,
             Err(e) => {
                 self.save(&dest.join("rebuild-failure.json"),&json!({"revision_id":id,"status":"BLOCKED",
@@ -387,7 +389,7 @@ impl Job {
             }
             self.save(&receipt_path,&json!({"contract":"paperspine5.manuscript-rebuild","version":"1.0","revision_id":id,"rebuilt_at":stamp(),
                 "before_hashes":before,"after_hashes":after,"before_project":project.manifest(),"after_project":candidate.manifest(),
-                "build":{"pdf":m.pdf,"word":m.word,"pdf_engine":m.pdf.then_some("tectonic"),"word_engine":m.word.then_some("pandoc")}}))?;
+                "build":{"biber":biber,"pdf":m.pdf,"word":m.word,"pdf_engine":m.pdf.then_some("tectonic"),"word_engine":m.word.then_some("pandoc")}}))?;
             Ok(after)
         };
         let after = match apply() {

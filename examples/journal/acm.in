@@ -1,0 +1,13 @@
+\documentclass[acmsmall,nonacm]{acmart}
+{{qt:preamble}}
+\begin{document}
+\title{ {{qt:title}} }
+\author{ {{qt:author}} }
+\begin{abstract}
+{{qt:abstract}}
+\end{abstract}
+\keywords{ {{qt:keywords}} }
+\maketitle
+\bibliographystyle{ACM-Reference-Format}
+{{qt:body}}
+\end{document}

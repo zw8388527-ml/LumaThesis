@@ -280,7 +280,7 @@ impl Service {
         )?;
         let mut db = self.db()?;
         match op {
-            "rank_figures" | "audit_journal" => {
+            "rank_figures" | "audit_journal" | "check_journal_layout" => {
                 let t = task(&db, id)?;
                 let mut report = production::inspect(&self.workspace(id)?, op, req)?;
                 report["task_id"] = json!(id);
@@ -495,6 +495,12 @@ impl Service {
         web: bool,
     ) -> Result<&'static str> {
         let event = match op {
+            "layout_journal" => {
+                ensure!(t["status"] != "archived", "archived task");
+                let root = self.workspace(field(t, "task_id")?)?;
+                t["last_journal_layout"] = production::layout(&root, p)?;
+                "journal.formatted"
+            }
             "generate_figures" => {
                 ensure!(t["status"] != "archived", "archived task");
                 let root = self.workspace(field(t, "task_id")?)?;

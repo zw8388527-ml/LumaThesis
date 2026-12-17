@@ -260,12 +260,13 @@ impl Feed {
         authenticate(&bytes, &sig, &publisher()?)
     }
 
-    fn verify(&self, e: &Entry, stage: &Path) -> Result<()> {
+    fn verify(&self, e: &Entry, stage: &Path) -> Result<Value> {
         let bytes = match &self.channel {
             Some(path) => local(&path.with_file_name(filename(&e.version)), e.bytes)?,
             None => fetch(&e.file, e.bytes)?,
         };
-        inspect(&bytes, e, stage)
+        inspect(&bytes, e, stage)?;
+        verify_executable(&stage.join("quilltrace.exe"))
     }
 }
 
@@ -342,6 +343,12 @@ fn inspect(bytes: &[u8], e: &Entry, stage: &Path) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn verify_executable(exe: &Path) -> Result<Value> {
+    let bytes = local(exe, MAX_EXECUTABLE)?;
+    package::windows_x64(&bytes)?;
+    crate::windows_signature::verify(&bytes)
+}
+
 pub(super) fn pack(exe: &Path, output: &Path, channel: Option<&Path>) -> Result<Value> {
     let Some(channel) = channel else {
         return package::pack(exe, output);
@@ -352,6 +359,7 @@ pub(super) fn pack(exe: &Path, output: &Path, channel: Option<&Path>) -> Result<
         "expected channel.json and {} in one directory",
         filename(VERSION)
     );
+    verify_executable(exe).context("publish only an Authenticode-signed executable")?;
     let mut result = package::pack(exe, output)?;
     let entry = Entry {
         edition: "web-plugin".into(),
@@ -365,6 +373,7 @@ pub(super) fn pack(exe: &Path, output: &Path, channel: Option<&Path>) -> Result<
     };
     let stage = tempfile::tempdir()?;
     inspect(&local(output, MAX_ARCHIVE)?, &entry, stage.path())?;
+    result["authenticode"] = verify_executable(&stage.path().join("quilltrace.exe"))?;
     save_json(
         channel,
         &Channel {
@@ -381,8 +390,8 @@ pub(super) fn pack(exe: &Path, output: &Path, channel: Option<&Path>) -> Result<
 pub(super) fn verify(feed: &Feed) -> Result<Value> {
     let e = feed.entry()?;
     let stage = tempfile::tempdir()?;
-    feed.verify(&e, stage.path())?;
-    Ok(json!({"status":"verified","release":e,"signature":attestation()?}))
+    let windows = feed.verify(&e, stage.path())?;
+    Ok(json!({"status":"verified","release":e,"signature":attestation()?,"authenticode":windows}))
 }
 
 fn newer(state: &State, entry: &Entry) -> Result<bool> {
@@ -624,11 +633,20 @@ mod tests {
         marker[88..90].copy_from_slice(b"\x0b\x02");
         marker.extend_from_slice(format!("quilltrace.web-plugin/{VERSION}/windows-x64").as_bytes());
         fs::write(&exe, marker)?;
-        let channel = d.path().join("channel.json");
         let archive = d.path().join(filename(VERSION));
-        pack(&exe, &archive, Some(&channel))?;
-        let mut entry = parse_channel(&fs::read(channel)?)?;
+        package::pack(&exe, &archive)?;
         let original = fs::read(archive)?;
+        let mut entry = Entry {
+            edition: "web-plugin".into(),
+            platform: "windows-x64".into(),
+            version: VERSION.into(),
+            sequence: sequence(VERSION)?,
+            bytes: original.len() as u64,
+            sha256: digest(&original),
+            executable_sha256: sha(&exe)?,
+            file: format!("{BASE}{}", filename(VERSION)),
+        };
+        inspect(&original, &entry, tempfile::tempdir()?.path())?;
         for replacement in ["Launch.cmd", "../evil.cmd", "Injected.dll"] {
             let mut src = zip::ZipArchive::new(Cursor::new(&original)).unwrap();
             let mut dst = zip::ZipWriter::new(Cursor::new(Vec::new()));

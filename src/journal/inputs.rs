@@ -1,4 +1,4 @@
-//! Expand literal child documents for counting, with the same lexer as the editor.
+//! Expand local macro definitions and child documents for counting, with the same lexer as the editor.
 use super::*;
 use crate::{
     service::files,
@@ -33,7 +33,7 @@ pub(super) fn expand<'a>(path: &Path, raw: &'a [u8]) -> Result<(Cow<'a, [u8]>, V
         remaining: MAX,
     };
     let mut out = String::new();
-    project.append(raw, false, &mut out)?;
+    project.append(raw, false, &mut out, &mut tex_syntax::Macros::default())?;
     let manifest = project
         .hashes
         .into_iter()
@@ -43,7 +43,13 @@ pub(super) fn expand<'a>(path: &Path, raw: &'a [u8]) -> Result<(Cow<'a, [u8]>, V
 }
 
 impl Inputs {
-    fn append(&mut self, raw: &[u8], subfile: bool, out: &mut String) -> Result<()> {
+    fn append(
+        &mut self,
+        raw: &[u8],
+        subfile: bool,
+        out: &mut String,
+        macros: &mut tex_syntax::Macros,
+    ) -> Result<()> {
         self.remaining = self
             .remaining
             .checked_sub(raw.len())
@@ -63,60 +69,117 @@ impl Inputs {
         } else {
             &clean
         };
-        let mut start = 0;
-        for link in tex_syntax::references(text)? {
-            if !matches!(link.kind, Kind::Input | Kind::Include | Kind::Subfile) {
-                continue;
+        let mut children = Vec::new();
+        let text = macros.expand(text, &mut |table, link| {
+            let style = matches!(link.kind, Kind::Package | Kind::Class);
+            if !style && !matches!(link.kind, Kind::Input | Kind::Include | Kind::Subfile) {
+                return Ok(());
             }
-            self.count += 1;
-            ensure!(
-                self.count <= 4096 && self.stack.len() <= 32,
-                "excessive TeX inputs"
-            );
-            out.push_str(&text[start..link.span.start]);
-            start = link.span.end;
-            let literal = link
-                .names
-                .first()
-                .context("invalid TeX input")?
-                .trim_start_matches("./");
-            ensure!(
-                !literal.is_empty()
-                    && !literal.contains([
-                        '{', '}', '#', '%', '$', '~', '^', '\\', '|', '*', '?', '<', '>', '"'
-                    ]),
-                "dynamic or unsafe TeX input"
-            );
-            let ext = extension(Path::new(literal));
-            let name = if ext == "tex"
-                || (link.kind == Kind::Input && matches!(ext.as_str(), "ltx" | "bbl" | "tikz"))
-            {
-                literal.to_owned()
-            } else {
-                format!("{literal}.tex")
-            };
-            let key = name.to_lowercase();
-            ensure!(
-                self.stack.insert(key.clone()),
-                "cyclic TeX dependency: {name}"
-            );
-            let mut data = Vec::new();
-            files::open(&self.dir, &name)
-                .with_context(|| format!("missing or unsafe TeX dependency: {name}"))?
-                .take(self.remaining as u64 + 1)
-                .read_to_end(&mut data)?;
-            let hash = digest(&data);
-            ensure!(
-                self.hashes
-                    .insert(name, hash.clone())
-                    .is_none_or(|old| old == hash),
-                "TeX dependency changed during audit"
-            );
-            self.append(&data, link.kind == Kind::Subfile, out)?;
-            self.stack.remove(&key);
+            for raw_name in &link.names {
+                self.count += 1;
+                ensure!(
+                    self.count <= 4096 && self.stack.len() <= 32,
+                    "excessive TeX inputs"
+                );
+                let literal = raw_name.trim_start_matches("./");
+                ensure!(
+                    !literal.is_empty()
+                        && !literal.contains([
+                            '{', '}', '#', '%', '$', '~', '^', '\\', '|', '*', '?', '<', '>', '"',
+                            ':'
+                        ])
+                        && literal
+                            .split('/')
+                            .all(|part| !part.is_empty() && !part.starts_with('.')),
+                    "dynamic or unsafe TeX input"
+                );
+                let ext = extension(Path::new(literal));
+                let suffix = match link.kind {
+                    Kind::Package => "sty",
+                    Kind::Class => "cls",
+                    _ => "tex",
+                };
+                let name = if ext == suffix
+                    || (link.kind == Kind::Input && matches!(ext.as_str(), "ltx" | "bbl" | "tikz"))
+                {
+                    literal.to_owned()
+                } else {
+                    format!("{literal}.{suffix}")
+                };
+                if style && !name.contains('/') && !self.dir.join(&name).try_exists()? {
+                    continue;
+                }
+                let key = name.to_lowercase();
+                ensure!(
+                    self.stack.insert(key.clone()),
+                    "cyclic TeX dependency: {name}"
+                );
+                let mut data = Vec::new();
+                files::open(&self.dir, &name)
+                    .with_context(|| format!("missing or unsafe TeX dependency: {name}"))?
+                    .take(self.remaining as u64 + 1)
+                    .read_to_end(&mut data)?;
+                let hash = digest(&data);
+                ensure!(
+                    self.hashes
+                        .insert(name, hash.clone())
+                        .is_none_or(|old| old == hash),
+                    "TeX dependency changed during audit"
+                );
+                let mut child = String::new();
+                self.append(&data, link.kind == Kind::Subfile, &mut child, table)?;
+                self.stack.remove(&key);
+                if !style {
+                    children.push((link.span.clone(), child));
+                }
+            }
+            Ok(())
+        })?;
+        let mut start = 0;
+        for (span, child) in children {
+            out.push_str(&text[start..span.start]);
+            out.push_str(&child);
             out.push('\n');
+            start = span.end;
         }
         out.push_str(&text[start..]);
+        ensure!(out.len() <= MAX, "expanded TeX exceeds 32 MiB");
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn journal_resolves_macro_inputs_and_tracks_local_styles() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("manuscript.tex");
+        let raw = br"\usepackage{paths}\begin{document}\Chapter{intro}\end{document}";
+        std::fs::write(&path, raw).unwrap();
+        std::fs::write(
+            dir.path().join("paths.sty"),
+            r"\newcommand{\Chapter}[1]{\input{#1}}",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("intro.tex"),
+            r"\section{Results} Verified child text.",
+        )
+        .unwrap();
+        let (expanded, manifest) = expand(&path, raw).unwrap();
+        assert!(
+            std::str::from_utf8(&expanded)
+                .unwrap()
+                .contains("Verified child text.")
+        );
+        assert_eq!(manifest.len(), 2);
+        std::fs::write(
+            dir.path().join("paths.sty"),
+            r"\newcommand{\Chapter}[1]{\input{../#1}}",
+        )
+        .unwrap();
+        assert!(expand(&path, raw).is_err());
     }
 }

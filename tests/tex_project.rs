@@ -400,3 +400,159 @@ fn build_and_read_back_real_pdf_and_docx() {
         2
     );
 }
+
+fn macro_project(products: bool) -> Job {
+    let j = Job::new(products, products);
+    j.write(
+        MAIN,
+        r"\documentclass{sample}
+\usepackage{demo,graphicx}
+\usepackage[backend=biber,style=numeric]{biblatex}
+\input{paths}
+\graphicspath{{\ImageDir/}}
+\addbibresource{\LitFile}
+\begin{document}
+\Chapter{intro}
+\Chapter[parts]{detail}
+\ShowPlot{test}
+\cite{john}
+\printbibliography
+\end{document}
+",
+    );
+    j.write(
+        STYLE,
+        r"\ProvidesPackage{demo}
+\newcommand{\Text}{Class text}
+\newcommand{\ShowPlot}[1]{\includegraphics[width=1cm]{#1}}",
+    );
+    j.write(
+        "out/final_paper/paths.tex",
+        r"\def\ImageDir{figures}
+\def\LitDir{../refs}
+\newcommand{\LitFile}{\LitDir/sample.bib}
+\newcommand{\JoinPath}[2]{#1/#2}
+\newcommand{\Chapter}[2][parts]{\input{\JoinPath{#1}{#2}}}
+",
+    );
+    j
+}
+
+#[test]
+fn local_macros_are_expanded_in_input_order_and_bound_to_the_revision() {
+    let j = macro_project(false);
+    let start = j.status();
+    assert_eq!(start["available"], true, "{start}");
+    assert_eq!(start["project"]["biber"], true);
+    for path in [
+        MAIN,
+        INTRO,
+        DETAIL,
+        STYLE,
+        IMAGE,
+        BIB,
+        "out/final_paper/paths.tex",
+    ] {
+        assert_eq!(entry(&start, path)["path"], path);
+    }
+    let revision = j
+        .save(request(&start, &[(DETAIL, "Updated chapter.")]))
+        .unwrap();
+    assert!(j.read(MAIN).contains(r"\Chapter[parts]{detail}"));
+    assert_eq!(
+        j.restore(&revision["revision"]["revision_id"]).unwrap()["hashes"],
+        start["hashes"]
+    );
+    let mut original = j.read("out/final_paper/paths.tex");
+    original.push_str("\n% changed");
+    j.write("out/final_paper/paths.tex", original);
+    assert!(
+        j.save(request(&start, &[(DETAIL, "Should fail.")]))
+            .is_err()
+    );
+}
+
+#[test]
+fn dynamic_paths_and_recursive_macros_fail_closed() {
+    let j = macro_project(false);
+    for raw in [
+        r"\newcommand{\Load}[1]{\input{#1}}\Load{../../../other}",
+        r"\def\Fetch#1{\addbibresource{#1}}\Fetch{https://invalid.example/other.bib}",
+        r"\def\Load{\Load}\Load",
+        r"\def\Shell#1{\write18{#1}}",
+        r"\def\Ghost{\input{\unknown}}\Ghost",
+        r"\renewcommand{\includegraphics}[1]{#1}",
+        r"\input{\csname Directory\endcsname/private}",
+        r"\logrequest{biber}",
+    ] {
+        j.write(DETAIL, raw);
+        let status = j.status();
+        assert_eq!(status["available"], false, "{raw}: {status}");
+    }
+}
+
+#[test]
+#[ignore = "requires cached biblatex/Tectonic, compatible Biber, Pandoc and pdftotext"]
+fn build_and_restore_real_biber_project() {
+    use sha2::{Digest, Sha256};
+    let j = macro_project(true);
+    let start = j.status();
+    assert_eq!(start["available"], true, "{start}");
+    let updated = j.read(BIB).replace("2024", "2025");
+    let save = j.save(request(&start, &[(BIB, &updated)])).unwrap();
+    let inspect = |m: &Value, year: &str| {
+        let dir = j
+            .root
+            .join("out/manuscript_revisions")
+            .join(m["revision"]["revision_id"].as_str().unwrap());
+        let receipt: Value =
+            serde_json::from_slice(&fs::read(dir.join("rebuild-receipt.json")).unwrap()).unwrap();
+        let b = &receipt["build"]["biber"];
+        assert_eq!(b["engine"], "biber");
+        assert_eq!(b["sources"][0]["path"], BIB);
+        for ext in ["bcf", "bbl"] {
+            let bytes = fs::read(dir.join(format!("biber/control.{ext}"))).unwrap();
+            assert_eq!(
+                b[format!("{ext}_sha256")],
+                format!("{:x}", Sha256::digest(bytes))
+            );
+        }
+        let pdf = Command::new("pdftotext")
+            .arg(j.root.join("out/final_paper/paper.pdf"))
+            .arg("-")
+            .output()
+            .unwrap();
+        let word = Command::new("pandoc")
+            .args(["-t", "plain"])
+            .arg(j.root.join("out/final_paper/paper.docx"))
+            .output()
+            .unwrap();
+        for output in [pdf, word] {
+            assert!(output.status.success());
+            let text = String::from_utf8(output.stdout).unwrap();
+            for needle in [
+                "Nested text",
+                "Class text",
+                "Original detail",
+                "Smith",
+                "Example Periodical",
+                year,
+            ] {
+                assert!(text.contains(needle), "expected {needle}: {text}");
+            }
+        }
+        assert!(!j.root.join("out/final_paper/demo.bcf").exists());
+        assert!(!j.root.join("out/final_paper/demo.bbl").exists());
+    };
+    inspect(&save, "2025");
+    let missing = j
+        .save(request(
+            &save,
+            &[(DETAIL, r"\section{Details} Missing \cite{unknownKey}.")],
+        ))
+        .unwrap_err();
+    assert!(missing.contains("original products retained"), "{missing}");
+    assert_eq!(j.status()["hashes"], save["hashes"]);
+    let restore = j.restore(&save["revision"]["revision_id"]).unwrap();
+    inspect(&restore, "2024");
+}

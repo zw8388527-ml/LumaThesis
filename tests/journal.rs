@@ -550,3 +550,183 @@ fn tex_audit_counts_nested_inputs_and_requires_approved_child_files() {
         run(root, &args, false);
     }
 }
+
+fn layout_examples() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/journal");
+    for entry in fs::read_dir(examples).unwrap() {
+        let item = entry.unwrap();
+        fs::copy(item.path(), dir.path().join(item.file_name())).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn layout_adapters_preserve_scientific_content_and_bind_files() {
+    let dir = layout_examples();
+    let root = dir.path();
+    let original = fs::read(root.join("pilot.tex")).unwrap();
+    for (name, class, bst) in [
+        ("ieee", "IEEEtran", "IEEEtran"),
+        ("elsevier", "elsarticle", "elsarticle-num"),
+        ("acm", "acmart", "ACM-Reference-Format"),
+        ("reading", "article", "plain"),
+    ] {
+        let spec = format!("{name}.json");
+        let result = run(root, &["layout", &spec, "pilot.tex", name], true);
+        assert_eq!(result["details"]["rendered_layout_verified"], false);
+        let main = format!("{name}/main.tex");
+        let receipt = format!("{name}/layout_receipt.json");
+        let rendered = fs::read_to_string(root.join(&main)).unwrap();
+        assert!(rendered.contains(&format!("]{{{class}}}")));
+        assert!(rendered.contains(&format!("\\bibliographystyle{{{bst}}}")));
+        assert!(rendered.contains("Both equal 3."));
+        assert_eq!(result["details"]["manuscript_sha256"], sha(&rendered));
+        run(
+            root,
+            &["layout-check", &spec, &main, "--receipt", &receipt],
+            true,
+        );
+        fs::write(
+            root.join(&main),
+            rendered.replace("Both equal 3.", "Both equal 4."),
+        )
+        .unwrap();
+        let changed = run(
+            root,
+            &["layout-check", &spec, &main, "--receipt", &receipt],
+            false,
+        );
+        assert!(changed["findings"].to_string().contains("receipt mismatch"));
+        run(root, &["layout", &spec, "pilot.tex", name], false);
+    }
+    assert_eq!(fs::read(root.join("pilot.tex")).unwrap(), original);
+}
+
+#[test]
+fn layout_rejects_style_drift_and_broken_references() {
+    let dir = layout_examples();
+    let root = dir.path();
+    run(root, &["layout", "ieee.json", "pilot.tex", "paper"], true);
+    let path = root.join("paper/main.tex");
+    let old = fs::read_to_string(&path).unwrap();
+    let broken = old
+        .replace("10pt,journal,twocolumn", "12pt,journal,onecolumn")
+        .replace("Results:", "Conclusion:")
+        .replace("Methods", "Other")
+        .replace("IEEEtran}", "plain}")
+        .replace("\\cite{fixture}", "\\cite{missing}")
+        .replace(
+            "\\caption{Synthetic input values}",
+            "% \\caption{Synthetic input values}",
+        );
+    fs::write(path, broken).unwrap();
+    let a = run(
+        root,
+        &["layout-check", "ieee.json", "paper/main.tex"],
+        false,
+    );
+    let issues = a["findings"].to_string();
+    for issue in [
+        "document_class",
+        "columns",
+        "font_size_pt",
+        "section_order",
+        "abstract_labels",
+        "table_caption",
+        "bibliography_style",
+        "citation_keys",
+    ] {
+        assert!(issues.contains(issue), "{issue} in {issues}");
+    }
+    fs::write(root.join("ieee.in"), "unknown template").unwrap();
+    let a = run(
+        root,
+        &["layout", "ieee.json", "pilot.tex", "blocked"],
+        false,
+    );
+    assert!(a["findings"].to_string().contains("SHA-256 mismatch"));
+    assert!(!root.join("blocked").exists());
+}
+
+#[test]
+fn profile_applies_layout_to_rules_and_disallows_submission_of_draft() {
+    let dir = layout_examples();
+    let root = dir.path();
+    let mut p = profile();
+    let mut adapter: Value =
+        serde_json::from_slice(&fs::read(root.join("reading.json")).unwrap()).unwrap();
+    adapter["rules"]["margin_mm"] = json!(25);
+    adapter["rules"]["required_packages"] = json!(["geometry"]);
+    adapter["rules"]["forbidden_packages"] = json!([]);
+    let template = fs::read_to_string(root.join("reading.in"))
+        .unwrap()
+        .replace(
+            "{{qt:preamble}}",
+            "{{qt:preamble}}\n\\usepackage[margin=25mm]{geometry}",
+        );
+    fs::write(root.join("reading.in"), &template).unwrap();
+    adapter["template"]["sha256"] = json!(sha(&template));
+    p["format"]["layout"] = adapter;
+    p["format"]["abstract"]["word_limit"] = json!(100);
+    for r in p["compliance"]["rules"].as_array_mut().unwrap() {
+        if r["operator"] == "max" {
+            r["limit"] = json!(100);
+        }
+        if r["metric"] == "required_sections" {
+            r["limit"] = json!(["Methods", "Results"]);
+        }
+    }
+    fs::write(root.join("profile.json"), p.to_string()).unwrap();
+    run(root, &["layout", "profile.json", "pilot.tex", "out"], true);
+    let a = run(root, &["rules-check", "profile.json", "out/main.tex"], true);
+    assert_eq!(a["details"]["layout"]["purpose"], "draft");
+    let a = run(
+        root,
+        &[
+            "rules-check",
+            "profile.json",
+            "out/main.tex",
+            "--phase",
+            "final",
+        ],
+        false,
+    );
+    assert!(a["findings"].to_string().contains("Draft layout"));
+    let path = root.join("out/main.tex");
+    let edited = fs::read_to_string(&path)
+        .unwrap()
+        .replace("margin=25mm", "margin=30mm")
+        .replace("linespread{1.25}", "linespread{1.0}");
+    fs::write(path, edited).unwrap();
+    let a = run(
+        root,
+        &["rules-check", "profile.json", "out/main.tex"],
+        false,
+    );
+    for id in ["margin_mm", "line_spread"] {
+        assert!(a["findings"].to_string().contains(id));
+    }
+}
+
+#[test]
+fn layout_accepts_windows_checkout_for_text_adapters_only() {
+    let dir = layout_examples();
+    let root = dir.path();
+    let file = root.join("ieee.in");
+    let lf = fs::read_to_string(&file).unwrap().replace("\r\n", "\n");
+    fs::write(file, lf.replace('\n', "\r\n")).unwrap();
+    let a = run(root, &["layout", "ieee.json", "pilot.tex", "windows"], true);
+    assert_eq!(a["details"]["template_sha256"], sha(lf));
+    let mut config: Value =
+        serde_json::from_slice(&fs::read(root.join("ieee.json")).unwrap()).unwrap();
+    config["assets"] = json!([{"path":"custom.sty","sha256":sha("original\n")}]);
+    fs::write(root.join("custom.sty"), "original\r\n").unwrap();
+    fs::write(root.join("ieee.json"), config.to_string()).unwrap();
+    let bad = run(
+        root,
+        &["layout", "ieee.json", "pilot.tex", "changed"],
+        false,
+    );
+    assert!(bad["findings"].to_string().contains("custom.sty"));
+}

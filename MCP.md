@@ -51,7 +51,7 @@ quilltrace host snapshot --profile-root ./profile --task-id demo
 | --- | --- |
 | 任务与历史 | `paperspine_open_task`、`paperspine_import_legacy_task`、`paperspine_list_tasks`、`paperspine_get_task`、`paperspine_list_task_events`、`paperspine_wait_for_task_change`、`paperspine_recover_operation` |
 | 资料与研究 | `paperspine_authorize_materials`、`paperspine_save_configuration`、`paperspine_commit_milestone`、`paperspine_bind_evidence` |
-| 绘图与投稿检查 | `paperspine_generate_figures`、`paperspine_rank_figures`、`paperspine_audit_journal` |
+| 绘图与投稿检查 | `paperspine_generate_figures`、`paperspine_rank_figures`、`paperspine_audit_journal`、`paperspine_layout_journal`、`paperspine_check_journal_layout` |
 | 选择与交付 | `paperspine_request_decision`、`paperspine_publish_artifact`、`paperspine_submit_review`、`paperspine_resolve_finding`、`paperspine_check_delivery`、`paperspine_prepare_delivery` |
 | 阶段管理 | `paperspine_get_runner_snapshot` 和 `paperspine_runner_` 下的 bootstrap、materials、resume、answer_issue、academic_answer、confirm_contribution、figure_candidates、final_mappings |
 | 较早的宿主 | `paperspine5_health`、`paperspine5_create_task`、`paperspine5_import_legacy_task`、`paperspine5_get_task`、`paperspine5_list_tasks`、`paperspine5_readiness`、`paperspine5_list_artifacts`、工作台启停和部分 Runner 别名 |
@@ -99,3 +99,19 @@ MCP 资源模板为 `paperspine://tasks/{task_id}/{view}`。`view` 支持 summar
 返回的任务包含 `last_figure_job`。完整报告位于 `paper/figure-candidates/job-trial/ranking.json`。可用 `paperspine_rank_figures` 传入 `{"task_id":"demo","job_id":"trial"}` 从当前数据和产物重新计算排名，详情见 [FigMirror](FIGURES.md)。该操作只读。选中候选不会自动通过论文审核。
 
 `paperspine_audit_journal` 接受 `{"task_id":"demo","profile":"paper/journal.json","manuscript":"paper/main.tex","phase":"writing"}`。终稿检查可指定 `"phase":"final"` 并提供 `plan`，页数检查可传 `rendered_pdf`。输入均须位于此工作区的 `paper/` 下。读取返回的 `status` 和问题列表判断是否需要修改，详见[期刊审计](JOURNAL.md)。
+
+### 套用与复核期刊模板
+
+将所需模板、适配器配置、正文和文献库放在同一任务的 `paper/` 下。可使用 [examples/journal](examples/journal) 中的演示材料。将下面的参数传给 `paperspine_layout_journal`，替换为最新版本号和未使用的任务内作业编号。
+
+```json
+{"request":{"task_id":"demo","command_id":"format-1","expected_version":1,"payload":{"job_id":"ieee","layout":"paper/ieee.json","manuscript":"paper/pilot.tex"}}}
+```
+
+返回任务内的 `last_journal_layout` 给出新稿和回执的位置。原稿不变。要校验文件变化，可只读调用 `paperspine_check_journal_layout`。
+
+```json
+{"task_id":"demo","layout":"paper/ieee.json","manuscript":"paper/journal-layouts/job-ieee/main.tex","receipt":"paper/journal-layouts/job-ieee/layout_receipt.json"}
+```
+
+源文件检查通过后，仍需编译、查阅实际页面和核对投稿要求。两个接口均不会执行模板脚本或向期刊发送文件。

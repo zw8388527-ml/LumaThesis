@@ -209,7 +209,18 @@ pub(super) fn check(
             ));
         }
     }
-    a.details = json!({"phase":phase,"target":target["target"]["name"],"profile_sha256":profile.sha,
+    let mut layout_details = Value::Null;
+    if target["format"].get("layout").is_some() {
+        let report = completed(
+            "journal_layout",
+            manuscript,
+            layout::audit_profile(profile, manuscript, &raw, final_phase),
+        );
+        a.findings.extend(report.findings);
+        a.warnings.extend(report.warnings);
+        layout_details = report.details;
+    }
+    a.details = json!({"layout":layout_details,"phase":phase,"target":target["target"]["name"],"profile_sha256":profile.sha,
         "tex_inputs":tex_inputs,"expanded_sha256":digest(&expanded),"manuscript_path":manuscript,"manuscript_sha256":digest(raw),"counting_method":data["counting_method"],
         "package_plan_sha256":plan.map(|p|&p.sha),"bibliography":bibliography,"rendered_pdf_path":rendered,
         "rendered_pdf_sha256":pdf_hash,"rules":results,"external_action_authorized":false});

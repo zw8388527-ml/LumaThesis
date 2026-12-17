@@ -111,6 +111,26 @@ fn candidate(base: &Path, id: &str, figure: &V, hashes: &V, auto: bool) -> Resul
                 "{name} hash mismatch"
             );
         }
+        let panels = read_json(base, "panel_manifest.json")?;
+        if panels.get("viewBox").is_some() {
+            let entries = panels["panels"].as_array().context("panel exports")?;
+            ensure!(
+                entries.len() == figure["panels"].as_array().context("missing panels")?.len(),
+                "panel count mismatch"
+            );
+            for panel in entries {
+                let panel_id = string(panel, "panel_id")?;
+                for ext in ["svg", "pdf", "png"] {
+                    let name = format!("{panel_id}.{ext}");
+                    let path = format!("panels/{name}");
+                    ensure!(
+                        panel["exports"][ext] == path
+                            && panel["sha256"][&name] == digest(read(base, &path, 64 << 20)?),
+                        "{path} hash mismatch"
+                    );
+                }
+            }
+        }
     } else {
         warnings.push("externally authored scores and source verification".into());
     }
@@ -211,7 +231,7 @@ fn candidate(base: &Path, id: &str, figure: &V, hashes: &V, auto: bool) -> Resul
         weighted[key] = json!(audit::round(score * weight));
     }
     Ok(
-        json!({"candidate_id":id,"status":if failures.is_empty(){"PASS"}else{"FAIL"},"strategy":manifest["strategy"],"score":audit::round(total),"scores":scores,"weighted_scores":weighted,"failures":failures,"warnings":warnings,"svg_audit":summary,"layout_audit":layout,
+        json!({"candidate_id":id,"status":if failures.is_empty(){"PASS"}else{"FAIL"},"strategy":manifest["strategy"],"panel_count":manifest["panel_count"],"score":audit::round(total),"scores":scores,"weighted_scores":weighted,"failures":failures,"warnings":warnings,"svg_audit":summary,"layout_audit":layout,
         "svg_sha256":digest(&svg),"exports_sha256":manifest["exports_sha256"],"visual_judge_required":required,"visual_judge_passed":pass(&judge["status"])}),
     )
 }

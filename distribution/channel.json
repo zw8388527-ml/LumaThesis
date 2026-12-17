@@ -4,12 +4,12 @@
     "web-plugin": {
       "edition": "web-plugin",
       "platform": "windows-x64",
-      "version": "0.4.0",
-      "sequence": 4000,
-      "bytes": 8910120,
-      "sha256": "602064944a2570957a2ccb08f348e36ebe954db0b8dffaa725e32a2a0f7f8765",
-      "executable_sha256": "94375c65f3729efaf8be2579954bd2f3a778b3e39b1d6a2371af21bba7978a9b",
-      "file": "https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/main/distribution/QuillTrace-0.4.0-windows-x64.zip"
+      "version": "0.5.0",
+      "sequence": 5000,
+      "bytes": 9331190,
+      "sha256": "b6ba919a7a103845acd5ca87edb40ee2a652113178f6071d13922faa2cf7dd2f",
+      "executable_sha256": "c1c7485ddb935b190b4eb331fb070e8500122acdfe67ad91b9b498456593b9f6",
+      "file": "https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/main/distribution/QuillTrace-0.5.0-windows-x64.zip"
     }
   }
 }

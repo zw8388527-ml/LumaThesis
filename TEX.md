@@ -56,6 +56,44 @@ job/
 | Word | 在 PATH 中提供支持 `--sandbox` 的 Pandoc。Rust 展开被引用的正文，将本地 BibTeX 交给 `--citeproc`，把 PNG/JPEG 编为内嵌数据，并检查 DOCX 媒体哈希。 |
 | Word 中嵌入 PDF 插图 | 另需 Poppler 的 `pdftoppm`。按 `\includegraphics[page=2]{...}` 指定的页码渲染为 PNG，默认第 1 页，最长边 2048 像素。原 PDF 文件不变。 |
 
+## 路径宏和 Biber
+
+`0.5.0` 可以在扫描过程中按源文件顺序展开常见路径宏。主稿、通过 `\input` 引入的宏文件、本地 `.cls` 与 `.sty` 共享定义。下面的写法既可放在主稿的导言区，也可以将定义移到单独的 `paths.tex` 中并用 `\input{paths}` 加载。
+
+```tex
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage[backend=biber,style=numeric]{biblatex}
+\def\ImageDir{figures}
+\def\LitDir{../refs}
+\newcommand{\LitFile}{\LitDir/sample.bib}
+\newcommand{\JoinPath}[2]{#1/#2}
+\newcommand{\Chapter}[2][parts]{\input{\JoinPath{#1}{#2}}}
+\newcommand{\ShowPlot}[1]{\includegraphics[width=5cm]{#1}}
+\graphicspath{{\ImageDir/}}
+\addbibresource{\LitFile}
+\begin{document}
+\Chapter{intro}
+\Chapter[parts]{detail}
+\ShowPlot{result}
+\cite{john}
+\printbibliography
+\end{document}
+```
+
+宏定义支持 `\newcommand`、`\renewcommand`、`\providecommand`、`\DeclareRobustCommand` 和简单的 `\def` 系列。可以使用 `#1` 到 `#9` 连续编号的花括号参数，以及首参数的方括号默认值。图件、子稿或文献路径最终必须能静态解析为本地文件。PDF 仍由 TeX 排版，清单、期刊审计和 Word 转换使用 Rust 展开的文本。修订只写回用户提交的改动，不会把整套宏展开后覆盖原文件。
+
+需要 biblatex 和 Biber 的 PDF 工程请把兼容的 `biber` 或 `biber.exe` 放入 PATH。文献库使用 UTF-8。已实测的组合为 Tectonic 0.17、biblatex 3.17 和 Biber 2.17。其他版本请根据本地缓存中 biblatex 所需的控制文件版本匹配 Biber。仅编辑源文件和生成 Word 无需 Biber。
+
+当 `project.biber` 为 `true` 且要求 PDF 时，程序执行以下步骤。
+
+1. 在隔离副本中暂停 `logreq` 的自动外部程序请求，先运行一次 Tectonic 生成 `.bcf`。
+2. 校验 XML 和每个数据源，只接受项目清单中的本地 `.bib`。拒绝网络地址、通配符、外部实体、用户自定义数据映射和越界文件。
+3. 将文献库复制为独立目录中的固定文件名，改写控制文件中的数据源，并运行 `biber --noconf control`。不会运行工程的配置脚本。
+4. 检查 `.bbl` 和日志，将结果交回临时 TeX 工程继续排版。文献未解析、版本不匹配或工具缺失时保留原稿及已有产品。
+
+成功后可核对修订目录下的 `biber/control.bcf`、`biber/control.bbl`、`biber/source-*.bib` 和 `rebuild-receipt.json` 中的 `build.biber`。回执记录 Biber 版本、输入映射和产物 SHA-256。撤回时根据备份中的源文件与文献库重新构建，主稿目录中无需保留中间文件。Word 仍使用 Pandoc 的 citeproc 排版，文献样式可能与 PDF 不同。
+
 ## 读取和保存
 
 ```sh
@@ -114,13 +152,13 @@ quilltrace host --profile-root ./profile --legacy-root ./job paperspine5_save_ma
 ## 支持范围
 
 - 可识别静态 `\input`、`\include`、`\subfile`、`\documentclass`、`\LoadClass`、`\usepackage`、`\RequirePackage`、`\bibliography`、`\addbibresource`、`\bibliographystyle`、`\graphicspath` 与 `\includegraphics`。普通相对路径以主稿所在目录为基准，允许在项目范围内使用 `../`。内置宏包和系统类由本地 TeX 缓存提供。
-- Word 可以提取本地类与样式中的简单 `\newcommand` 等定义。复杂排版、条件分支、动态路径、嵌套标题、依赖 Biber 或专用脚本的流程仍可能失败或与 PDF 不同。请复核输出中的公式、图注和引文。暂未启用 `latexmk`、`xelatex`、`pdflatex` 或项目自定义构建脚本。
+- 静态展开无法模拟完整的 TeX 分组与条件执行、延迟赋值、动态构造的控制序列、分隔参数及专用脚本。遇到这类命令时可能拒绝文稿或得到与 TeX 不同的结果。请复核输出中的公式、图注和引文。暂未启用 `latexmk`、`xelatex`、`pdflatex` 或项目自定义构建脚本。
 - 扫描会跳过注释和常见逐字环境，拒绝循环引用、链接、越界路径和直接文件写入、外部命令等指令。静态扫描无法理解所有 TeX 宏，编译器的受限模式也无法代替系统级隔离。请勿对来源不明的文件启用编译。
-- 限制为每个工程 512 个文件、32 层嵌套、4096 个引用、总计 128 MiB。单个文本文件最多 8 MiB，单个图件最多 64 MiB。单次外部工具调用超时为 90 秒。
+- 限制为每个工程 512 个文件、32 层嵌套、4096 个引用、总计 128 MiB。单个文本文件最多 8 MiB，单个图件最多 64 MiB。宏展开和文件引用合计最多嵌套 48 层，宏生成文本累计最多 32 MiB。单次外部工具调用超时为 90 秒。
 
 ## 本地复核
 
-常规测试在没有 TeX 环境的机器上也能运行。真实编译测试还需要已缓存宏包的 Tectonic、Pandoc、`pdftotext` 与 `pdftoppm`。它会回读两种产品，检查图件和文献，制造编译错误验证原稿保留，再恢复修订并回读。
+常规测试在没有 TeX 环境的机器上也能运行。真实编译测试还需要已缓存宏包的 Tectonic、匹配本地 biblatex 的 Biber、Pandoc、`pdftotext` 与 `pdftoppm`。它会回读两种产品，检查图件和文献，制造编译错误验证原稿保留，再恢复修订并回读。
 
 ```sh
 cargo test --locked --test tex_project

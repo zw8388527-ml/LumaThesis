@@ -1,12 +1,14 @@
 # QuillTrace Windows x64 插件
 
-请优先下载 [QuillTrace 0.4.0 发布包](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.4.0-windows-x64.zip)。CI 的 MSVC 构建用于独立验证，与更新频道的交叉编译包摘要不同。
+请优先下载 [QuillTrace 0.5.0 发布包](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.5.0-windows-x64.zip)。CI 的 MSVC 构建用于独立验证，与更新频道的交叉编译包摘要不同。
 
 此包包含原生 Rust 可执行文件、本地 Web 工作台、MCP 服务、六个论文技能和工作台技能。插件使用自己的本地市场 `quilltrace-local`。与原项目的 Windows 包相互独立。无需系统 Python，文稿转换等可选功能仍需相应外部工具。
 
+**发布证书为自签名。** Windows 可能显示未知发布者。无需导入根证书或调整安全设置。使用独立可信来源核对 ZIP 摘要后再运行。若已持有可信的 0.5.0 客户端，可用它运行 `quilltrace.exe plugin verify-authenticode 新目录\quilltrace.exe`。命令验证预置证书和代码签名，系统证书信任及时间戳链由独立工具验证。仅正式频道包使用专用发布私钥，CI 另行构建的测试包不会获得私钥。
+
 ## 第一次使用
 
-1. 从可信来源取得 ZIP，先在 PowerShell 中用 `Get-FileHash .\QuillTrace-0.4.0-windows-x64.zip -Algorithm SHA256` 与发布者提供的校验值核对。将压缩包完整解压到新的目录。包内清单可检查文件是否损坏，无法证明下载来源。
+1. 从可信来源取得 ZIP，先在 PowerShell 中用 `Get-FileHash .\QuillTrace-0.5.0-windows-x64.zip -Algorithm SHA256` 与发布者提供的校验值核对。将压缩包完整解压到新的目录。包内清单可检查文件是否损坏，无法证明下载来源。
 2. 双击 `Verify.cmd` 核对清单。只使用本地网页时，双击 `Launch.cmd`。浏览器将打开工作台。先保留命令行窗口。点击 `Stop.cmd` 可以停止当前用户的工作台。
 3. 需要在 Codex 中使用技能和 MCP 时，先关闭工作台，确认 `codex plugin --help` 可用。双击 `Install.cmd` 安装并注册到当前用户的 Codex。正式 Windows 包会启用自动更新。只需离线安装时请改用下文的命令并加上 `--no-auto-update`。打开新对话，使用 `$quilltrace:paper-spine-web` 进入工作台，或用 `$quilltrace:paper-spine` 处理论文。
 4. 用 `Doctor.cmd` 核对安装文件、任务目录、版本和注册状态。网页仅监听本机，带访问凭证的链接请勿分享。文件和审核记录均留在本机。
@@ -41,7 +43,7 @@ $profile = "$env:LOCALAPPDATA\QT-Lab\Profile"
 
 Windows x64 通过系统自带的 `curl.exe` 访问[固定的 QuillTrace 发布频道](https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/main/distribution/channel.json)。使用 `Install.cmd` 或 `plugin install --manifest .\edition.json` 安装后，程序立即在后台检查一次。之后在启动插件工作台和已安装的 MCP 时检查是否已过 24 小时。MCP 检查在后台运行。未安装常驻服务，也不会发送论文、任务目录或审稿数据。
 
-发现新版后，程序仅接受同库内固定路径的 Windows x64 ZIP。下载时要求 HTTPS，拒绝重定向。激活前核对发行序号、文件大小、ZIP 与程序的 SHA-256、PE 平台、版本标记及清单中每个文件的大小和 SHA-256。相同版本不重复安装，版本冲突和降级会被拒绝。从 0.4.0 起，程序使用内置的 Ed25519 公钥验证频道文件的独立签名，缺少或无法验证签名时停止。0.3.x 旧程序首次升级仍只会校验 HTTPS 和摘要，建议先按[签名说明](https://github.com/zw8388527-ml/QuillTrace/blob/main/SIGNING.md)独立核对发布包。这里签署的是更新清单，Windows 可执行文件没有 Authenticode 证书。
+发现新版后，程序仅接受同库内固定路径的 Windows x64 ZIP。下载时要求 HTTPS，拒绝重定向。激活前核对发行序号、文件大小、ZIP 与程序的 SHA-256、PE 平台、版本标记及清单中每个文件的大小和 SHA-256。相同版本不重复安装，版本冲突和降级会被拒绝。从 0.4.0 起，程序使用内置的 Ed25519 公钥验证频道文件的独立签名，缺少或无法验证签名时停止。0.3.x 旧程序首次升级仍只会校验 HTTPS 和摘要，建议先按[签名说明](https://github.com/zw8388527-ml/QuillTrace/blob/main/SIGNING.md)独立核对发布包。从 0.5.0 起，更新器还会验证程序内嵌的 Authenticode 签名和预置的发布证书。0.4.0 客户端升级到本版时使用原有 Ed25519 频道验证。
 
 工作台正在使用时暂缓升级。离线、校验失败或无法激活时，保留当前安装供继续使用。可在关掉工作台后手动重试。手动安装未传清单、从 0.2 升级、回退和其他操作系统默认不自动联网。使用自定义目录时，给以下命令增加 `--dest "$dest"`。
 
@@ -81,10 +83,10 @@ Windows x64 通过系统自带的 `curl.exe` 访问[固定的 QuillTrace 发布�
 ```powershell
 cargo test --locked
 cargo build --release --locked
-.\target\release\quilltrace.exe plugin pack --exe .\target\release\quilltrace.exe --output .\distribution\QuillTrace-0.4.0-windows-x64.zip --channel-output .\distribution\channel.json
+.\target\release\quilltrace.exe plugin pack --exe .\target\release\quilltrace.exe --output .\QuillTrace-windows-x64.zip
 ```
 
-打包不会自动签名。按[发布签名流程](https://github.com/zw8388527-ml/QuillTrace/blob/main/SIGNING.md)签署频道，与版本化 ZIP、`channel.json` 和 `channel.json.sig` 一同提交。稳定版本的三段数字各占三位，0.4.0 的序号为 4000。请为每次发布使用新版本号。只需要便携包时，可省略 `--channel-output` 并自定 ZIP 文件名。
+上例只打本地测试包。正式频道要求先签名 EXE，再用 `plugin pack --exe 已签名的程序 --output .\distribution\QuillTrace-0.5.0-windows-x64.zip --channel-output .\distribution\channel.json` 生成频道。按[发布签名流程](https://github.com/zw8388527-ml/QuillTrace/blob/main/SIGNING.md)签署频道，与版本化 ZIP、`channel.json` 和 `channel.json.sig` 一同提交。稳定版本的三段数字各占三位，0.5.0 的序号为 5000。请为每次发布使用新版本号。只需要便携包时，可省略 `--channel-output` 并自定 ZIP 文件名。
 
 开发者可在 Windows x64、PowerShell 7.2 或更新版上运行以下冒烟测试。脚本自动构建，使用临时安装目录和任务目录，检查 ZIP、工作台、MCP 握手与健康工具、更新、回退和卸载。不会注册到真实的 Codex 账户。
 

@@ -2,6 +2,9 @@
 use super::*;
 use resvg::usvg;
 use std::fmt::Write;
+mod panels;
+
+const FONT: &str = "Arial, Liberation Sans, DejaVu Sans, Microsoft YaHei, PingFang SC, sans-serif";
 
 const PALETTE: [&str; 4] = ["#196a85", "#c05428", "#64539d", "#0a7459"];
 const INK: &str = "#173044";
@@ -29,7 +32,7 @@ struct Canvas(String);
 impl Canvas {
     fn new(physical: f64, height: f64, title: &str) -> Self {
         let mut svg = Self(format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{physical}mm" height="{}mm" viewBox="0 0 960 {height}" font-family="Arial, Liberation Sans, DejaVu Sans, Microsoft YaHei, PingFang SC, sans-serif"><title>{}</title><rect width="960" height="{height}" fill="white"/>"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{physical}mm" height="{}mm" viewBox="0 0 960 {height}" font-family="{FONT}"><title>{}</title><rect width="960" height="{height}" fill="white"/>"#,
             height * physical / 960.,
             escape(title)
         ));
@@ -65,6 +68,46 @@ struct Table {
     values: Vec<Vec<f64>>,
 }
 impl Table {
+    fn load(root: &Path, name: &str, fig: &V) -> Result<Self> {
+        let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        ensure!(
+            matches!(ext.as_str(), "csv" | "tsv"),
+            "expected CSV or TSV source"
+        );
+        Self::read(&read(root, name, 2 << 20)?, ext == "tsv", fig)
+    }
+    fn verify(&self, xml: &str, prefix: &str) -> Result<usize> {
+        let doc = roxmltree::Document::parse(xml)?;
+        let marks = doc
+            .descendants()
+            .filter_map(|node| Some((node.attribute("data-observation")?, node)))
+            .collect::<std::collections::HashMap<_, _>>();
+        ensure!(
+            marks.len() == self.groups.len() * self.names.len(),
+            "missing observations"
+        );
+        for (i, row) in self.values.iter().enumerate() {
+            for (j, value) in row.iter().enumerate() {
+                let mark = marks
+                    .get(format!("{prefix}{i}:{j}").as_str())
+                    .context("missing data mark")?;
+                ensure!(
+                    mark.attribute("data-value")
+                        .and_then(|s| s.parse::<f64>().ok())
+                        == Some(*value),
+                    "observation mismatch"
+                );
+                if !prefix.is_empty() {
+                    ensure!(
+                        mark.attribute("data-x") == Some(self.groups[i].as_str()),
+                        "x binding mismatch"
+                    );
+                }
+            }
+        }
+        Ok(marks.len())
+    }
+
     fn read(bytes: &[u8], tsv: bool, figure: &V) -> Result<Self> {
         let mut reader = csv::ReaderBuilder::new()
             .delimiter(if tsv { b'\t' } else { b',' })
@@ -119,7 +162,7 @@ impl Table {
             let rec = line?;
             let group = label(&rec[k], 18)?;
             ensure!(
-                !groups.contains(&group),
+                figure["chart"] == "scatter" || !groups.contains(&group),
                 "duplicate group {group}; provide one observation per group and series"
             );
             let mut row = Vec::new();
@@ -136,9 +179,14 @@ impl Table {
             }
             groups.push(group);
             values.push(row);
+            let limit = if figure["chart"] == "scatter" || figure["chart"] == "line" {
+                128
+            } else {
+                16
+            };
             ensure!(
-                groups.len() <= 16,
-                "at most 16 groups per chart; explicitly subset or aggregate first"
+                groups.len() <= limit,
+                "at most {limit} groups for this chart; subset or aggregate first"
             );
         }
         ensure!(groups.len() >= 2, "at least two groups required");
@@ -409,9 +457,17 @@ pub(super) fn inputs(root: &Path, fig: &V) -> Result<V> {
         "candidate_reference_assets",
     ] {
         let paths = strings(fig, key)?;
-        ensure!(paths.len() <= 4, "too many {key} files");
+        ensure!(
+            paths.len() <= if key == "source_data" { 8 } else { 4 },
+            "too many {key} files"
+        );
         for path in paths {
             hashes[path] = json!(digest(read(root, path, 8 << 20)?));
+        }
+    }
+    for path in panels::sources(fig)? {
+        if hashes.get(path).is_none() {
+            hashes[path] = json!(digest(read(root, path, 2 << 20)?));
         }
     }
     if matches!(fig["decision"].as_str(), Some("improve" | "redesign")) {
@@ -433,23 +489,28 @@ pub(super) fn inputs(root: &Path, fig: &V) -> Result<V> {
 enum Content {
     Data(Table),
     Flow(Vec<String>),
+    Panels(panels::Composition),
 }
 impl Content {
-    fn load(root: &Path, fig: &V) -> Result<Self> {
+    fn load(root: &Path, fig: &V, hashes: &V) -> Result<Self> {
+        let count = fig["panels"].as_array().map_or(1, Vec::len);
+        ensure!(
+            fig.get("panel_count")
+                .is_none_or(|n| n == "auto" || n.as_u64() == Some(count as u64)),
+            "panel_count does not match panels"
+        );
+        if let Some(p) = fig["panels"].as_array()
+            && (p.len() > 1
+                || ["chart", "nodes", "steps", "bbox", "grid"]
+                    .iter()
+                    .any(|k| p[0].get(k).is_some()))
+        {
+            return Ok(Self::Panels(panels::Composition::load(root, fig, hashes)?));
+        }
         let paths = strings(fig, "source_data")?;
         if fig["figure_kind"] == "data" {
             ensure!(paths.len() == 1, "provide one CSV or TSV source");
-            let name = paths[0];
-            let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-            ensure!(
-                matches!(ext.as_str(), "csv" | "tsv"),
-                "expected CSV or TSV source"
-            );
-            return Ok(Self::Data(Table::read(
-                &read(root, name, 2 << 20)?,
-                ext == "tsv",
-                fig,
-            )?));
+            return Ok(Self::Data(Table::load(root, paths[0], fig)?));
         }
         ensure!(
             fig.get("schematic_pipeline")
@@ -471,56 +532,27 @@ impl Content {
         );
         Ok(Self::Flow(steps))
     }
-    fn spec(&self) -> V {
-        match self {
-            Self::Data(t) => t.spec(),
-            Self::Flow(steps) => json!({"steps":steps}),
-        }
-    }
-    fn verify(&self, xml: &str) -> Result<usize> {
-        let doc = roxmltree::Document::parse(xml)?;
-        let marks = doc
-            .descendants()
-            .filter_map(|node| {
-                Some((
-                    node.attribute("data-observation")?,
-                    node.attribute("data-value")?,
-                ))
-            })
-            .collect::<std::collections::HashMap<_, _>>();
-        match self {
-            Self::Data(table) => {
-                ensure!(
-                    marks.len() == table.groups.len() * table.names.len(),
-                    "missing observations"
-                );
-                for (i, row) in table.values.iter().enumerate() {
-                    for (j, value) in row.iter().enumerate() {
-                        ensure!(
-                            marks
-                                .get(format!("{i}:{j}").as_str())
-                                .and_then(|s| s.parse::<f64>().ok())
-                                == Some(*value),
-                            "observation mismatch"
-                        );
-                    }
-                }
-            }
-            Self::Flow(steps) => {
-                ensure!(
-                    marks.len() == steps.len()
-                        && steps
-                            .iter()
-                            .enumerate()
-                            .all(|(i, s)| marks.get(i.to_string().as_str()) == Some(&s.as_str())),
-                    "ordered steps changed"
-                );
-            }
-        }
-        Ok(marks.len())
-    }
 }
 
+fn export(
+    dir: &Path,
+    name: &str,
+    xml: &str,
+    tree: &usvg::Tree,
+    image: &resvg::tiny_skia::Pixmap,
+) -> Result<[String; 3]> {
+    let pdf = svg2pdf::to_pdf(tree, Default::default(), Default::default())
+        .map_err(|e| anyhow::anyhow!("PDF conversion failed: {e}"))?;
+    ensure!(pdf.starts_with(b"%PDF-"), "invalid PDF");
+    let png = image
+        .encode_png()
+        .map_err(|e| anyhow::anyhow!("PNG conversion failed: {e}"))?;
+    let names = ["svg", "pdf", "png"].map(|ext| format!("{name}.{ext}"));
+    save(&dir.join(&names[0]), xml)?;
+    save(&dir.join(&names[1]), pdf)?;
+    save(&dir.join(&names[2]), png)?;
+    Ok(names)
+}
 pub(super) fn generate(
     root: &Path,
     base: &Path,
@@ -528,13 +560,8 @@ pub(super) fn generate(
     count: usize,
     opts: &usvg::Options,
 ) -> Result<()> {
-    ensure!(
-        fig["panels"].as_array().is_none_or(|a| a.len() <= 1)
-            && fig["panel_count"].as_u64().is_none_or(|n| n == 1),
-        "multi-panel figures require explicit authoring"
-    );
     let hashes = inputs(root, fig)?;
-    let content = Content::load(root, fig)?;
+    let content = Content::load(root, fig, &hashes)?;
     let title = label(
         fig["title"]
             .as_str()
@@ -558,42 +585,61 @@ pub(super) fn generate(
     for (index, &id) in IDS[..count].iter().enumerate() {
         let dir = base.join(id);
         fs::create_dir_all(&dir)?;
-        let (xml, style) = match &content {
-            Content::Data(t) => (
-                t.draw(id, mm, &title),
-                ["grouped-bars", "paired-dots", "ranked-values"][index],
-            ),
-            Content::Flow(steps) => (
-                flow(steps, id, mm, &title),
-                ["linear-flow", "two-column-flow", "staggered-flow"][index],
-            ),
+        let mut manifest = json!({"panel_count":1,"panels":fig.get("panels").cloned().unwrap_or_else(||json!([{"panel_id":"a","role":"main"}]))});
+        let (xml, style, checked, source) = match &content {
+            Content::Data(t) => {
+                let xml = t.draw(id, mm, &title);
+                let checked = t.verify(&xml, "")?;
+                (
+                    xml,
+                    ["grouped-bars", "paired-dots", "ranked-values"][index],
+                    checked,
+                    t.spec(),
+                )
+            }
+            Content::Flow(steps) => {
+                let xml = flow(steps, id, mm, &title);
+                let doc = roxmltree::Document::parse(&xml)?;
+                let marks = doc
+                    .descendants()
+                    .filter_map(|node| node.attribute("data-value"))
+                    .collect::<Vec<_>>();
+                ensure!(marks == *steps, "ordered steps changed");
+                (
+                    xml,
+                    ["linear-flow", "two-column-flow", "staggered-flow"][index],
+                    steps.len(),
+                    json!({"steps":steps}),
+                )
+            }
+            Content::Panels(batch) => {
+                let rendered = batch.render(index, mm, dpi, &title, &dir, opts)?;
+                manifest = rendered.manifest;
+                (
+                    rendered.xml,
+                    ["panel-comparison", "panel-distribution", "panel-values"][index],
+                    rendered.checked,
+                    rendered.source,
+                )
+            }
         };
         let summary = audit::svg(&xml, true)?;
-        let checked = content.verify(&xml)?;
         let tree = usvg::Tree::from_str(&xml, opts)?;
         let image = audit::render(&tree, (mm * dpi / 25.4).round() as u32)?;
-        let layout = audit::inspect(&tree, &image, &summary, &refs)?;
-        let pdf = svg2pdf::to_pdf(&tree, Default::default(), Default::default())
-            .map_err(|e| anyhow::anyhow!("PDF conversion failed: {e}"))?;
-        ensure!(pdf.starts_with(b"%PDF-"), "invalid PDF");
-        let png = image
-            .encode_png()
-            .map_err(|e| anyhow::anyhow!("PNG conversion failed: {e}"))?;
-        save(&dir.join("figure.svg"), &xml)?;
-        save(&dir.join("figure.pdf"), &pdf)?;
-        save(&dir.join("figure.png"), &png)?;
-        let binding = json!({"input_sha256":hashes,"marks_checked":checked,"comparison":"exact source values or ordered step text","analysis":"none"});
-        let spec = json!({"figure_id":fig["figure_id"],"strategy":style,"title":title,"width_mm":mm,"render_dpi":dpi,"source":content.spec(),"binding":binding});
+        let mut layout = audit::inspect(&tree, &image, &summary, &refs)?;
+        if matches!(content, Content::Panels(_)) {
+            panels::annotate(&mut layout, &manifest)?;
+        }
+        export(&dir, "figure", &xml, &tree, &image)?;
+        let binding = json!({"input_sha256":hashes,"marks_checked":checked,"comparison":"exact source values, node text and directed edges","analysis":"none"});
+        let spec = json!({"figure_id":fig["figure_id"],"strategy":style,"title":title,"width_mm":mm,"render_dpi":dpi,"source":source,"binding":binding});
         save_json(&dir.join("figure_spec.json"), &spec)?;
         save_json(&dir.join("layout_report.json"), &layout)?;
         save_json(
             &dir.join("authoring_report.json"),
             &json!({"engine":ENGINE,"strategy":style,"status":layout["status"],"svg_audit":summary,"exports":{"svg":"figure.svg","pdf":"figure.pdf","png":"figure.png"},"quality_approval":false}),
         )?;
-        save_json(
-            &dir.join("panel_manifest.json"),
-            &json!({"panel_count":1,"panels":fig.get("panels").cloned().unwrap_or_else(||json!([{"panel_id":"a","role":"main"}]))}),
-        )?;
+        save_json(&dir.join("panel_manifest.json"), &manifest)?;
         let mut exports = json!({});
         for name in [
             "figure.svg",
@@ -607,7 +653,7 @@ pub(super) fn generate(
             exports[name] = json!(crate::sha(&dir.join(name))?);
         }
         let manifest = json!({"engine":ENGINE,"candidate_id":id,"figure_id":fig["figure_id"],"strategy":style,
-            "svg":"figure.svg","pdf":"figure.pdf","png":"figure.png","figure_spec":"figure_spec.json",
+            "svg":"figure.svg","pdf":"figure.pdf","png":"figure.png","figure_spec":"figure_spec.json","panel_count":manifest["panel_count"],
             "request_sha256":request_digest(fig),"source_sha256":hashes,"exports_sha256":exports,"data_binding":binding,
             "verification":{"scientific_status":"PASS","scientific_scope":"source binding only; claim and interpretation require review","programmatic_status":layout["status"]},
             "reference_similarity":layout["metrics"]["reference_similarity"],"scores":layout["scores"],"quality_approval":false});

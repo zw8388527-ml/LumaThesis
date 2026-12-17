@@ -82,3 +82,43 @@ fn versioned_drawing_and_read_only_rank_and_audit() {
     assert_eq!(final_task["events"][1]["event_type"], "figures.generated");
     assert_eq!(final_task["external_action_authorized"], false);
 }
+
+#[test]
+fn journal_formatting_is_scoped_versioned_and_rechecks_its_receipt() {
+    let temp = tempfile::tempdir().unwrap();
+    let call = |op: &str, args: Value| invoke(temp.path(), op, args);
+    let task=call("open_task",json!({"task_id":"layout","command_id":"start","expected_version":0,"payload":{"mode":"open","title":"Pilot"}})).unwrap();
+    let dir = Path::new(task["workspace_root"].as_str().unwrap());
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/journal");
+    for file in ["pilot.tex", "refs.bib", "ieee.json", "ieee.in"] {
+        fs::copy(base.join(file), dir.join("paper").join(file)).unwrap();
+    }
+    let job = json!({"request":{"task_id":"layout","expected_version":1,"command_id":"format","payload":{
+        "job_id":"draft","layout":"paper/ieee.json","manuscript":"paper/pilot.tex"}}});
+    for (key, bad) in [
+        ("layout", "../ieee.json"),
+        ("job_id", "../draft"),
+        ("manuscript", "paper/../../pilot.tex"),
+    ] {
+        let mut q = job.clone();
+        q["request"]["payload"][key] = json!(bad);
+        assert!(call("layout_journal", q).is_err());
+    }
+    let t = call("layout_journal", job.clone()).unwrap();
+    let result = &t["last_journal_layout"];
+    assert_eq!(result["submission_ready"], false);
+    assert_eq!(call("layout_journal", job).unwrap()["task_version"], 2);
+    let check = json!({"task_id":"layout","layout":result["layout"],"manuscript":result["manuscript"],"receipt":result["receipt"]});
+    let valid = call("check_journal_layout", check.clone()).unwrap();
+    assert_eq!(valid["status"], "PASS");
+    let output = dir.join(result["manuscript"].as_str().unwrap());
+    let changed = fs::read_to_string(&output).unwrap() + "\n% edit\n";
+    fs::write(output, changed).unwrap();
+    let stale = call("check_journal_layout", check).unwrap();
+    assert_eq!(stale["status"], "BLOCKED");
+    assert_eq!(stale["task_version"], 2);
+    assert_eq!(
+        fs::read(dir.join("paper/pilot.tex")).unwrap(),
+        fs::read(base.join("pilot.tex")).unwrap()
+    );
+}

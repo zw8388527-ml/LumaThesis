@@ -11,7 +11,7 @@ pub(crate) struct Prepared {
 pub(super) fn encoded(v: &Value) -> Result<Vec<u8>> {
     Ok((serde_json::to_string_pretty(v)? + "\n").into_bytes())
 }
-fn safe_name(name: &str) -> bool {
+pub(super) fn safe_name(name: &str) -> bool {
     name.split('/').all(|piece| {
         let base = piece
             .split('.')
@@ -269,7 +269,10 @@ pub(crate) fn prepare(
         ) && extension(Path::new(output)) == "tex"
         {
             let dir = output.rsplit_once('/').context("missing upload prefix")?.0;
-            for input in list(&rule_result.details["tex_inputs"]) {
+            for input in list(&rule_result.details["tex_inputs"])
+                .iter()
+                .chain(list(&rule_result.details["layout"]["dependencies"]))
+            {
                 let expected = format!("{dir}/{}", text(input, "path"));
                 a.require(
                     entries.iter().any(|e| {
