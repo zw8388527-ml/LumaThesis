@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuillTrace · 论文工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f1;color:#192e29;font:15px/1.65 system-ui,sans-serif}header{color:#f6f6f1;background:#123d34;padding:20px 6%;display:flex;justify-content:space-between;align-items:center}strong{font:italic bold 25px Georgia,serif}main{width:min(1160px,90%);margin:38px auto}h1{font-size:32px;line-height:1.35;margin:0 0 12px}h2{font-size:18px;margin:0 0 16px}small,#meta{color:#557369}#layout{display:grid;grid-template-columns:1.6fr 1fr;gap:24px;margin-top:28px}section{border:1px solid #d6ddd6;border-radius:12px;background:white;padding:24px;margin-bottom:20px}button,select,input,textarea{font:inherit;border-radius:7px;border:1px solid #c9d4d0;padding:8px 12px;background:white;color:#193f34}button{cursor:pointer;color:#0b6753}button:hover{background:#eef6f2}label{display:block;margin:14px 0}select,input,textarea{width:100%;margin-top:4px}textarea{resize:vertical}form button{background:#165846;color:white;width:100%}form button:hover{background:#0b4839}.file{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.file span{flex:1}article,.file{border-top:1px solid #e2e7e3;padding:13px 0}article div,pre{white-space:pre-wrap;overflow-wrap:anywhere}pre{max-height:430px;overflow:auto;background:#f5f7f5}img{max-width:100%}#notice{color:#97441f}body{overflow-wrap:anywhere}dialog{width:min(860px,90%);border:none;border-radius:12px}dialog::backdrop{background:#112d2877}@media(max-width:780px){#layout{display:block}section{padding:16px}header{font-size:12px}}
+</style>
+<header><strong>QuillTrace</strong><span>本地论文工作台 &nbsp; / &nbsp; <span id="revision"></span></span></header>
+<main><h1 id="title">正在读取论文…</h1><div id="meta"></div><p id="notice" role="status"></p>
+<div id="layout"><div><section><h2>稿件与图表</h2><div id="files"></div></section><section><h2>修订记录</h2><div id="history"></div></section></div>
+<div><section><h2>研究要求与反馈</h2><form>
+<label>写作目标或期刊<input id="target" maxlength="300" placeholder="输入目标或期刊名称"></label>
+<label>稿件语言<select id="language"><option>中文</option><option>English</option><option>双语</option></select></label>
+<label>研究范围<select id="mode"><option value="materials_only">仅使用现有结果</option><option value="agent_decide">在已授权范围内判断</option><option value="required">按要求开展新分析</option></select></label>
+<label>选择与修改意见<textarea rows="5" required id="note" maxlength="4000" placeholder="请写明所选图表或需要修改的段落"></textarea></label>
+<button>保存到当前论文</button></form><p><small>意见保存在本地。科研助手可读取并继续修订。</small></p><button id="refresh">刷新任务</button></section></div></div>
+<dialog><button id="close">关闭预览</button><h2 id="filename"></h2><div id="preview"></div></dialog></main>
+<script>
+const $=id=>document.getElementById(id), node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
+const token=location.hash.slice(1);let task,url;
+async function api(path,data){const r=await fetch(path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+token,'X-Revision':String(task?.task_version||0)},body:data?JSON.stringify(data):null});if(!r.ok)throw Error(await r.text());return path.startsWith('/file/')?r.blob():r.json()}
+function fail(e){$('notice').textContent=e.message}
+function show(t){
+ task=t;$('title').textContent=t.title;$('revision').textContent='版本 '+t.task_version;$('meta').textContent=t.materials?'材料目录 · '+t.materials:'尚未绑定材料目录';
+ $('notice').textContent=t.changed.length?'以下文件已变动，请重新登记后查看。'+t.changed.join('、'):'';
+ if(t.configuration)for(const k of ['target','language','mode'])$(k).value=t.configuration[k];
+ $('history').replaceChildren();for(const e of t.history.slice().reverse()){const a=node('article','');a.append(node('small',e.stage+' · '+new Date(e.time).toLocaleString()),node('div',e.note));$('history').append(a)}
+ $('files').replaceChildren();if(!Object.keys(t.artifacts).length)$('files').append(node('small','用 record 命令登记稿件或图表后，即可在此查看。'));
+ Object.keys(t.artifacts).sort((a,b)=>{const x=new TextEncoder().encode(a),y=new TextEncoder().encode(b);for(let i=0;i<Math.min(x.length,y.length);i++)if(x[i]!==y[i])return x[i]-y[i];return x.length-y.length}).forEach((p,i)=>{
+ const r=node('div','');r.className='file';r.append(node('span',p));const image=/\.(svg|png|jpeg|jpg|webp)$/i.test(p);
+ if(t.changed.includes(p))r.append(node('small','已变动'));else for(const action of image||/\.(md|txt|tex|json|csv|bib)$/i.test(p)?['预览','下载']:['下载']){
+ const b=node('button',action);b.onclick=async()=>{try{const blob=await api('/file/'+i);if(url)URL.revokeObjectURL(url);
+ if(action==='下载'){const a=node('a','');a.href=url=URL.createObjectURL(blob);a.download=p.split('/').pop();a.click();return}
+ $('filename').textContent=p;const el=node(image?'img':'pre','');if(image){const ext=p.split('.').pop().toLowerCase();el.src=url=URL.createObjectURL(new Blob([blob],{type:'image/'+(ext==='svg'?'svg+xml':ext==='jpg'?'jpeg':ext)}))}else el.textContent=await blob.text();$('preview').replaceChildren(el);document.querySelector('dialog').showModal()}catch(e){fail(e)}};r.append(b)}$('files').append(r)});
+}
+$('close').onclick=()=>document.querySelector('dialog').close();
+$('refresh').onclick=()=>api('/task').then(show).catch(fail);
+document.querySelector('form').onsubmit=async e=>{e.preventDefault();try{const t=await api('/feedback',{version:task.task_version,task_id:task.task_id,note:$('note').value,configuration:{target:$('target').value,language:$('language').value,mode:$('mode').value}});$('note').value='';show(t);if(!t.changed.length)$('notice').textContent='意见已保存'}catch(err){fail(err)}};
+$('refresh').click()
+</script></html>
