@@ -1,8 +1,9 @@
 //! Exercise the real CLI, HTTP listener and shared profile without an external client or browser.
+mod support;
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, Write},
     net::TcpStream,
     path::Path,
     process::{Child, Command, Stdio},
@@ -90,14 +91,12 @@ impl Board {
             String::new()
         };
         write!(socket,"{method} {route} HTTP/1.1\r\nHost: {}\r\n{bearer}{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",self.address,body.len()).unwrap();
-        let mut raw = String::new();
-        socket.read_to_string(&mut raw).unwrap();
-        let (head, body) = raw.split_once("\r\n\r\n").unwrap();
+        let (head, body) = support::response(socket).unwrap();
         let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
         Reply {
             status,
             headers: head.to_ascii_lowercase(),
-            body: body.to_owned(),
+            body,
         }
     }
     fn get(&self, route: &str) -> Reply {
@@ -130,6 +129,7 @@ fn session_and_lifecycle() {
             .contains("content-security-policy: default-src 'none'")
     );
     assert!(page.headers.contains("cache-control: no-store"));
+    assert!(page.body.contains("自动研究"));
     assert!(!page.body.contains(&b.token));
     assert!(!page.body.contains("__NONCE__"));
     assert_eq!(b.http("GET", "/api/v1/tasks", "", "", false).status, 403);
@@ -420,4 +420,10 @@ fn legacy_routes_enforce_versions_and_bind_consent() {
         )
         .json();
     assert_eq!(patch["projection"]["external_processing_consent"], false);
+}
+
+#[test]
+fn decodes_utf8_split_across_http_chunks() {
+    let http=b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\n\xe5\r\n2\r\n\x9b\xbe\r\n0\r\n\r\n";
+    assert_eq!(support::response(&http[..]).unwrap().1, "图");
 }

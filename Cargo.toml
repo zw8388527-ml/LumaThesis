@@ -47,3 +47,6 @@ libc = "0.2"
 name = "agent"
 path = "tests/agent.rs"
 harness = false
+
+[dev-dependencies]
+chunked_transfer = "1.5"

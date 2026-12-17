@@ -1,4 +1,5 @@
 //! Legacy job calls use the same dispatcher and profile as MCP.
+mod support;
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf, process::Command};
 use tempfile::TempDir;
@@ -189,7 +190,7 @@ fn product_job_and_forged_issue_fail_closed() {
 #[test]
 fn web_approval_binds_the_exact_revision() {
     use std::{
-        io::{BufRead, BufReader, Read, Write},
+        io::{BufRead, BufReader, Write},
         net::TcpStream,
         process::Stdio,
         time::Duration,
@@ -224,11 +225,10 @@ fn web_approval_binds_the_exact_revision() {
         .set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
     write!(socket,"POST /api/v1/tasks/{task}/decisions/{id}/resolution HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{payload}",payload.len()).unwrap();
-    let mut reply = String::new();
-    let result = socket.read_to_string(&mut reply);
+    let result = support::response(socket);
     let _ = process.kill();
     let _ = process.wait();
-    result.unwrap();
+    let (reply, _) = result.unwrap();
     assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
     let accepted = t.call("confirm_manuscript_revision", request);
     assert_eq!(accepted["manuscript"]["confirmed_current"], true);

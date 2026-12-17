@@ -1,10 +1,11 @@
 //! Exercise the real scheduler, CLI, Web API and process boundary entirely offline.
 //! With harness=false this executable also serves as a deterministic local adapter.
+mod support;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     env, fs,
-    io::{self, BufRead, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, Write},
     net::TcpStream,
     path::{Path, PathBuf},
     process::{self, Child, Command, Stdio},
@@ -282,15 +283,13 @@ impl Board {
         let body = body.map(|v| v.to_string()).unwrap_or_default();
         write!(socket, "{method} /api/v1/tasks{path} HTTP/1.1\r\nHost: {0}\r\nOrigin: http://{0}\r\nAuthorization: Bearer {1}\r\nContent-Type: application/json\r\nContent-Length: {2}\r\nConnection: close\r\n\r\n{body}",
             self.address,self.token,body.len()).unwrap();
-        let mut response = String::new();
-        socket.read_to_string(&mut response).unwrap();
-        let (head, body) = response.split_once("\r\n\r\n").unwrap();
+        let (head, body) = support::response(socket).unwrap();
         assert_eq!(
             head.split_whitespace().nth(1).unwrap(),
             status.to_string(),
             "{path} {body}"
         );
-        serde_json::from_str(body).unwrap()
+        serde_json::from_str(&body).unwrap()
     }
 
     fn get(&self, path: &str) -> Value {
