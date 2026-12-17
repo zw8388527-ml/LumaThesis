@@ -1,6 +1,7 @@
 //! Poll an explicitly approved bibliography in the foreground or a worker. Keep a single
 //! session for the entire run so replacing an input cannot authorize a new URL.
 mod daemon;
+mod startup;
 use crate::remote_bib::Refresh;
 use anyhow::Result;
 pub use daemon::Watch;

@@ -35,6 +35,9 @@ pub enum Watch {
         #[arg(long, default_value_t=45, value_parser=clap::value_parser!(u64).range(1..=600))]
         wait_seconds: u64,
     },
+    /// Plan, install, inspect or remove an opt-in boot or login registration.
+    #[command(subcommand)]
+    Startup(super::startup::Startup),
     #[command(hide = true)]
     Worker(Start),
 }
@@ -43,13 +46,13 @@ pub enum Watch {
 #[command(mut_arg("restore", |arg| arg.hide(true)))]
 pub struct Start {
     #[command(flatten)]
-    refresh: Refresh,
+    pub(super) refresh: Refresh,
     /// Delay after each completed check. Failures back off up to 8x.
     #[arg(long, default_value_t=3600, value_parser=clap::value_parser!(u64).range(30..=604800))]
-    watch_seconds: u64,
+    pub(super) watch_seconds: u64,
     /// Stop after this many attempts, including the immediate first check.
     #[arg(long, value_parser=clap::value_parser!(u64).range(1..))]
-    cycles: Option<u64>,
+    pub(super) cycles: Option<u64>,
 }
 
 impl Watch {
@@ -61,6 +64,7 @@ impl Watch {
                 wait_seconds,
             } => Control::new(&output)?.stop(wait_seconds)?,
             Self::Start(opts) => opts.launch()?,
+            Self::Startup(command) => return command.run(),
             Self::Worker(opts) => return opts.worker(),
         };
         writeln!(
@@ -255,17 +259,52 @@ impl Start {
         result
     }
 
+    pub(super) fn supervised(&self, pinned: &str) -> Result<bool> {
+        self.watch(
+            Uuid::new_v4(),
+            |_| {
+                ensure!(
+                    super::startup::approval(self)? == pinned,
+                    "startup approval changed"
+                );
+                Ok(())
+            },
+            || Ok(()),
+        )
+    }
+
     fn worker(&self) -> Result<bool> {
-        let ctl = self.check()?;
         let mut pipe = io::stdin().lock();
         let mut launch = [0u8; 80];
         pipe.read_exact(&mut launch)?;
         let id = Uuid::from_slice(&launch[..16])?;
+        self.watch(
+            id,
+            |digest| {
+                ensure!(
+                    digest.as_bytes() == &launch[16..],
+                    "bibliography changed during startup"
+                );
+                Ok(())
+            },
+            || {
+                let mut ack = [0u8];
+                pipe.read_exact(&mut ack)?;
+                ensure!(ack == [1], "launch cancelled");
+                Ok(())
+            },
+        )
+    }
+
+    fn watch(
+        &self,
+        id: Uuid,
+        validate: impl FnOnce(&str) -> Result<()>,
+        acknowledge: impl FnOnce() -> Result<()>,
+    ) -> Result<bool> {
+        let ctl = self.check()?;
         let session = self.refresh.session()?;
-        ensure!(
-            session.fingerprint()?.as_bytes() == &launch[16..],
-            "bibliography changed during startup"
-        );
+        validate(&session.fingerprint()?)?;
         ensure!(
             ctl.status()?["running"] == false,
             "another watcher is active"
@@ -279,13 +318,11 @@ impl Start {
             "output":ctl.output, "started_at":chrono::Utc::now().to_rfc3339(),
             "watch_seconds":self.watch_seconds, "cycles":self.cycles, "cycle":0,
             "mode":if self.refresh.follow_updates {"follow"} else if self.refresh.allow_network {"pinned"} else {"offline"},
-            "state":"starting","last":null,"history":[],
+            "state":"starting","last":null,"history":[],"rebuild":self.refresh.rebuild,
         });
         let result = (|| -> Result<bool> {
             crate::save_json(&ctl.state, &log)?;
-            let mut ack = [0u8];
-            pipe.read_exact(&mut ack)?;
-            ensure!(ack == [1], "launch cancelled");
+            acknowledge()?;
             let mut schedule = Schedule::default();
             let should_stop = || -> Result<bool> {
                 ensure!(
@@ -381,6 +418,7 @@ fn record(log: &mut Value, report: &Value) {
         "revision",
         "previous_revision",
         "matches_pins",
+        "build",
         "key_count",
         "receipt",
     ] {
@@ -390,6 +428,9 @@ fn record(log: &mut Value, report: &Value) {
     }
     if let Some(s) = report["error"].as_str() {
         summary["error"] = json!(s.chars().take(640).collect::<String>());
+    }
+    if let Some(pair) = summary.get("build") {
+        log["last_successful_build"] = pair.clone();
     }
     log["last"] = summary.clone();
     let history = log["history"].as_array_mut().unwrap();
@@ -402,6 +443,24 @@ fn record(log: &mut Value, report: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failure_keeps_the_last_successful_pair_visible() {
+        let mut log = json!({"history":[]});
+        record(
+            &mut log,
+            &json!({"status":"updated","build":{"revision":"stable"}}),
+        );
+        for _ in 0..17 {
+            record(
+                &mut log,
+                &json!({"status":"error","error":"network unavailable"}),
+            );
+        }
+        assert_eq!(log["last"]["status"], "error");
+        assert_eq!(log["last_successful_build"]["revision"], "stable");
+        assert!(log["last"].get("build").is_none());
+    }
 
     #[test]
     fn background_history_is_bounded_and_excludes_the_source_list() {

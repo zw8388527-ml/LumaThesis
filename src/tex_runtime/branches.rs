@@ -17,7 +17,7 @@ pub(super) struct Test {
     pub file: String,
     pub command: String,
     pub span: Range<usize>,
-    bodies: Vec<Range<usize>>,
+    pub(super) bodies: Vec<Range<usize>>,
     implicit: bool,
 }
 
@@ -92,7 +92,7 @@ fn predicate(cmd: &str, s: &str, start: usize) -> Result<usize> {
     Ok(skip(s, pos))
 }
 
-fn group(s: &str, pos: &mut usize) -> Result<Range<usize>> {
+pub(super) fn group(s: &str, pos: &mut usize) -> Result<Range<usize>> {
     *pos = skip(s, *pos);
     ensure!(
         s.as_bytes().get(*pos) == Some(&b'{'),
@@ -420,7 +420,23 @@ impl Replay<'_> {
             self.out.len() + span.len() <= 8 << 20,
             "frozen source exceeds 8 MiB"
         );
-        self.out.push_str(&self.src[span]);
+        // Removing an intervening conditional must not turn, for example,
+        // \par\iftrue Text\fi into the unrelated control word \parText.
+        let text = &self.src[span];
+        if text.starts_with(|c: char| c.is_ascii_alphabetic() || c == '@') {
+            let mut suffix = self.out.bytes().rev().take(257).peekable();
+            let mut letters = 0;
+            while suffix
+                .next_if(|c| c.is_ascii_alphabetic() || *c == b'@')
+                .is_some()
+            {
+                letters += 1;
+            }
+            if letters > 0 && suffix.next() == Some(b'\\') {
+                self.out.push(' ');
+            }
+        }
+        self.out.push_str(text);
         Ok(())
     }
 

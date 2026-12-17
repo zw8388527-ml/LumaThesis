@@ -137,7 +137,7 @@ job/
 
 ## 运行时条件与已导入的远程书目
 
-[运行时解析](RUNTIME_TEX.md)可以在可信稿件中处理受限的 `\csname` 名称、跨页多次调用、重复 `\input` 和普通 TeX 循环。例子见 [repeated.tex](examples/runtime-tex/repeated.tex)。若已用 [biber-watch](BIBER.md) 启用后台书目更新，请先停止或复制已核对的快照，保证整个构建过程中输入一致。
+[运行时解析](RUNTIME_TEX.md)支持有终止条件的递归、文档钩子、跨文件生成名称，也可以在可信稿件中处理受限的 `\csname` 名称、跨页多次调用、重复 `\input` 和普通 TeX 循环。例子见 [repeated.tex](examples/runtime-tex/repeated.tex)。若已用 [biber-watch](BIBER.md) 启用后台书目更新，请先停止或复制已核对的快照，保证整个构建过程中输入一致。
 
 写作和期刊审计默认使用静态展开。遇到页码、版心尺寸或宏包定义的条件时，可单独调用 [tex-resolve](RUNTIME_TEX.md) 生成一个新目录，保留原始工程。完成后将需要审阅或导出的稿件指向该目录的 TeX。源文件、书目、字体或版式改变后应重新求值。
 
@@ -151,7 +151,7 @@ quilltrace tex-resolve local.tex --allow-engine --word --include qt-bib-1cbc26ff
 
 打开 `resolved/local.pdf` 和 `resolved/local.docx` 核对选择结果。示例默认使用较宽版心，第二页应显示偶数页的段落。`resolved/runtime.json` 记录源文件与输出的摘要、运行时选择和使用的书目。最后一条命令的 `--include` 取自当前 `biber-refresh` 输出的 `sources[].file`。更新过书目时要使用该轮报告中的文件名，并改用新的输出目录。
 
-`biber-refresh` 切换的是导入副本当前引用的书目。它不自动重写已有的 PDF、Word 或先前解析好的工程。编辑正文前宜保留独立副本。需要长时间自动检查时见[监听与回退说明](BIBER.md)。
+`biber-refresh` 切换的是导入副本当前引用的书目。添加 `--rebuild --allow-engine` 可在切换前将 PDF 与 Word 放入新的版本目录，保留原有文档。编辑正文前宜保留独立副本。需要长时间自动检查时见[监听与回退说明](BIBER.md)。
 
 ## 读取和保存
 

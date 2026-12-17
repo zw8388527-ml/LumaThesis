@@ -53,7 +53,7 @@ quilltrace biber-refresh remote.tex --pins pins.json --output local.tex --allow-
 | `--allow-network` | 按原网址重新读取每一份书目。任何 SHA-256 不匹配都会停止。若要人工批准新摘要，先独立核对新内容，更新同一组 URL 的 `pins.json`，再执行一次。 |
 | 加上 `--follow-updates` | 明确授权信任这些**相同的 HTTPS URL** 持续提供新内容。启动时的摘要清单须与初次导入或当时活动版本相符。后续允许内容改变，自动计算并记录新 SHA-256，不会改写 `pins.json`。应只给可信来源授权，核对书目后再编译。 |
 
-示例使用固定的 GitHub 提交，正常情况下内容一直相同。跟踪会变动的文献库时，先使用实际发布者的稳定 HTTPS 地址和已核实的初始摘要执行导入。网络权限只对本次运行及其显式启动的后台进程有效。
+示例使用固定的 GitHub 提交，正常情况下内容一直相同。跟踪会变动的文献库时，先使用实际发布者的稳定 HTTPS 地址和已核实的初始摘要执行导入。普通刷新只在本次运行期间联网。显式登记的自启任务会在以后每次触发时沿用已核对的选项。
 
 ### 在前台定时监听
 
@@ -80,7 +80,29 @@ quilltrace biber-watch stop --output local.tex
 - 启动命令返回 `starting` 仅表示进程已就绪。使用 `status` 查看结果。`running` 通过本次运行专用的文件锁判断。后台进程启动后会交替进入 `checking` 和 `waiting`。等待时 `next_check_at` 给出预计下次检查时间。`last.status` 为 `verified`、`unchanged`、`updated` 或 `error`，成功时可从 `last.receipt` 读取当前书目清单，失败时检查 `last.error`。达到次数上限会标记为 `completed`，即使其中有失败也会结束。请复核 `history`。
 - `stop` 对本次运行发出停止请求。进程在等待期间、下一次请求前和切换版本前检查请求。已经开始的下载可能要等到超时，已经完成的版本切换会保留。默认最多等 45 秒，可用 `--wait-seconds` 设置 1 到 600 秒。若超时，停止请求仍然有效，请稍后再查 `status`。正常停止显示 `stopped`，没有运行记录时显示 `inactive`。状态文件中记录的进程号仅供查看。
 - `local.biber.watch.json` 保存最近一次运行的状态与最近 16 轮摘要。启动新一轮时会替换这份记录。错误摘要最长 640 个字符，可能含有来源地址。请将它和同目录的锁、停止请求文件保留在本地，避免运行期间编辑、同步或移走这些文件。后台进程异常结束后若状态仍在，查询会显示 `interrupted`。复核原稿和当前版本后可以重新启动。
-- 后台进程使用当前用户权限，不会在登录或重启后自动启动。运行期间不自动重新加载更改的授权，不自动重建 PDF 或 Word。修改清单、恢复版本、移动目录或更换程序之前，请先停止该输出的后台进程。
+- 普通后台进程使用当前用户权限。自启和文档重建需分别启用，见下文。运行期间不会自动扩大授权。修改清单、恢复版本、移动目录或更换程序之前，请先停止该输出的后台进程。
+
+### 书目切换时自动重建 PDF 和 Word
+
+在可信工程中，先导入 `runtime.tex`，再在同一目录尝试一次离线重建。以下示例使用[动态书目样稿](examples/remote-biber/runtime.tex)。第一条命令只核对已导入的本地文件并准备文档。第二条命令授权后台进程跟踪指定 HTTPS 地址的新内容并自动编译。只在信任发布者及未来更新的情况下使用 `--follow-updates`。
+
+~~~sh
+quilltrace biber-refresh runtime.tex --pins pins.json --output local.tex --rebuild --allow-engine
+quilltrace biber-watch start runtime.tex --pins pins.json --output local.tex --allow-network --follow-updates --watch-seconds 3600 --rebuild --allow-engine
+quilltrace biber-watch status --output local.tex
+quilltrace biber-watch stop --output local.tex --wait-seconds 180
+~~~
+
+- `--rebuild` 与 `--allow-engine` 必须同时给出。默认不会执行排版工具。需要本地 Tectonic 及其宏包缓存、匹配的 Biber 和 Pandoc，含 PDF 图片时可能还需要 Poppler。书目下载沿用上述网络限制，编译在临时目录中进行，TeX 引擎只读本地缓存。自动执行 TeX 只适用于已审核的工程。
+- 活动版本的远程书目快照会自动加入。附加章节、图件或本地文献库需要逐一传入 `--include methods.tex` 等参数，路径以原稿目录为准。启动时记录这些文件的摘要，监听时如有修改会拒绝更新。复核文件并重新启动。支持[动态条件与宏](RUNTIME_TEX.md)以及没有条件分支的普通稿件。
+- 首次检查准备基线文档。之后只在输入组合或程序版本发生变化且没有对应成品时编译。每轮先完成来源校验、书目解析和四次 PDF 一致性检查，并用 Pandoc 生成 Word，验证两种文件及回执。只在文档均就绪后切换 `local.tex`。下载、引擎或 Word 导出失败时保留原先的活动稿和文档。未启用的内容快照可能保留，下一轮会重新核对。停止请求也会在切换前检查，正在执行的单次编译可能要等待工具结束。
+- 每次成功的构建存入同目录的 `qt-build-<摘要>`，其中有 `local.pdf`、`local.docx`、冻结的 TeX 源码和 `runtime.json`。单次刷新结果中的 `build.pdf` 和 `build.docx` 是相对路径，`build.status` 为 `generated` 或 `reused`。后台查询看 `last.build` 和 `last_successful_build`。结果的 `revision` 可与本地 TeX 的 SHA-256 对照。不会覆盖作者放在项目根目录中的 PDF 和 Word。
+- 复用之前会重新检查回执和产物哈希。请另存需要编辑的文档。发现构建目录中的手改文件时程序停止本轮操作，请先备份并移开该目录。宏包、工具或字体发生变化时也可用此方法触发重新生成。可以给离线 `--restore` 命令加上相同的重建选项，找回相应的文档组合。请保留仍需使用的历史版本并留意磁盘容量。
+
+### 开机或登录时启动
+
+按[自启设置](STARTUP.md)用 `biber-watch startup plan` 预览配置，使用 `install` 登记。开机任务需要显式选择 `--scope boot` 和运行账户，默认的 `login` 任务在用户登录时触发。服务自动重建需要通过 `--tool-path` 指定可信工具目录。修改原始授权、附件、程序位置或升级可执行文件后应重新登记。普通 `start` 不改变系统的启动配置。
+
 
 ### 核验和恢复
 
@@ -95,4 +117,4 @@ quilltrace biber-refresh remote.tex --pins pins.json --output local.tex --restor
 - 每次刷新先核对全部来源，再写入新的只读快照和独立回执。程序重新读取并验证磁盘内容，最后以同目录原子替换切换 `local.tex`。更新中断时可能留下尚未启用的快照和回执，重试会核对并复用。旧版内容始终保留，长期运行请关注磁盘容量并备份整个目录。
 - 检查时若发现本地 TeX 被编辑、授权清单变化、同一来源缺少旧键、不同快照之间出现重复键或书目破损，程序拒绝激活新版本。若确实需要删键或合并书目，请人工复核引用后另行导入。请避免在切换版本时同时用其他编辑器写入同一个输出文件。
 - 刷新额外检查常见 BibTeX 记录、注释、字符串声明、成对引号和花括号、字段重复和分隔符。每条记录至少一个字段，最多 512 个字段，总计最多 10 万个引用键。特殊标识符、外部非注释文字或复杂扩展语法可能被拒绝。结构检查无法验证文献真实性、元数据是否完整或所有 Biber 语义。
-- 切换后原有 PDF 和 Word 保持原样。重新读取工程状态并按[稿件重建流程](TEX.md)生成新文档。使用运行时条件时，按[运行时说明](RUNTIME_TEX.md)把当前 `sources` 中的文件作为依赖传给引擎。
+- 未启用自动重建时，切换后原有 PDF 和 Word 保持原样。重新读取工程状态并按[稿件重建流程](TEX.md)生成新文档。使用运行时条件时，按[运行时说明](RUNTIME_TEX.md)把当前 `sources` 中的文件作为依赖传给引擎。

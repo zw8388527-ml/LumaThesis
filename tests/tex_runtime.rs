@@ -271,3 +271,243 @@ fn repeated_inputs_choose_different_branches_without_rewriting_the_original() {
         );
     }
 }
+
+#[test]
+fn unapproved_names_unbounded_recursion_and_invalid_delays_fail_closed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::write(
+        d.join("defs.tex"),
+        r"\def\prefix{row}\expandafter\def\csname rowA\endcsname{Here}",
+    )
+    .unwrap();
+    let file = |s: &str| fs::write(d.join("main.tex"), s).unwrap();
+    file(r"\input{defs}\csname rowA\endcsname");
+    blocked(d, &["--allow-engine"], "declaration");
+    for (src, reason) in [
+        (r"\csname rowA\endcsname\input{defs}", "declaration"),
+        (
+            r"\iffalse\input{defs}\fi\csname rowA\endcsname",
+            "declaration",
+        ),
+        (r"{\input{defs}}\csname rowA\endcsname", "declaration"),
+        (
+            r"\input{defs}\expandafter\def\csname write\endcsname{x}",
+            "unsupported I/O",
+        ),
+        (r"\def\a{\b}\def\b{\a}\a", "recursive"),
+        (r"\begingroup\aftergroup\foo", "unclosed delayed"),
+        (
+            r"\afterassignment\foo\bar{bad}",
+            "unsupported delayed assignment",
+        ),
+        (r"\AtBeginDocument{\input{../private}}", "unsafe path"),
+        (r"\AtBeginDocument{Never}", "never reached"),
+        (r"\AtEndDocument{\write18{test}}", "unsupported I/O"),
+    ] {
+        file(src);
+        blocked(d, &["--allow-engine", "--include", "defs.tex"], reason);
+        assert_eq!(fs::read_to_string(d.join("main.tex")).unwrap(), src);
+    }
+}
+
+#[test]
+#[ignore = "needs cached Tectonic, pdftotext and Pandoc"]
+fn guarded_recursion_delayed_controls_and_ordered_names_in_both_exports() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let sources = [
+        (
+            "main.tex",
+            include_str!("../examples/runtime-tex/advanced.tex"),
+        ),
+        (
+            "definitions.tex",
+            include_str!("../examples/runtime-tex/definitions.tex"),
+        ),
+        (
+            "fragment.tex",
+            include_str!("../examples/runtime-tex/fragment.tex"),
+        ),
+    ];
+    for (file, src) in sources {
+        fs::write(d.join(file), src).unwrap();
+    }
+    // The grants are deliberately in reverse order.
+    let result = run(
+        d,
+        &[
+            "--allow-engine",
+            "--include",
+            "fragment.tex",
+            "--include",
+            "definitions.tex",
+            "--word",
+        ],
+    );
+    assert!(result.status.success(), "{result:?}");
+    let r: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(r["original_pdf_sha256"], r["pdf_sha256"]);
+    assert_eq!(
+        r["recursive_macros"],
+        serde_json::json!(["descend", "roundA", "roundB"])
+    );
+    assert_eq!(r["generated_names_in"].as_array().unwrap().len(), 3);
+    assert_eq!(r["macro_calls"]["descend"], 5);
+    for hook in [
+        "begindocument",
+        "begindocument/end",
+        "enddocument",
+        "aftergroup",
+        "afterassignment",
+    ] {
+        assert_eq!(r["delayed_actions"][hook], 1);
+    }
+    for (file, src) in sources {
+        assert_eq!(fs::read_to_string(d.join(file)).unwrap(), src);
+        let frozen = fs::read_to_string(d.join("out").join(file)).unwrap();
+        for forbidden in [
+            "QtRuntimeRecursionBoundary",
+            "\\csname",
+            "\\ifnum",
+            "\\aftergroup",
+            "\\AtBeginDocument",
+            "\\AtEndDocument",
+            "\\AddToHook",
+        ] {
+            assert!(!frozen.contains(forbidden), "{frozen}");
+        }
+    }
+    for (cmd, args) in [
+        ("pdftotext", &["out/main.pdf", "-"][..]),
+        ("pandoc", &["-t", "plain", "out/main.docx"][..]),
+    ] {
+        let output = Command::new(cmd)
+            .args(args)
+            .current_dir(d)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout)
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut tail = text.as_str();
+        for expected in [
+            "Opening check on page one.",
+            "4, 3, 2, 1, done.",
+            "ABABAstop.",
+            "first value is amber.",
+            "next value is blue.",
+            "shared definition is available.",
+            "Even group.",
+            "assigned label is ready.",
+            "Closing check on page two.",
+        ] {
+            tail = tail
+                .split_once(expected)
+                .unwrap_or_else(|| panic!("missing {expected:?} from {cmd}: {text}"))
+                .1;
+        }
+        assert!(!text.contains("Unexpected"));
+    }
+}
+
+#[test]
+#[ignore = "needs cached Tectonic"]
+fn recursion_limit_is_a_hard_error_and_static_mode_remains_opt_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::write(
+        d.join("main.tex"),
+        r"\documentclass{article}
+\def\bad#1{\ifnum#1>0 \bad{#1}\fi}
+\begin{document}No output.\bad{1}\end{document}",
+    )
+    .unwrap();
+    blocked(d, &["--allow-engine"], "first runtime probe");
+    fs::write(
+        d.join("main.tex"),
+        r"\documentclass{article}\begin{document}Example\end{document}",
+    )
+    .unwrap();
+    blocked(d, &["--allow-engine"], "no runtime conditions");
+    blocked(d, &["--allow-static"], "--allow-engine");
+    let result = run(d, &["--allow-engine", "--allow-static"]);
+    assert!(result.status.success(), "{result:?}");
+    let r: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(r["original_pdf_sha256"], r["pdf_sha256"]);
+    assert_eq!(r["decisions"], serde_json::json!([]));
+}
+
+#[test]
+#[ignore = "needs cached Tectonic and Pandoc"]
+fn named_hooks_once_only_and_explicitly_protected_definitions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::write(
+        d.join("main.tex"),
+        r"\documentclass{article}
+\newcommand{\pagelabel}{\ifodd\value{page}{}First\else Second\fi}
+\edef\delayedlabel{\noexpand\pagelabel}
+\xdef\anotherlabel{\unexpanded{\pagelabel}}
+\NewHook{reading}
+\AddToHook{reading}{\delayedlabel{} reading.}
+\AddToHookNext{reading}{ Only once.}
+\AtBeginDocument{\AtEndDocument{\par\anotherlabel{} page ends.}}
+\begin{document}
+\UseHook{reading}
+\newpage
+\UseHook{reading}
+\end{document}",
+    )
+    .unwrap();
+    let result = run(d, &["--allow-engine", "--word"]);
+    assert!(result.status.success(), "{result:?}");
+    let r: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(r["delayed_actions"]["UseHook"], 2);
+    for hook in ["noexpand", "unexpanded", "begindocument", "enddocument"] {
+        assert_eq!(r["delayed_actions"][hook], 1);
+    }
+    let o = Command::new("pandoc")
+        .current_dir(d)
+        .args(["-t", "plain", "out/main.docx"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(o.stdout)
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for expected in [
+        "First reading.",
+        "Only once.",
+        "Second reading.",
+        "Second page ends.",
+    ] {
+        assert_eq!(text.matches(expected).count(), 1, "{text}");
+    }
+}
+
+#[test]
+#[ignore = "needs cached Tectonic"]
+fn recursion_can_stop_on_a_live_tex_counter() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::write(
+        d.join("main.tex"),
+        r"\documentclass{article}
+\newcounter{remaining}
+\setcounter{remaining}{3}
+\def\tick{\ifnum\value{remaining}>0 Tick. \addtocounter{remaining}{-1}\tick\else Done.\fi}
+\begin{document}\tick\end{document}",
+    )
+    .unwrap();
+    let result = run(d, &["--allow-engine"]);
+    assert!(result.status.success(), "{result:?}");
+    let src = fs::read_to_string(d.join("out/main.tex")).unwrap();
+    assert_eq!(src.matches("Tick.").count(), 3);
+    assert_eq!(src.matches("Done.").count(), 1);
+    assert!(!src.contains("QtRuntimeRecursionBoundary"));
+}

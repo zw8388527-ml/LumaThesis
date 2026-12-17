@@ -3,6 +3,7 @@
 //! Nothing here decides which alternative is true. Both probe runs must match
 //! the original document, including calls in sections that are never reached.
 use super::*;
+use recursion::Guard;
 use regex::Regex;
 use std::sync::LazyLock;
 use tex_syntax::Definition;
@@ -26,6 +27,8 @@ fn declaration(cmd: &str) -> bool {
 struct Table {
     defs: BTreeMap<String, Definition>,
     active: BTreeSet<String>,
+    candidates: BTreeSet<String>,
+    recursive: BTreeSet<String>,
     duplicate: BTreeSet<String>,
     callers: BTreeMap<String, Vec<String>>,
     count: usize,
@@ -86,6 +89,8 @@ impl Table {
     }
 
     fn select(&mut self) -> Result<()> {
+        self.candidates = recursion::candidates(&self.defs, &self.callers);
+        self.active.extend(self.candidates.iter().cloned());
         let mut todo: Vec<_> = self.active.iter().cloned().collect();
         while let Some(item) = todo.pop() {
             ensure!(
@@ -103,10 +108,22 @@ impl Table {
         Ok(())
     }
 
-    fn emit(&mut self, src: &str, stack: &mut Vec<String>, out: &mut String) -> Result<()> {
+    fn emit(
+        &mut self,
+        src: &str,
+        stack: &mut Vec<(String, Guard)>,
+        out: &mut String,
+    ) -> Result<()> {
         let clean = tex_syntax::visible(src)?;
         let mut pos = 0;
         let mut start = 0;
+        let mut guards = vec![];
+        if stack
+            .last()
+            .is_some_and(|(name, _)| self.candidates.contains(name))
+        {
+            branches::collect("recursive macro", &clean, &BTreeSet::new(), &mut guards)?;
+        }
         while let Some(t) = TOKEN.captures_at(&clean, pos) {
             let token = t.get(0).unwrap();
             let cmd = &t[1];
@@ -118,14 +135,32 @@ impl Table {
                     start = pos - 1;
                 }
             } else if self.active.contains(cmd) {
-                ensure!(
-                    stack.len() < 32 && !stack.iter().any(|s| s == cmd),
-                    "recursive runtime macro \\{cmd}"
-                );
-                let def = &self.defs[cmd];
-                let mut body = def.apply(src, &mut pos)?;
+                let guard = recursion::guard(&clean, &guards, token.start())?;
+                let cycle = stack.iter().rposition(|(s, _)| s == cmd);
+                if let Some(i) = cycle {
+                    ensure!(
+                        guard != Guard::None
+                            || stack[i + 1..].iter().any(|(_, g)| *g != Guard::None),
+                        "unguarded recursive runtime macro \\{cmd}"
+                    );
+                    self.recursive
+                        .extend(stack[i..].iter().map(|(n, _)| n.clone()));
+                }
+                let mut body = self.defs[cmd].apply(src, &mut pos)?;
                 if pos == token.end() {
                     pos = super::branches::skip(src, pos);
+                }
+                if (stack.len() >= 32 || guard == Guard::Boundary) && self.candidates.contains(cmd)
+                {
+                    out.push_str(&src[start..token.start()]);
+                    out.push_str(recursion::TRAP);
+                    out.push(' ');
+                    start = pos;
+                    continue;
+                }
+                ensure!(stack.len() < 32, "runtime macro nesting exceeds 32");
+                if self.candidates.contains(cmd) {
+                    body = recursion::fold(&body, &self.candidates)?;
                 }
                 // Avoid fusing the last control word of the expansion with
                 // letters in the calling source. The inserted space is eaten.
@@ -144,7 +179,7 @@ impl Table {
                 );
                 *self.calls.entry(cmd.into()).or_default() += 1;
                 out.push_str(&src[start..token.start()]);
-                stack.push(cmd.into());
+                stack.push((cmd.into(), guard));
                 self.emit(&body, stack, out)?;
                 stack.pop();
                 start = pos;
@@ -156,7 +191,9 @@ impl Table {
     }
 }
 
-pub(super) fn expand(sources: &mut BTreeMap<String, String>) -> Result<BTreeMap<String, usize>> {
+pub(super) fn expand(
+    sources: &mut BTreeMap<String, String>,
+) -> Result<(BTreeMap<String, usize>, BTreeSet<String>)> {
     let mut table = Table::default();
     for src in sources.values() {
         table.register(src)?;
@@ -169,7 +206,7 @@ pub(super) fn expand(sources: &mut BTreeMap<String, String>) -> Result<BTreeMap<
             *src = output;
         }
     }
-    Ok(table.calls)
+    Ok((table.calls, table.recursive))
 }
 
 #[cfg(test)]
@@ -187,7 +224,7 @@ mod tests {
                 r"\def\leaf#1{\ifodd#1 odd\else even\fi}".into(),
             ),
         ]);
-        assert_eq!(expand(&mut sources)?["leaf"], 2);
+        assert_eq!(expand(&mut sources)?.0["leaf"], 2);
         assert_eq!(
             sources["main.tex"],
             r"\newcommand{\row}[1]{}\ifdefined\leaf\ifodd3 odd\else even\fi\fi\ifodd4 odd\else even\fi% \row{1}"

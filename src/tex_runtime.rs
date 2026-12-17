@@ -2,8 +2,11 @@
 //! and byte-for-byte reproduction of the uninstrumented PDF.
 mod branches;
 mod calls;
+mod delayed;
 mod inputs;
 mod names;
+mod ordered;
+mod recursion;
 use crate::{
     service::{self, files},
     tex_syntax,
@@ -23,19 +26,22 @@ use std::{
 #[derive(clap::Args)]
 pub struct Resolve {
     /// Entry point of a trusted local TeX document.
-    main: PathBuf,
+    pub(crate) main: PathBuf,
     /// New directory that receives frozen source, PDF and runtime.json.
     #[arg(long)]
-    output: PathBuf,
+    pub(crate) output: PathBuf,
     /// Explicit dependency relative to the main file. Repeat for additional files.
     #[arg(long)]
-    include: Vec<String>,
+    pub(crate) include: Vec<String>,
     /// Allow four isolated, offline Tectonic runs on these files.
     #[arg(long)]
-    allow_engine: bool,
+    pub(crate) allow_engine: bool,
+    /// Accept trusted manuscripts without runtime conditions using the same four builds.
+    #[arg(long)]
+    pub(crate) allow_static: bool,
     /// Also render a Word copy with the manuscript pipeline's sandboxed Pandoc.
     #[arg(long)]
-    word: bool,
+    pub(crate) word: bool,
 }
 
 fn hash(bytes: &[u8]) -> String {
@@ -55,7 +61,7 @@ fn safe_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-fn load(dir: &Path, name: &str) -> Result<Vec<u8>> {
+pub(crate) fn load(dir: &Path, name: &str) -> Result<Vec<u8>> {
     safe_name(name)?;
     let ext = Path::new(name)
         .extension()
@@ -103,6 +109,8 @@ struct Project {
     prepared: BTreeMap<String, String>,
     calls: BTreeMap<String, usize>,
     generated: Vec<String>,
+    recursive: BTreeSet<String>,
+    delayed: BTreeMap<String, usize>,
     copies: BTreeMap<String, String>,
     bibs: Vec<String>,
     biber: bool,
@@ -146,22 +154,27 @@ impl Project {
                     !src.contains("^^") && !src.contains('\0'),
                     "unsafe TeX escapes"
                 );
-                let normalized = names::normalize(src)?;
-                if normalized != src {
-                    project.generated.push(name.into());
-                }
-                let clean = tex_syntax::visible(&normalized)?;
+                // Check every raw operation, including bodies removed by
+                // hook scheduling. Only the constructor is checked separately.
+                let clean = tex_syntax::visible(src)?.replace("\\csname", "\\QtName");
                 project.preflight(&clean)?;
                 for cap in declared.captures_iter(&clean) {
                     flags.insert(cap[1].to_owned());
                 }
-                sources.insert(name.to_owned(), normalized);
+                sources.insert(name.to_owned(), src.to_owned());
             } else if name.ends_with(".bib") {
                 project.bibs.push(name.to_owned());
             }
             project.files.insert(name.to_owned(), data);
         }
-        project.calls = calls::expand(&mut sources)?;
+        project.delayed = delayed::prepare(main, &mut sources)?;
+        project.generated = names::project(main, &mut sources)?;
+        for src in sources.values() {
+            ensure!(!src.contains(recursion::TRAP), "reserved recursion control");
+            project.preflight(&tex_syntax::visible(src)?)?;
+        }
+        delayed::protected(&mut sources, &mut project.delayed)?;
+        (project.calls, project.recursive) = calls::expand(&mut sources)?;
         project.copies = inputs::specialize(main, &mut sources, project.files.len())?;
         let mut prepared_total = 0;
         for (name, src) in sources {
@@ -179,7 +192,10 @@ impl Project {
             }
         }
         ensure!(
-            !project.nodes.is_empty() || !project.generated.is_empty(),
+            opt.allow_static
+                || !project.delayed.is_empty()
+                || !project.nodes.is_empty()
+                || !project.generated.is_empty(),
             "no runtime conditions found"
         );
         Ok(project)
@@ -226,7 +242,14 @@ impl Project {
                 let src = match mode {
                     Mode::Original => unreachable!(),
                     Mode::Trace(tag) => branches::trace(raw, nodes, tag),
-                    Mode::Frozen(choices) => branches::freeze(raw, nodes, choices)?,
+                    Mode::Frozen(choices) => {
+                        let frozen = branches::freeze(raw, nodes, choices)?;
+                        ensure!(
+                            !frozen.contains(recursion::TRAP),
+                            "recursive call reached the runtime limit"
+                        );
+                        frozen
+                    }
                 };
                 write(dir, name, src.as_bytes())?;
             }
@@ -246,14 +269,10 @@ impl Project {
         )
     }
 
-    fn trace(&self, expected: &str) -> Result<Choices> {
+    fn trace(&self) -> Result<(String, Choices)> {
         let tag = format!("QT{}", uuid::Uuid::new_v4().simple());
         let (pdf, log, _) = self.render(Mode::Trace(&tag))?;
-        ensure!(
-            hash(&pdf) == expected,
-            "instrumentation changed the PDF or the original is unstable"
-        );
-        branches::choices(&log, &tag, &self.nodes)
+        Ok((hash(&pdf), branches::choices(&log, &tag, &self.nodes)?))
     }
 
     fn hashes(&self, dir: &Path) -> Result<BTreeMap<String, String>> {
@@ -274,6 +293,11 @@ fn parent(dir: &Path) -> Result<PathBuf> {
 
 impl Resolve {
     pub fn run(self) -> Result<bool> {
+        let report = self.resolve()?;
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        Ok(true)
+    }
+    pub(crate) fn resolve(&self) -> Result<Value> {
         ensure!(
             self.allow_engine,
             "--allow-engine is required for this trusted local document"
@@ -284,22 +308,29 @@ impl Resolve {
         );
         let dest = parent(&self.output)?;
         let dir = parent(&self.main)?;
-        let project = Project::read(&self, &dir)?;
+        let project = Project::read(self, &dir)?;
         let input: BTreeMap<_, _> = project
             .files
             .iter()
             .map(|(k, v)| (k.clone(), hash(v)))
             .collect();
+        // A bounded, instrumented run must finish before the engine can
+        // encounter the original, possibly unbounded recursive invocation.
+        let (first, choices) = project.trace().context("first runtime probe")?;
         let expected = hash(
             &project
                 .render(Mode::Original)
                 .context("original TeX build")?
                 .0,
         );
-        let choices = project.trace(&expected).context("first runtime probe")?;
         ensure!(
-            choices == project.trace(&expected).context("second runtime probe")?,
-            "unstable runtime branch choices"
+            first == expected,
+            "instrumentation changed the PDF or the original is unstable"
+        );
+        let (second, observed) = project.trace().context("second runtime probe")?;
+        ensure!(
+            second == expected && choices == observed,
+            "unstable runtime branch choices or PDF"
         );
         let tmp = tempfile::tempdir_in(dest)?;
         let root = tmp.path().canonicalize()?;
@@ -337,7 +368,7 @@ impl Resolve {
         let report = json!({"contract":"quilltrace.tex-runtime/1","main":project.main,"epoch":project.epoch,
             "engine":"tectonic","offline":true,"observations":2,"status":"verified",
             "input_sha256":input,"frozen_sha256":frozen,"input_copies":project.copies,
-            "generated_names_in":project.generated, "macro_calls":project.calls,
+            "recursive_macros":project.recursive,"delayed_actions":project.delayed,"generated_names_in":project.generated, "macro_calls":project.calls,
             "prepared_sha256":project.prepared.iter().map(|(n,src)|(n,hash(src.as_bytes()))).collect::<BTreeMap<_,_>>(),
             "decisions":decisions,"reachable":reachable,"biber":biber,
             "original_pdf_sha256":expected,"pdf_sha256":hash(&pdf),"docx_sha256":docx.as_deref().map(hash)});
@@ -352,7 +383,6 @@ impl Resolve {
             "output already exists"
         );
         fs::rename(tmp.path(), &self.output)?;
-        println!("{body}");
-        Ok(true)
+        Ok(report)
     }
 }

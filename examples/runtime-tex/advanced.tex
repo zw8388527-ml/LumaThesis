@@ -1,0 +1,24 @@
+\documentclass{article}
+\def\readingprefix{reading}
+\input{definitions}
+\newcommand{\descend}[1]{\ifnum#1>0 #1, \descend{\number\numexpr#1-1\relax}\else done\fi}
+\newcommand{\roundA}[1]{\ifnum#1>0 A\roundB{\number\numexpr#1-1\relax}\else stop\fi}
+\newcommand{\roundB}[1]{\ifnum#1>0 B\roundA{\number\numexpr#1-1\relax}\else stop\fi}
+\newcommand{\afterreading}{\ifodd\value{page}{}Odd group\else Even group\fi}
+\newcommand{\notice}{The assigned label is \labelliteral.}
+\AtEndDocument{\par\ifnum\value{page}=2 Closing check on page two.\else Unexpected page.\fi\par}
+\begin{document}
+\section{Recursive sequences}
+Direct recursion: \descend{4}.
+
+Alternating calls: \roundA{5}.
+
+The first value is \csname reading1\endcsname{3}.
+\newpage
+\section{A second reading}
+\input{fragment}
+
+\begingroup\aftergroup\afterreading\endgroup.
+
+\afterassignment\notice\def\labelliteral{ready}
+\end{document}

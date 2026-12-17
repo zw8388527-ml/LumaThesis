@@ -1,6 +1,7 @@
 //! A refresh writes content-addressed snapshots and a receipt first.
 //! The existing local .tex is the only mutable pointer to the active version.
 use super::*;
+mod rebuild;
 use anyhow::bail;
 use serde_json::Value;
 use std::fs;
@@ -8,13 +9,13 @@ use std::fs;
 #[derive(clap::Args, Clone)]
 pub struct Refresh {
     /// Original TeX containing the approved remote URLs.
-    input: PathBuf,
+    pub(crate) input: PathBuf,
     /// Sibling TeX previously created by biber-import.
     #[arg(long)]
     pub(crate) output: PathBuf,
     /// JSON map of exact authorized HTTPS URLs and SHA-256 digests.
     #[arg(long)]
-    pins: PathBuf,
+    pub(crate) pins: PathBuf,
     /// Download each listed source, even if a snapshot is present.
     #[arg(long, conflicts_with = "restore")]
     pub allow_network: bool,
@@ -23,7 +24,16 @@ pub struct Refresh {
     pub follow_updates: bool,
     /// Allow GitHub commit-pinned .bib files through a trusted Fake-IP DNS network.
     #[arg(long, requires = "allow_network")]
-    allow_github_fake_ip: bool,
+    pub(crate) allow_github_fake_ip: bool,
+    /// Build a verified pair of PDF and Word files for each revision.
+    #[arg(long, requires = "allow_engine")]
+    pub(crate) rebuild: bool,
+    /// Authorize offline TeX execution on these trusted sources and updates.
+    #[arg(long, requires = "rebuild")]
+    pub(crate) allow_engine: bool,
+    /// Additional trusted project file relative to the TeX directory. Repeatable.
+    #[arg(long, requires = "rebuild")]
+    pub(crate) include: Vec<String>,
     /// Reconstruct a previous imported revision by its output SHA-256, offline.
     #[arg(long)]
     pub restore: Option<String>,
@@ -35,7 +45,8 @@ pub struct Session {
     tex: String,
     pins: Pins,
     initial: Value,
-    _lock: fs::File,
+    dependencies: BTreeMap<String, String>,
+    lock: Option<fs::File>,
 }
 
 const RECORD_LIMIT: usize = 128 << 10;
@@ -66,7 +77,18 @@ fn sibling(p: &Path) -> Result<PathBuf> {
 }
 
 impl Refresh {
+    // Registration may run as an administrator. Never create a root-owned
+    // lock in an author's manuscript directory during plan or installation.
+    pub(crate) fn preflight(&self) -> Result<()> {
+        self.open_session(false)?.fingerprint()?;
+        Ok(())
+    }
+
     pub fn session(&self) -> Result<Session> {
+        self.open_session(true)
+    }
+
+    fn open_session(&self, exclusive: bool) -> Result<Session> {
         let mut cfg = self.clone();
         cfg.input = sibling(&self.input)?;
         cfg.output = sibling(&self.output)?;
@@ -105,15 +127,20 @@ impl Refresh {
             "original TeX or import receipt changed; import into a new output"
         );
         // Keep the lock for the entire watcher lifetime. OS releases it on exit.
-        let lock_path = cfg.output.with_extension("biber.lock");
-        let lock = match fs::File::create_new(&lock_path) {
-            Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                files::open(&dir, name(&lock_path)?)?
-            }
-            Err(e) => return Err(e.into()),
+        let lock = if exclusive {
+            let lock_path = cfg.output.with_extension("biber.lock");
+            let lock = match fs::File::create_new(&lock_path) {
+                Ok(f) => f,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    files::open(&dir, name(&lock_path)?)?
+                }
+                Err(e) => return Err(e.into()),
+            };
+            fs2::FileExt::try_lock_exclusive(&lock).context("another Biber refresh is active")?;
+            Some(lock)
+        } else {
+            None
         };
-        fs2::FileExt::try_lock_exclusive(&lock).context("another Biber refresh is active")?;
         // Anchor follow permission once, at startup. Pin files remain fixed
         // during the whole session even after it publishes a new revision.
         if cfg.follow_updates && pins != initial_pins {
@@ -122,13 +149,15 @@ impl Refresh {
                 "follow mode requires original or current pins"
             );
         }
+        let dependencies = rebuild::dependencies(&cfg, &dir)?;
         Ok(Session {
+            dependencies,
             cfg,
             dir,
             tex,
             pins,
             initial,
-            _lock: lock,
+            lock,
         })
     }
 }
@@ -154,6 +183,8 @@ impl Session {
             &self.pins,
             &self.initial,
             active.report,
+            &self.dependencies,
+            self.cfg.rebuild,
         ))?))
     }
 
@@ -175,6 +206,10 @@ impl Session {
     }
 
     fn verify_inputs(&self, old: &[u8]) -> Result<()> {
+        ensure!(
+            rebuild::dependencies(&self.cfg, &self.dir)? == self.dependencies,
+            "approved rebuild dependency changed, review and restart"
+        );
         ensure!(
             read(&self.cfg.input, TEX_LIMIT)? == self.tex.as_bytes()
                 && pins(&read(&self.cfg.pins, RECORD_LIMIT)?)? == self.pins
@@ -256,6 +291,7 @@ impl Session {
         mut fetch: impl FnMut(&str) -> Result<Vec<u8>>,
         checkpoint: impl Fn() -> Result<()>,
     ) -> Result<Value> {
+        ensure!(self.lock.is_some(), "refresh requires an exclusive session");
         let old = read(&self.cfg.output, TEX_LIMIT)?;
         let prev = sha(&old);
         self.verify_inputs(&old)?;
@@ -348,6 +384,25 @@ impl Session {
                 self.version(&id)?.report == next.report,
                 "version changed before activation"
             );
+        }
+        // A failed/cancelled build can only leave unreferenced snapshots.
+        // Never switch the active manuscript until both exports are verified.
+        let build = if self.cfg.rebuild {
+            checkpoint()?;
+            let pair = self
+                .rebuild(&next, &id, &checkpoint)
+                .context("automatic PDF and Word rebuild")?;
+            checkpoint()?;
+            self.verify_inputs(&old)?;
+            ensure!(
+                self.version(&id)?.report == next.report,
+                "version changed during rebuild"
+            );
+            Some(pair)
+        } else {
+            None
+        };
+        if changed {
             let mut tmp = tempfile::NamedTempFile::new_in(&self.dir)?;
             tmp.write_all(next.local.as_bytes())?;
             tmp.as_file().sync_all()?;
@@ -361,15 +416,17 @@ impl Session {
             _ if changed => "updated",
             _ => "unchanged",
         };
-        Ok(
-            json!({"contract":"quilltrace.biber-refresh/1","status":status,"mode":mode,
-                "changed":changed,"output":name(&self.cfg.output)?,"previous_revision":prev,
-                "revision":id,"output_sha256":id,"receipt":name(&path)?,
-                "initial_revision":self.initial["output_sha256"],"input_sha256":self.initial["input_sha256"],
-                "matches_pins":recorded_pins(&next.report)?==self.pins,
-                "sources":next.report["sources"],"key_count":next.keys.values().map(BTreeSet::len).sum::<usize>()
-            }),
-        )
+        let mut result = json!({"contract":"quilltrace.biber-refresh/1","status":status,"mode":mode,
+            "changed":changed,"output":name(&self.cfg.output)?,"previous_revision":prev,
+            "revision":id,"output_sha256":id,"receipt":name(&path)?,
+            "initial_revision":self.initial["output_sha256"],"input_sha256":self.initial["input_sha256"],
+            "matches_pins":recorded_pins(&next.report)?==self.pins,
+            "sources":next.report["sources"],"key_count":next.keys.values().map(BTreeSet::len).sum::<usize>()
+        });
+        if let Some(info) = build {
+            result["build"] = info;
+        }
+        Ok(result)
     }
 }
 

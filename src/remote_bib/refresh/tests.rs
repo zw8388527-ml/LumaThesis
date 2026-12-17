@@ -23,6 +23,9 @@ fn setup(multiple: bool) -> Result<(TempDir, Refresh)> {
         follow_updates: true,
         allow_github_fake_ip: false,
         restore: None,
+        rebuild: false,
+        allow_engine: false,
+        include: vec![],
     };
     let mut source = String::new();
     let mut approved = Pins::new();
@@ -238,5 +241,53 @@ fn stop_between_sources_skips_the_next_request() -> Result<()> {
     );
     assert!(result.is_err());
     assert_eq!(fs::read(&cfg.output)?, old);
+    Ok(())
+}
+
+#[test]
+fn changed_extra_sources_are_detected_before_any_request() -> Result<()> {
+    let (tmp, mut cfg) = setup(false)?;
+    cfg.rebuild = true;
+    cfg.allow_engine = true;
+    cfg.include = vec!["methods.tex".into()];
+    let child = tmp.path().join("methods.tex");
+    fs::write(&child, "Reviewed.")?;
+    let session = cfg.session()?;
+    let old = fs::read(&cfg.output)?;
+    let before = session.fingerprint()?;
+    fs::write(&child, "Unreviewed.")?;
+    assert!(session.fingerprint().is_err());
+    let error = session
+        .step(|_| panic!("must not access network"))
+        .unwrap_err();
+    assert!(error.to_string().contains("dependency changed"));
+    assert_eq!(fs::read(&cfg.output)?, old);
+    drop(session);
+    assert_ne!(cfg.session()?.fingerprint()?, before);
+    Ok(())
+}
+
+#[test]
+fn rejected_build_never_activates_a_new_version() -> Result<()> {
+    let (tmp, mut cfg) = setup(false)?;
+    cfg.rebuild = true;
+    cfg.allow_engine = true;
+    cfg.include = vec!["extra.tex".into()];
+    fs::write(tmp.path().join("extra.tex"), r"\write18{test}")?;
+    let old = fs::read(&cfg.output)?;
+    let session = cfg.session()?;
+    let error = session.step(|_| Ok(LATER.into())).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("unsupported I/O"),
+        "{error:#}"
+    );
+    assert_eq!(fs::read(&cfg.output)?, old);
+    assert!(!fs::read_dir(tmp.path())?.any(|p| {
+        p.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("qt-build-")
+    }));
+    session.fingerprint()?;
     Ok(())
 }

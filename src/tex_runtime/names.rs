@@ -1,4 +1,4 @@
-//! Resolve an explicitly declared, file-local subset of TeX control names.
+//! Resolve an explicitly declared, project-local subset of TeX control names.
 //! This is not a general expander. In particular, a name expression cannot
 //! invoke an arbitrary control sequence and a call cannot target an unknown
 //! name. Tectonic still builds the unmodified manuscript as the PDF oracle.
@@ -30,10 +30,11 @@ static ARG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*\{([A-Za-z0-9]{1
 const ALIAS: &str = "QtGeneratedName";
 
 #[derive(Default)]
-struct Table<'a> {
+struct Table {
     // A nonliteral definition may be a target, never part of a name.
-    definitions: BTreeMap<String, Option<&'a str>>,
-    selectors: BTreeMap<&'a str, &'a str>,
+    definitions: BTreeMap<String, Option<String>>,
+    selectors: BTreeMap<String, String>,
+    seen: BTreeSet<String>,
 }
 
 fn permitted(name: &str) -> Result<()> {
@@ -83,7 +84,7 @@ fn permitted(name: &str) -> Result<()> {
 
 // Only literal ASCII constituents and previously declared strings can enter
 // a name. Never recursively evaluate the body of a control or a selector.
-impl Table<'_> {
+impl Table {
     fn name(&self, expr: &str, argument: Option<&str>) -> Result<String> {
         ensure!(expr.len() <= 1024, "oversized TeX name expression");
         let mut name = String::new();
@@ -101,8 +102,7 @@ impl Table<'_> {
                 let part = self
                     .definitions
                     .get(&s[..end])
-                    .copied()
-                    .flatten()
+                    .and_then(Option::as_deref)
                     .context("expected a previously defined literal TeX name component")?;
                 name.push_str(part);
                 rest = s[end..].trim_start();
@@ -146,21 +146,42 @@ impl Table<'_> {
     }
 }
 
-pub(super) fn normalize(src: &str) -> Result<String> {
+pub(super) fn project(main: &str, sources: &mut BTreeMap<String, String>) -> Result<Vec<String>> {
+    if !sources.values().any(|s| s.contains("\\csname")) {
+        return Ok(Vec::new());
+    }
+    let mut table = Table::default();
+    let mut changed = BTreeSet::new();
+    let reached = super::ordered::transform(main, sources, |file, src| {
+        let out = part(src, &mut table)?;
+        if out != src {
+            changed.insert(file.to_owned());
+        }
+        Ok(out)
+    })?;
+    for (file, src) in sources.iter_mut() {
+        if !reached.contains(file) {
+            let local = normalize(src)?;
+            if local != *src {
+                changed.insert(file.to_owned());
+            }
+            *src = local;
+        }
+    }
+    Ok(changed.into_iter().collect())
+}
+
+fn normalize(src: &str) -> Result<String> {
     if !src.contains("\\csname") {
         return Ok(src.to_owned());
     }
+    part(src, &mut Table::default())
+}
+
+fn part(src: &str, table: &mut Table) -> Result<String> {
     let clean = tex_syntax::visible(src)?;
-    if !COMMAND.captures_iter(&clean).any(|c| &c[1] == "csname") {
-        return Ok(src.to_owned());
-    }
     ensure!(!clean.contains(ALIAS), "reserved generated control prefix");
-    // Do not let an unsafe instruction disappear in the lowered source.
-    // Only the constructor itself receives an exemption. Its expression
-    // will be checked below and all substituted commands are checked again.
     tex_syntax::runtime_inputs(&clean.replace("\\csname", "\\QtName"))?;
-    let mut table = Table::default();
-    let mut seen = BTreeSet::new();
     let mut output = String::new();
     let mut copied = 0;
     let mut skip = 0;
@@ -185,9 +206,9 @@ pub(super) fn normalize(src: &str) -> Result<String> {
         let rest = &clean[t.end()..];
         let end;
         let replacement;
-        seen.insert(cmd);
+        table.seen.insert(cmd.to_owned());
         ensure!(
-            table.definitions.len() < 4096 && seen.len() <= 65_536,
+            table.definitions.len() < 4096 && table.seen.len() <= 65_536,
             "too many TeX controls"
         );
         if let Some(def) = DECLARATION.captures(&clean[start..]) {
@@ -202,7 +223,7 @@ pub(super) fn normalize(src: &str) -> Result<String> {
                 let literal = LITERAL
                     .captures(tail)
                     .and_then(|c| c.get(1))
-                    .map(|m| m.as_str());
+                    .map(|m| m.as_str().to_owned());
                 table
                     .definitions
                     .entry(name.to_owned())
@@ -217,11 +238,14 @@ pub(super) fn normalize(src: &str) -> Result<String> {
             };
             let pattern = selector.get(2).unwrap().as_str();
             ensure!(
-                level == 0 && conditional == 0 && pattern.contains("#1") && !seen.contains(name),
+                level == 0
+                    && conditional == 0
+                    && pattern.contains("#1")
+                    && !table.seen.contains(name),
                 "unsupported TeX name selector"
             );
             permitted(name)?;
-            table.selectors.insert(name, pattern);
+            table.selectors.insert(name.to_owned(), pattern.to_owned());
             // Keep a definition for existence tests. Every use must be a
             // direct call with a literal argument, which we specialize below.
             end = p + selector.get(0).unwrap().end();
@@ -311,7 +335,7 @@ pub(super) fn normalize(src: &str) -> Result<String> {
                 let value = LITERAL
                     .captures(&clean[end..])
                     .and_then(|c| c.get(1))
-                    .map(|m| m.as_str());
+                    .map(|m| m.as_str().to_owned());
                 table
                     .definitions
                     .entry(name.clone())
@@ -442,5 +466,29 @@ af\endcsname",
         ] {
             assert!(normalize(source).is_err(), "{source}");
         }
+    }
+}
+
+#[cfg(test)]
+mod shared {
+    use super::*;
+    #[test]
+    fn nested_literals_share_names_in_source_order_not_filename_order() -> Result<()> {
+        let mut src = BTreeMap::from([
+            (
+                "main.tex".into(),
+                r"\def\prefix{pick}\input{z}\csname pickA\endcsname".into(),
+            ),
+            ("z.tex".into(), r"\input{parts/a.tex}".into()),
+            (
+                "parts/a.tex".into(),
+                r"\expandafter\def\csname \prefix A\endcsname{Ready}".into(),
+            ),
+        ]);
+        let names = project("main.tex", &mut src)?;
+        assert_eq!(names, ["main.tex", "parts/a.tex"]);
+        assert_eq!(src["parts/a.tex"], r"\def\pickA{Ready}");
+        assert_eq!(src["main.tex"], r"\def\prefix{pick}\input{z}\pickA");
+        Ok(())
     }
 }

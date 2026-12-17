@@ -1,0 +1,5 @@
+% The main file defines the prefix before this input.
+\expandafter\def\csname \readingprefix1\endcsname#1{\ifodd#1 amber\else blue\fi}
+\newcommand{\choosevalue}[1]{\csname \readingprefix#1\endcsname}
+\AtBeginDocument{\section*{A record of two readings}}
+\AddToHook{begindocument/end}{\ifnum\value{page}=1 Opening check on page one.\else Unexpected start.\fi\par}

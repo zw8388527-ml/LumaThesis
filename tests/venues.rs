@@ -541,6 +541,10 @@ fn jmlr_uses_five_terms_and_requires_a_letter_justification_over_fifty_pages() {
     }
 }
 
+const LETTERS: &str = include_str!("../examples/venues/letters.tex");
+const ASTRONOMY: &str = include_str!("../examples/venues/astronomy.tex");
+const SOFTWARE: &str = include_str!("../examples/venues/paper.md");
+const SOFTWARE_BIB: &str = include_str!("../examples/venues/paper.bib");
 const DISCIPLINES: &str = include_str!("../examples/venues/disciplines.tex");
 
 fn reviewed(root: &Path, venue: &str) -> Value {
@@ -553,8 +557,24 @@ fn reviewed(root: &Path, venue: &str) -> Value {
         include_str!("../examples/venues/incomplete.md"),
         false,
     );
-    assert_eq!(rule(&bad, "abstract-present")["blocking"], true);
-    let draft = check(root, "example.tex", DISCIPLINES, true);
+    let (filename, sample) = match venue {
+        "joss" => ("paper.md", SOFTWARE),
+        "prl" | "prb" | "jamia-open" => ("example.tex", LETTERS),
+        "aanda" => ("example.tex", ASTRONOMY),
+        _ => ("example.tex", DISCIPLINES),
+    };
+    assert_eq!(
+        rule(
+            &bad,
+            if venue == "joss" {
+                "metadata"
+            } else {
+                "abstract-present"
+            }
+        )["blocking"],
+        true
+    );
+    let draft = check(root, filename, sample, true);
     assert_eq!(rule(&draft, "venue_review")["status"], "deferred_to_final");
     assert_eq!(
         rule(&draft, "required-files")["status"],
@@ -586,7 +606,8 @@ fn reviewed(root: &Path, venue: &str) -> Value {
         }
         let id = req["id"].as_str().unwrap();
         let (name, body) = match (venue, id) {
-            ("apjl", "paper") => ("example.tex", DISCIPLINES.to_owned()),
+            ("apjl" | "joss", "paper") => (filename, sample.to_owned()),
+            ("joss", "bibliography") => ("paper.bib", SOFTWARE_BIB.to_owned()),
             (_, "graphical") => ("graphic.pdf", pdf(1)),
             _ => ("paper.pdf", pdf(2)),
         };
@@ -598,7 +619,8 @@ fn reviewed(root: &Path, venue: &str) -> Value {
     fs::write(root.join("profile.json"), p.to_string()).unwrap();
     json!({"schema_version":"1.0","project_root":".","target_name":p["target"]["name"],"target_profile_sha256":sha(p.to_string()),
         "author_confirmations":confirmations, "items":items,
-        "compliance_inputs":{"manuscript_path":"example.tex","expanded_sha256":draft["details"]["expanded_sha256"],
+        "compliance_inputs":{"manuscript_path":filename,"expanded_sha256":draft["details"]["expanded_sha256"],
+        "aps_counts":{"text_words":3000,"single_equation_rows":1,"double_equation_rows":1,"figures":[{"columns":1,"width":2,"height":1},{"columns":2,"width":2,"height":1}],"tables":[{"columns":1,"lines":1},{"columns":2,"lines":1}]},
         "short_title":"Offset example", "publication_counts":{"words":4500,"figures":2,"tables":1}}})
 }
 
@@ -609,7 +631,9 @@ fn inspect_plan(root: &Path, plan: &Value, ok: bool) -> Value {
         &[
             "rules-check",
             "profile.json",
-            "example.tex",
+            plan["compliance_inputs"]["manuscript_path"]
+                .as_str()
+                .unwrap(),
             "--phase",
             "final",
             "--plan",
@@ -626,6 +650,11 @@ fn discipline_profiles_check_all_nine_areas_and_recheck_the_packaged_files() {
         "grl",
         "nucleic-acids-research",
         "nature-communications",
+        "prl",
+        "prb",
+        "aanda",
+        "jamia-open",
+        "joss",
     ] {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
@@ -783,4 +812,169 @@ fn nature_communications_counts_nested_methods_and_keeps_editorial_advice_option
         assert_eq!(rule(&report, id)["status"], "advisory_fail");
     }
     assert_eq!(rule(&report, "combined-pdf")["limit"], 30_000_000);
+}
+
+#[test]
+fn aps_letters_apply_the_column_sensitive_formula_without_rounding() {
+    for (venue, limit) in [("prl", 3750), ("prb", 4500)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = tmp.path();
+        let mut plan = reviewed(d, venue);
+        let draft = check(d, "draft.tex", LETTERS, true);
+        assert_eq!(rule(&draft, "aps-length")["status"], "deferred_to_final");
+        // 48 in displayed equations, 95 + 340 in figures, 19.5 + 39 in tables.
+        for (words, ok) in [(limit - 542, true), (limit - 541, false)] {
+            plan["compliance_inputs"]["aps_counts"]["text_words"] = json!(words);
+            let report = inspect_plan(d, &plan, ok);
+            let r = rule(&report, "aps-length");
+            assert_eq!(r["observed"], f64::from(words) + 541.5);
+            assert_eq!(r["blocking"], !ok);
+        }
+        let key = "aps_counts";
+        plan["compliance_inputs"][key]["text_words"] = json!(1000);
+        for (field, bad) in [
+            ("tables", json!([{"columns":1,"lines":-2}])),
+            ("figures", json!([{"columns":1,"width":0,"height":2}])),
+            ("figures", json!([{"columns":3,"width":1,"height":2}])),
+            ("single_equation_rows", json!(1.5)),
+            ("double_equation_rows", Value::Null),
+        ] {
+            let mut altered = plan.clone();
+            altered["compliance_inputs"][key][field] = bad;
+            assert_eq!(
+                rule(&inspect_plan(d, &altered, false), "aps-length")["status"],
+                "pending"
+            );
+        }
+        plan["compliance_inputs"]
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+        assert_eq!(
+            rule(&inspect_plan(d, &plan, false), "aps-length")["status"],
+            "pending"
+        );
+    }
+}
+
+#[test]
+fn aps_distinguishes_inline_math_from_abstract_displays() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    profile(d, "prl");
+    let input = r"\title{Test}\begin{abstract}Inline $x$, \[x\], $$y$$ and \begin{align*}z\end{align*}.\end{abstract}";
+    let report = check(d, "example.tex", input, true);
+    let r = rule(&report, "abstract-displays");
+    assert_eq!(r["observed"], 3);
+    assert_eq!(r["status"], "advisory_fail");
+}
+
+#[test]
+fn astronomy_counts_all_five_arguments_and_keeps_hyphenated_keywords() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    profile(d, "aanda");
+    for (n, ok) in [(297, true), (298, false)] {
+        let src = format!(
+            r"\title{{Example}}\abstract{{}} {{One}} {{\emph{{Two}}}} {{Three}} {{{}}} \keywords{{x-ray - b - c - d - e - f}}",
+            "word ".repeat(n)
+        );
+        let report = check(d, "t.tex", &src, ok);
+        assert_eq!(rule(&report, "abstract-length")["observed"], n + 3);
+        assert_eq!(rule(&report, "keywords")["observed"], 6);
+    }
+    let one = check(d, "t.tex", r"\title{Test}\abstract{Short.}", true);
+    assert_eq!(rule(&one, "abstract-form")["observed"], 1);
+    for args in [
+        "{First}{Two}",
+        "{}{Aim}{}{Result}{}",
+        "{}{Aim}{Method}{Result}{}{}",
+    ] {
+        let report = check(
+            d,
+            "t.tex",
+            &format!(r"\title{{Test}}\abstract{args}"),
+            false,
+        );
+        assert_eq!(rule(&report, "abstract-form")["blocking"], true);
+    }
+    let bad = check(
+        d,
+        "t.tex",
+        r"\title{Test}\abstract{}{Aim}{Method}{Result}{\cite{late}}\keywords{a - b - c - d - e - f - g}",
+        false,
+    );
+    assert_eq!(rule(&bad, "abstract-citations")["observed"], 1);
+    assert_eq!(rule(&bad, "keywords")["observed"], 7);
+}
+
+#[test]
+fn informatics_profile_separates_review_advice_and_hard_limits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    profile(d, "jamia-open");
+    let base = check(d, "base.tex", LETTERS, true);
+    assert_eq!(rule(&base, "abstract-headings")["status"], "advisory_pass");
+    for (n, ok) in [(0, true), (1, false)] {
+        let src = format!(
+            r"\title{{T}}\keywords{{a,b,c,d,e{}}}\begin{{abstract}}{}\end{{abstract}}\section{{Lay Summary}}{}{}{}",
+            if ok { "" } else { ",f" },
+            "word ".repeat(250 + n),
+            "word ".repeat(201),
+            r"\begin{figure*}x\end{figure*}".repeat(6 + n),
+            r"\begin{table*}x\end{table*}".repeat(4 + n)
+        );
+        let report = check(d, "test.tex", &src, ok);
+        for id in ["abstract-length", "keywords", "figures-max", "tables-max"] {
+            assert_eq!(rule(&report, id)["blocking"], !ok);
+        }
+        assert_eq!(
+            rule(&report, "abstract-headings")["status"],
+            "advisory_fail"
+        );
+        assert_eq!(rule(&report, "lay-summary")["status"], "advisory_fail");
+    }
+}
+
+#[test]
+fn software_paper_requires_real_markdown_sections_and_matching_file_names() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let mut plan = reviewed(d, "joss");
+    let good = inspect_plan(d, &plan, true);
+    assert_eq!(rule(&good, "words-min")["status"], "advisory_fail");
+    let fake = SOFTWARE.replace("# Software design", "~~~text\n# Software design\n~~~");
+    let report = check(d, "test.md", &fake, false);
+    assert_eq!(
+        rule(&report, "sections")["observed"]["missing"],
+        json!(["Software design"])
+    );
+    for bad in [
+        SOFTWARE.replace("paper.bib", "elsewhere.bib"),
+        SOFTWARE.replace("Interval Fixture", "\x60Interval Fixture\x60"),
+        SOFTWARE.replace("title:", "title: duplicate\ntitle:"),
+    ] {
+        assert_eq!(
+            rule(&check(d, "test.md", &bad, false), "metadata")["blocking"],
+            true
+        );
+    }
+    plan["items"][1]["output_name"] = json!("other.bib");
+    assert_eq!(
+        rule(&inspect_plan(d, &plan, false), "stem-bibliography")["blocking"],
+        true
+    );
+    fs::write(
+        d.join("paper.md"),
+        SOFTWARE.replace("synthetic", "modified"),
+    )
+    .unwrap();
+    plan["items"][1]["output_name"] = json!("paper.bib");
+    assert!(
+        inspect_plan(d, &plan, false)["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n.as_str().unwrap().contains("source_sha256"))
+    );
 }

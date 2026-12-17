@@ -4,13 +4,14 @@
 
 **QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
 
-## 0.8.0
+## 0.9.0
 
-[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.8.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
+[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.9.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
 
-- [TeX 运行时条件](RUNTIME_TEX.md)支持按名称拼接宏、按调用位置展开嵌套条件，以及按实际次数展开循环。由本地 Tectonic 判断页码、栏宽与已加载的宏包。两次跟踪必须得到相同结果，选择分支后的稿件须复现原稿 PDF。可以同时生成 Word 和分支记录。
-- [书目更新](BIBER.md)可用 `biber-watch start` 在后台定时检查已获准的 HTTPS 地址，用 `status` 查看进度，随时用 `stop` 停止。保留旧版本并支持离线恢复。默认不联网。启用自动跟随前请确认信任所有地址和内容。
-- [期刊初投检查](VENUES.md)新增 Geophysical Research Letters、The Astrophysical Journal Letters、Nucleic Acids Research 和 Nature Communications，共 11 种期刊、214 条规则。写作预检与最终打包分别核对稿件内容、材料和作者确认。
+- [TeX 运行时条件](RUNTIME_TEX.md)新增有终止条件的直接递归和相互递归、跨文件动态宏名、文档钩子及延迟赋值。先运行有限制的跟踪稿，最终以原稿 PDF 的哈希复核导出结果。
+- [书目自动更新](BIBER.md)可在后台监听获准的 HTTPS 地址。可选在书目切换前同时生成并验证 PDF 与 Word，失败时保留上一个版本。联网、跟踪新内容与执行引擎均需显式授权。
+- [开机与登录启动](STARTUP.md)支持 Windows 任务计划程序、macOS launchd 和 Linux systemd。使用 `biber-watch startup plan` 预览，再按项目决定是否登记。
+- [期刊预检](VENUES.md)新增 Physical Review Letters、Physical Review B 的 Letters、Astronomy & Astrophysics、JAMIA Open 和 Journal of Open Source Software，共 16 种期刊、305 条规则。程序检查 118 条，另外有 48 条建议和 139 条作者确认项。
 - [版式复核](JOURNAL.md)增加了对最终 TeX 日志的检查。IEEE 样稿指定 T1 Times 字族，Elsevier 样稿保留带日期的页脚并去除尾随空白。
 - [科研绘图](FIGURES.md)支持最多八个面板，按坐标自由摆放或跨行列组合数据图和节点示意图。组合图与单个面板均可导出 SVG、PDF 和 PNG。
 - [多文件 TeX](TEX.md)支持带参宏、嵌套宏、图件和路径展开。使用本地 Biber 处理 biblatex 书目，重建后可核对并撤回修订。
@@ -35,7 +36,7 @@ quilltrace --help
 ~~~sh
 quilltrace publication-cycle venue-profile ieee-access
 quilltrace publication-cycle rules-check examples/venues/ieee-access.json examples/venues/submission.tex --json
-quilltrace tex-resolve examples/runtime-tex/repeated.tex --allow-engine --word --output resolved
+quilltrace tex-resolve examples/runtime-tex/advanced.tex --include definitions.tex --include fragment.tex --allow-engine --word --output resolved
 ~~~
 
 前两行可离线执行。第三行需要已缓存示例宏包的 Tectonic 和 Pandoc，输出目录必须尚未存在。只对已检查过的工程授权编译。需要远程书目时，可按[联合示例](TEX.md#运行时条件与已导入的远程书目)先导入，再选择分支。

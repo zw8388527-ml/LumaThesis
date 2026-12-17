@@ -158,7 +158,28 @@ fn figure_panels(src: &str) -> usize {
         .unwrap_or(0)
 }
 
-fn tex(raw: &str, refs: usize) -> Value {
+fn abstract_displays(raw: &str) -> usize {
+    re(r"\$\$[\s\S]*?\$\$|\\\[|\\begin\s*\{(?:equation|align|alignat|multline|gather|displaymath|eqnarray|table|tabular)\*?\}")
+        .find_iter(raw).count()
+}
+
+// A&A supports either one prose argument or five consecutive arguments.
+// Preserve empty groups, because their position determines their meaning.
+fn abstract_arguments(s: &str, first: Range<usize>) -> (Vec<&str>, Range<usize>) {
+    let mut end = first.end;
+    let mut more = vec![];
+    while more.len() < 5 {
+        let i = s.len() - s[end..].trim_start().len();
+        let Some((arg, after)) = group(s, i, b'{', b'}') else {
+            break;
+        };
+        more.push(arg);
+        end = after;
+    }
+    (more, first.start..end)
+}
+
+fn tex(raw: &str, refs: usize, astronomy: bool) -> Value {
     let comments = re(r"(?m)(^|[^\\])(?:\\\\)*%.*$");
     let s = comments.replace_all(raw, "$1");
     let title = arguments(&s, "title")
@@ -175,15 +196,32 @@ fn tex(raw: &str, refs: usize) -> Value {
         })
         .unwrap_or_default();
     let abs = re(r"(?s)\\begin\s*\{abstract\}(.*?)\\end\s*\{abstract\}");
-    let (raw_summary, summary_pos) = arguments(&s, "abstract")
-        .first()
-        .map(|(t, range)| (*t, range.start))
-        .or_else(|| {
-            abs.captures(&s)
-                .map(|c| (c.get(1).unwrap().as_str(), c.get(0).unwrap().start()))
-        })
-        .or_else(|| abstract_header(&s).map(|(t, range)| (t, range.start)))
-        .unwrap_or_default();
+    let args = arguments(&s, "abstract");
+    let mut valid_aanda = false;
+    let combined;
+    let (raw_summary, summary_pos) = if let Some((t, range)) = args.first() {
+        let mut more = if astronomy {
+            abstract_arguments(&s, range.clone()).0
+        } else {
+            Vec::new()
+        };
+        more.insert(0, t);
+        valid_aanda = args.len() == 1
+            && match more.as_slice() {
+                [only] => !untex(only).is_empty(),
+                [_, aims, methods, results, _] => [aims, methods, results]
+                    .iter()
+                    .all(|a| !untex(a).is_empty()),
+                _ => false,
+            };
+        combined = more.join(" ");
+        (combined.as_str(), range.start)
+    } else {
+        abs.captures(&s)
+            .map(|c| (c.get(1).unwrap().as_str(), c.get(0).unwrap().start()))
+            .or_else(|| abstract_header(&s).map(|(t, range)| (t, range.start)))
+            .unwrap_or_default()
+    };
     let summary = untex(raw_summary);
     let headings = arguments(&s, "section");
     let mut ordered = headings
@@ -248,6 +286,11 @@ fn tex(raw: &str, refs: usize) -> Value {
         )
         .map(|t| keywords(&untex(&separators.replace_all(t, ","))))
         .sum::<usize>();
+    let aa_sep = re(r"\s+-\s+|\\(?:sep|and)\b");
+    let aa_kw = arguments(&s, "keywords")
+        .iter()
+        .map(|(t, _)| keywords(&untex(&aa_sep.replace_all(t, ","))))
+        .sum::<usize>();
     let n_graphics = |src: &str| {
         re(r"\\includegraphics\b|\\begin\s*\{(?:tikzpicture|picture|axis)\}")
             .find_iter(src)
@@ -258,9 +301,16 @@ fn tex(raw: &str, refs: usize) -> Value {
         .map_or_else(|| s.to_string(), |c| c[1].to_owned());
     let embedded_graphics = n_graphics(&doc);
     let footnotes = re(r"\\footnote(?:text|mark)?\b").find_iter(&doc).count();
-    let spans = arguments(&doc, "abstract")
-        .into_iter()
-        .map(|(_, r)| r)
+    let doc_args = arguments(&doc, "abstract");
+    let spans = doc_args
+        .iter()
+        .map(|(_, range)| {
+            if astronomy && doc_args.len() == 1 {
+                abstract_arguments(&doc, range.clone()).1
+            } else {
+                range.clone()
+            }
+        })
         .collect::<Vec<_>>();
     for range in spans.into_iter().rev() {
         doc.replace_range(range, " ");
@@ -284,6 +334,8 @@ fn tex(raw: &str, refs: usize) -> Value {
         .find_iter(&s)
         .count();
     json!({"title":title,"abstract":summary,"body":body,"full_text":spaces(&format!("{title} {summary} {body}")),
+        "abstract_displays":abstract_displays(raw_summary), "aanda_abstract":usize::from(valid_aanda),
+        "aanda_keywords":aa_kw,"lay_summary":section(&["lay summary"]),
         "plain_language_summary":plain_language_summary,"methods":methods,
         "key_points":points,"longest_key_point":longest,"max_figure_panels":figure_panels(&s),
         "abstract_paragraphs":paragraphs(raw_summary),"abstract_urls":urls(raw_summary),"line_number_markers":lines,
@@ -304,6 +356,7 @@ fn markdown(raw: &str) -> Value {
     let mut current = String::new();
     let mut author_summary = String::new();
     let mut plain_language_summary = String::new();
+    let mut lay_summary = String::new();
     let mut methods = String::new();
     let mut points_text = String::new();
     let mut method_level = None;
@@ -344,6 +397,10 @@ fn markdown(raw: &str) -> Value {
             summary.push_str(line);
             summary.push('\n');
         } else {
+            if current == "lay summary" {
+                lay_summary.push_str(line);
+                lay_summary.push(' ');
+            }
             if current == "plain language summary" {
                 plain_language_summary.push_str(line);
                 plain_language_summary.push('\n');
@@ -392,6 +449,7 @@ fn markdown(raw: &str) -> Value {
         / 2;
     json!({"title":title,"abstract":summary.trim(),"body":spaces(&body),"full_text":spaces(raw),
         "plain_language_summary":plain_language_summary,"methods":methods,
+        "lay_summary":lay_summary,"abstract_displays":abstract_displays(&summary),
         "abstract_paragraphs":paragraphs(&summary),"abstract_urls":urls(&summary),
         "key_points":points,"longest_key_point":longest,
         "short_title":short_title,"author_summary":author_summary,"ordered_sections":sections,
@@ -403,10 +461,10 @@ fn markdown(raw: &str) -> Value {
         "sections":sections,"figures":figures,"tables":tables,"display_items":figures+tables,
         "references":references,"counting_method":"deterministic Markdown heading/plain-text extraction"})
 }
-pub(super) fn metrics(path: &Path, data: &[u8], refs: usize) -> Result<Value> {
+pub(super) fn metrics(path: &Path, data: &[u8], refs: usize, astronomy: bool) -> Result<Value> {
     let raw = std::str::from_utf8(data)?.trim_start_matches('\u{feff}');
     match extension(path).as_str() {
-        "tex" => Ok(tex(raw, refs)),
+        "tex" => Ok(tex(raw, refs, astronomy)),
         "md" | "txt" => Ok(markdown(raw)),
         _ => anyhow::bail!(
             "Compliance manuscript format is not deterministically analyzable. Supply .tex, .md or .txt source."
@@ -441,4 +499,71 @@ pub(super) fn pages(data: &[u8]) -> Result<u32> {
         .parse::<u32>()?;
     ensure!(number > 0, "PDF contains no pages.");
     Ok(number)
+}
+
+// This deliberately checks only the supported JOSS authoring convention.
+// It never treats arbitrary YAML tags as instructions or opens its paths.
+pub(super) fn software_paper(raw: &str, data: &mut Value) {
+    use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+    let raw = raw.trim_start_matches('\u{feff}');
+    let mut lines = raw.split_inclusive('\n');
+    let mut keys = BTreeMap::new();
+    let mut closed = false;
+    let mut body = raw;
+    if lines.next().is_some_and(|s| s.trim_end() == "---") {
+        let mut pos = raw.find('\n').map_or(raw.len(), |i| i + 1);
+        for line in lines {
+            pos += line.len();
+            if matches!(line.trim_end(), "---" | "...") {
+                closed = true;
+                body = &raw[pos..];
+                break;
+            }
+            if let Some((key, value)) = line.split_once(':')
+                && matches!(key, "title" | "authors" | "affiliations" | "bibliography")
+                && keys
+                    .insert(key, value.trim().trim_matches(['\'', '"']))
+                    .is_some()
+            {
+                break;
+            }
+        }
+    }
+    data["joss_metadata"] = json!(usize::from(
+        closed
+            && keys
+                .get("title")
+                .is_some_and(|v| !v.trim().is_empty() && !v.contains('\x60'))
+            && keys.contains_key("authors")
+            && keys.contains_key("affiliations")
+            && keys.get("bibliography") == Some(&"paper.bib")
+    ));
+    let mut headings = Vec::new();
+    let mut title = String::new();
+    let mut in_heading = false;
+    let mut in_summary = false;
+    let mut summary = String::new();
+    // Markdown headings inside fenced code and YAML are not actual sections.
+    for event in Parser::new(body) {
+        match event {
+            Event::Start(Tag::Heading { .. }) => in_heading = true,
+            Event::End(TagEnd::Heading(_)) => {
+                in_heading = false;
+                in_summary = title.trim().eq_ignore_ascii_case("Summary");
+                headings.push(std::mem::take(&mut title));
+            }
+            Event::Text(t) | Event::Code(t) if in_heading => title.push_str(&t),
+            Event::Text(t) if in_summary => {
+                summary.push_str(&t);
+                summary.push(' ');
+            }
+            _ => (),
+        }
+    }
+    data["sections"] = json!(headings);
+    data["joss_summary"] = json!(summary);
+    data["body"] = json!(markdown(body)["body"]);
+    data["counting_method"] = json!(
+        "JOSS front-matter field markers, Markdown headings and estimated body words excluding metadata"
+    );
 }

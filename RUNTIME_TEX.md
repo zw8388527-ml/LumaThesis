@@ -33,18 +33,33 @@ quilltrace tex-resolve examples/runtime-tex/repeated.tex --allow-engine --word -
 
 普通带参宏支持连续参数、花括号调用、可选首参及多层调用。准备副本时，程序把带条件的宏及其外层包装按每次调用展开，留下保留参数形式的空声明供存在性测试使用。请修改原始稿件来改变这些宏的行为。多次从主文件或子文件字面调用同一份获准的 `\input` 时，后续调用会使用 `qt-repeat-序号.tex`，便于分别保留不同页面的选项。不要让自己的文件与这些名称冲突。
 
-动态名称仅允许同一文件内先声明的目标。可用 `\expandafter\def\csname …\endcsname`、相应的 `\gdef`、`\edef`、`\xdef` 和常用的 `\newcommand` 写法。名称由字母开头，限 96 个 ASCII 字母或数字。支持已知字面量、简单常量拼接、单个带花括号的字面选择参数和 `\ifcsname` 测试。带数字的名称会编码成字母别名。未知目标、生成文件操作和无法消除的名称构造会中止解析。仅支持用词法规则可以拆解的写法。
+动态名称要求目标在此前声明。程序按照源稿里的顶层 `\input` 和 `\include` 顺序共享名称，文件名和 `--include` 参数顺序不决定可见性。参数只授权读取相应文件。条件分支、局部分组、动态路径和从未读入的附件不能向外提供名称。可用 `\expandafter\def\csname …\endcsname`、相应的 `\gdef`、`\edef`、`\xdef` 和常用的 `\newcommand` 写法。名称由字母开头，限 96 个 ASCII 字母或数字。支持已知字面量、简单常量拼接、单个带花括号的字面选择参数和 `\ifcsname` 测试。带数字的名称会编码成字母别名。未知目标、生成文件操作和无法消除的名称构造会中止解析。仅支持用词法规则可以拆解的写法。
+
+## 递归、跨文件名称和延迟执行
+
+~~~sh
+quilltrace tex-resolve examples/runtime-tex/advanced.tex --include definitions.tex --include fragment.tex --allow-engine --word --output advanced
+~~~
+
+打开 `advanced/advanced.pdf` 和 `advanced/advanced.docx`。第一节的倒数顺序应为 4、3、2、1，两个互调宏的输出为 ABABAstop。主稿提供前缀，[定义文件](examples/runtime-tex/definitions.tex)用此前缀声明带数字的宏和选择器。第一页直接调用得到 amber，第二页在[另一个子文件](examples/runtime-tex/fragment.tex)用选择器得到 blue。[主稿](examples/runtime-tex/advanced.tex)还在分组结束后检查页码，在赋值后打印 ready，并在文档结束时检查第二页。
+
+- 递归调用支持带条件的直接递归与相互调用。可用 `\number\numexpr#1-1\relax` 等整数字面量加减式传递下一步参数，也可由真正的 TeX 计数器控制停止。Rust 为每层调用准备独立的跟踪点。超过预展开上限时，边界处保留未定义的保护命令。若排版实际走到该处，首次跟踪立即失败，不会交付截断结果。无条件自调用、无保护的互调和不明确的重定义会被拒绝。
+- 文档阶段支持顶层 `\AtBeginDocument`、`\AtEndDocument` 及 `\AddToHook` 的 `begindocument/before`、`begindocument`、`begindocument/end`、`enddocument`。开始阶段可以再登记结束操作。用户可用 `\NewHook` 声明字面名称，用 `\AddToHook` 和 `\AddToHookNext` 分别登记常规及一次性操作，在 `\UseHook` 处展开。一次性操作只在下一次调用时执行。暂不解析自定义标签顺序和任意宏包回调。
+- `\aftergroup` 支持把单个命令或简单字符排到对应分组结束后。同组多个操作按登记顺序执行。`\afterassignment` 需要紧接显式宏定义或以 `\relax` 终止的简单寄存器赋值。`\edef` 和 `\xdef` 的无参数替换文本可以包含纯字面文字和以 `\noexpand` 或 `\unexpanded` 保护的命令。混合立即求值和受保护的控制序列会被拒绝。
+- `runtime.json` 中 `recursive_macros` 列出探测时发现的递归调用，`delayed_actions` 给出各类延迟操作的准备数量。`macro_calls` 还会计入为未执行分支准备的调用，实际分支执行次数请看 `decisions` 的 `executions` 与 `sequence`。
 
 ## 复核流程
 
 1. 程序读取主稿及每个 `--include` 授权的文件，检查相对路径、文件类型、大小和受限指令。只把这些输入送入临时编译目录。可把 `--include` 重复多次，路径以主稿所在目录为准，使用正斜杠。
-2. 用同一时间参数和缓存先编译一份基准 PDF。随后在两组独立的临时文件中给分支插入带随机标识的日志记录，分别编译并收集最后一轮的执行结果。每次 Tectonic 构建本身可包含多轮排版。
+2. 先在临时目录中编译有边界保护的跟踪稿。首次跟踪成功后，才编译未修改的基准稿并在另一临时目录中独立跟踪第二次。三次使用同一时间参数和缓存。两份跟踪稿分别插入带随机标识的日志记录，收集最后一轮的执行结果。每次 Tectonic 构建本身可包含多轮排版。
 3. 两次记录须一致。两份跟踪版与基准 PDF 的字节摘要也须相同。每个调用位置的完整分支序列和循环次数均需复现。超出可分解的调用或循环结构时，若同一位置产生不同选择，程序会停止。
 4. 生成只保留实际分支的源稿，用现有工程流程解析其依赖，可选生成 Word。再用 Tectonic 编译冻结稿，验证 PDF 与基准的 SHA-256 一致。发布前重新读取获准的输入并核对摘要。输出目录须尚不存在，父目录须存在。
 
 `decisions` 按文件名和源码位置排列。`source_bytes` 是原始 UTF-8 源文件的起始和结束偏移，包含起点、不包含终点。源码经过预展开时该值为 null，改看 `probe_bytes` 在插入日志之前的预展开文本中的位置。`prepared_sha256` 记录有变化的预展开文本摘要，`generated_names_in` 列出使用名称改写的文件，`macro_calls` 为预展开调用数量，`input_copies` 把副本名映射回原文件。二选一条件的 `choice` 为 0 表示成立，1 表示否则。`\ifcase` 从 0 为分支编号，最后的兜底分支也有编号。无 `\else` 的条件会补记空分支。外层条件未选中的内层条件为 `null`，`executions` 为 0。若源码位置未执行且无法确定它属于未选中的分支，则停止生成。`sequence` 按该位置执行次序列出所有选择，不同选择的 `choice` 记为 null。`loop` 记录每次进入循环时的实际迭代数，例如 `[4]` 表示一个循环共执行四轮。
 
 ## 与 Biber 一起使用
+
+启用 `biber-refresh` 或 `biber-watch start` 的 `--rebuild --allow-engine` 时，书目快照会自动加入，生成 PDF 与 Word 后才切换版本。若要分别控制导入和构建，可按下例分步执行。
 
 先依据[书目导入与更新说明](BIBER.md)把远程书目固定为本地快照。请将导入回执中的每个 `sources[].file` 作为 `--include` 参数传给 `tex-resolve`。例如，在包含本仓库[动态书目样稿](examples/remote-biber/runtime.tex)和对应 `pins.json` 的新目录中，仅对核实过的书目允许联网。
 
@@ -53,13 +68,13 @@ quilltrace biber-import runtime.tex --pins pins.json --output local.tex --allow-
 quilltrace tex-resolve local.tex --include qt-bib-1cbc26ff5153cc33fbd0f5c38a077b55489073445451c7618c0e605a45d093bc.bib --allow-engine --word --output frozen
 ~~~
 
-本地构建沿用稿件流程的 BCF 校验、独立 Biber 工作目录以及受控的本地文献库映射。需要缓存了 biblatex 的 Tectonic 和兼容的 Biber。更新书目、修改正文、改变版式或切换 TeX 环境后，应从仍然保留条件的主稿重新生成新的目录。已经冻结的副本不会自动重算原始分支。
+本地构建沿用稿件流程的 BCF 校验、独立 Biber 工作目录以及受控的本地文献库映射。需要缓存了 biblatex 的 Tectonic 和兼容的 Biber。更新书目、修改正文、改变版式或切换 TeX 环境后，应从仍然保留条件的主稿重新生成新的目录。已经冻结的副本不会自动重算原始分支。需要书目更新后自动生成新 PDF 和 Word 时，参阅[书目更新说明](BIBER.md)。对于无动态条件的普通稿件，手动运行时可加 `--allow-static`，此选项仍需显式授权引擎且执行四次一致性验证。
 
 ## 支持范围与限制
 
 - 识别 `\ifnum`、`\ifdim`、`\ifodd`、`\ifcase`、`\ifdefined`、`\ifcsname`、`\ifx`、`\unless`、显式 `\newif` 开关，以及若干模式、引擎和盒子测试。支持常见的绝对尺寸、裸寄存器、`\value{page}`、`\numexpr` 和 `\dimexpr` 表达式。请给表达式加上终止符 `\relax`。
-- 也识别常用带花括号的 `\ifthenelse`、`\IfFileExists` 和部分 etoolbox 条件。判断值由真实引擎提供，Rust 需要能辨认操作数和分支边界。条件必须在单一文件内闭合，暂不支持任意参数语法、运行时拼接文件路径、跨文件生成名称或任意递归宏。普通循环需用尾部测试结束，如 `\ifnum\value{sample}<4\repeat`。无法在调用处展开的延迟执行、带副作用的分支、循环中反复调用同一子文件及改变符号含义的局部重定义可能被拒绝。
-- 条件宏展开限制为 32 层、16384 次调用和累计 32 MiB。每次普通循环至多 4096 轮，每次跟踪至多 65536 个事件。每个工程至多 128 个文件（含重复输入副本）、128 MiB、2048 个条件，条件至多嵌套 48 层。接受小写扩展名 `.tex`、`.bib`、`.png`、`.jpg`、`.jpeg`、`.pdf`。本地文件名使用字母、数字、点、短横线、下划线或加号。样式和类从受信的本地引擎缓存读取。书目与源码单个至多 8 MiB，图件单个至多 64 MiB。每次外部工具调用限时 90 秒。
+- 也识别常用带花括号的 `\ifthenelse`、`\IfFileExists` 和部分 etoolbox 条件。判断值由真实引擎提供，Rust 需要能辨认操作数和分支边界。条件必须在单一文件内闭合，暂不支持任意参数语法、运行时拼接文件路径、跨文件局部绑定或无界递归。普通循环需用尾部测试结束，如 `\ifnum\value{sample}<4\repeat`。无法在调用处展开的延迟执行、带副作用的分支、循环中反复调用同一子文件及改变符号含义的局部重定义可能被拒绝。
+- 条件宏展开限制为 32 层、16384 次调用和累计 32 MiB。最多登记 4096 个文档钩子及分组、赋值延迟操作。每次普通循环至多 4096 轮，每次跟踪至多 65536 个事件。每个工程至多 128 个文件（含重复输入副本）、128 MiB、2048 个条件，条件至多嵌套 48 层。接受小写扩展名 `.tex`、`.bib`、`.png`、`.jpg`、`.jpeg`、`.pdf`。本地文件名使用字母、数字、点、短横线、下划线或加号。样式和类从受信的本地引擎缓存读取。书目与源码单个至多 8 MiB，图件单个至多 64 MiB。每次外部工具调用限时 90 秒。
 - 运行需要显式提供 `--allow-engine`。Tectonic 使用 `--untrusted --only-cached`，但 TeX 可以运行程序逻辑，临时目录与静态指令检查无法代替系统级隔离。请只处理已审核且可信的源稿、附件和宏包。原始 PDF 与冻结 PDF 的一致性只对本次构建环境和输入成立，不能证明论文内容正确或符合投稿规范。
 
 ## 本地测试

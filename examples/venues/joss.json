@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "target": {"name": "Journal of Open Source Software", "article_type": "Software paper using paper.md and paper.bib", "researched_at": "2026-12-17", "submission_stage": "initial", "profile_version": "2026-12-17.1"},
+  "sources": [
+    {"id": "guide", "url": "https://joss.readthedocs.io/en/latest/paper.html", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "review", "url": "https://joss.readthedocs.io/en/latest/review_criteria.html", "authority": "official", "checked_at": "2026-12-17"},
+    {"id": "submission", "url": "https://joss.readthedocs.io/en/latest/submitting.html", "authority": "official", "checked_at": "2026-12-17"}
+  ],
+  "format": {"manuscript_formats": ["md"], "source_ids": ["guide"]},
+  "five_part_preferences": {
+    "front_matter": {"preferred_moves": ["Explain the software purpose to a reader outside its immediate specialty."], "avoid": [], "evidence_expectations": ["YAML and Summary"], "source_ids": ["guide"]},
+    "introduction": {"preferred_moves": ["Explain the research need and related tools."], "avoid": [], "evidence_expectations": ["Related software and literature"], "source_ids": ["guide"]},
+    "methods_or_approach": {"preferred_moves": ["Explain design decisions and trade-offs."], "avoid": [], "evidence_expectations": ["Design rationale"], "source_ids": ["guide"]},
+    "results_or_analysis": {"preferred_moves": ["Demonstrate research impact."], "avoid": [], "evidence_expectations": ["Evidence of use or evaluation"], "source_ids": ["guide"]},
+    "discussion_and_conclusion": {"preferred_moves": ["Review limitations and disclosures."], "avoid": [], "evidence_expectations": ["Repository and paper"], "source_ids": ["guide"]}
+  },
+  "package_requirements": [
+    {"id": "paper", "role": "main_manuscript", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".md"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "bibliography", "role": "bibliography", "disposition": "required", "condition_status": "applies", "accepted_extensions": [".bib"], "source_ids": ["guide"], "reuse_policy": "revalidate"},
+    {"id": "figure", "role": "figure", "disposition": "conditional", "condition_status": "unresolved", "accepted_extensions": [".png", ".pdf", ".jpg"], "source_ids": ["guide"], "reuse_policy": "revalidate"}
+  ],
+  "compliance": {
+    "coverage": [
+      {"area": "title", "status": "known", "source_ids": ["guide"], "source_locator": "Article metadata"},
+      {"area": "abstract", "status": "known", "source_ids": ["guide"], "source_locator": "Summary"},
+      {"area": "required_sections", "status": "known", "source_ids": ["guide"], "source_locator": "JOSS Paper Format"},
+      {"area": "body", "status": "known", "source_ids": ["guide"], "source_locator": "JOSS Paper Format"},
+      {"area": "required_materials", "status": "known", "source_ids": ["guide"], "source_locator": "Paper example and Bibliography"},
+      {"area": "figures", "status": "known", "source_ids": ["guide"], "source_locator": "Internal references"},
+      {"area": "tables", "status": "known", "source_ids": ["guide"], "source_locator": "Internal references"},
+      {"area": "references", "status": "known", "source_ids": ["guide"], "source_locator": "Bibliography"},
+      {"area": "attachments", "status": "known", "source_ids": ["review"], "source_locator": "Software review criteria"}
+    ],
+    "rules": [
+      {"id": "metadata", "area": "title", "metric": "count", "scope": "joss_metadata", "operator": "exact", "limit": 1, "unit": "metadata headers", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Article metadata", "remediation": "Begin paper.md with YAML including a plain title, authors, affiliations and a bibliography pointing to paper.bib."},
+      {"id": "summary", "area": "abstract", "metric": "word_count", "scope": "joss_summary", "operator": "min", "limit": 1, "unit": "words", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Summary", "remediation": "Write a nonempty Summary describing the software for non-specialists."},
+      {"id": "sections", "area": "required_sections", "metric": "required_sections", "scope": "required_sections", "operator": "required", "limit": ["Summary", "Statement of need", "State of the field", "Software design", "Research impact statement", "AI usage disclosure", "References"], "unit": "headings", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "JOSS Paper Format", "remediation": "Supply the named software paper sections, including an explicit AI disclosure even when no AI was used."},
+      {"id": "words-min", "area": "body", "metric": "word_count", "scope": "body", "operator": "min", "limit": 750, "unit": "estimated words", "verification": "advisory", "source_ids": ["guide"], "source_locator": "JOSS Paper Format", "remediation": "Aim for 750 to 1750 words of scholarly explanation. Keep detailed API documentation elsewhere."},
+      {"id": "words-max", "area": "body", "metric": "word_count", "scope": "body", "operator": "max", "limit": 1750, "unit": "estimated words", "verification": "advisory", "source_ids": ["guide"], "source_locator": "JOSS Paper Format", "remediation": "Aim for 750 to 1750 words of scholarly explanation. Keep detailed API documentation elsewhere."},
+      {"id": "stem-paper", "area": "required_materials", "metric": "package_stem", "scope": "paper", "operator": "exact", "limit": "paper", "unit": "filename stem", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Paper example and Bibliography", "remediation": "Use paper.md and paper.bib at the top level of this review package."},
+      {"id": "stem-bibliography", "area": "required_materials", "metric": "package_stem", "scope": "bibliography", "operator": "exact", "limit": "paper", "unit": "filename stem", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "Paper example and Bibliography", "remediation": "Use paper.md and paper.bib at the top level of this review package."},
+      {"id": "joss_metadata", "area": "title", "metric": "confirmation", "scope": "title", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Article metadata", "remediation": "Validate the full YAML, author affiliations, date, tags, names and ORCID details with the current JOSS build tool.", "confirmation_id": "joss_metadata"},
+      {"id": "joss_need", "area": "body", "metric": "confirmation", "scope": "body", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Statement of need and State of the field", "remediation": "Explain the research problem, intended users, alternatives and why this implementation was needed.", "confirmation_id": "joss_need"},
+      {"id": "joss_design", "area": "body", "metric": "confirmation", "scope": "body", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Software design and Research impact statement", "remediation": "Describe actual design trade-offs and specific, supported research impact or near-term evidence of significance.", "confirmation_id": "joss_design"},
+      {"id": "joss_ai", "area": "required_sections", "metric": "confirmation", "scope": "required_sections", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "AI usage disclosure", "remediation": "Verify the AI disclosure for development, documentation and authoring. Report tools, scope and validation where applicable.", "confirmation_id": "joss_ai"},
+      {"id": "joss_figures", "area": "figures", "metric": "confirmation", "scope": "figures", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Internal references", "remediation": "Check figure files, labels, references and rendering in the compiled PDF.", "confirmation_id": "joss_figures"},
+      {"id": "joss_tables", "area": "tables", "metric": "confirmation", "scope": "tables", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Internal references", "remediation": "Inspect any Markdown tables, captions and labels after the JOSS build.", "confirmation_id": "joss_tables"},
+      {"id": "joss_refs", "area": "references", "metric": "confirmation", "scope": "references", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Bibliography", "remediation": "Verify complete venue names, DOI details, relevant related software, and correspondence between Pandoc citations and paper.bib.", "confirmation_id": "joss_refs"},
+      {"id": "joss_repository", "area": "attachments", "metric": "confirmation", "scope": "attachments", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["review"], "source_locator": "Software review criteria", "remediation": "Review open licensing, public repository history, tests, installation instructions and community guidelines.", "confirmation_id": "joss_repository"},
+      {"id": "joss_support", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "Paper format", "remediation": "Acknowledge relevant support. Check the manuscript and ancillary assets in the actual repository branch before submitting.", "confirmation_id": "joss_support"},
+      {"id": "required-files", "area": "required_materials", "metric": "required_material", "scope": "required_materials", "operator": "required", "limit": ["paper", "bibliography"], "unit": "items", "verification": "machine_verifiable", "source_ids": ["guide"], "source_locator": "JOSS Paper Format", "remediation": "Supply the files specified for this submission route."},
+      {"id": "venue_review", "area": "required_materials", "metric": "confirmation", "scope": "required_materials", "operator": "required", "limit": "confirmed", "unit": "confirmation", "verification": "needs_author_confirmation", "source_ids": ["guide"], "source_locator": "JOSS Paper Format", "remediation": "Verify current guidance, submission type, author approvals, declarations and correspondence between the checked source and submitted files.", "confirmation_id": "venue_review"}
+    ]
+  }
+}

@@ -115,3 +115,76 @@ fn runtime_resolves_a_localized_bibliography_for_both_exports() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires Tectonic with cached biblatex, Biber, Poppler and Pandoc"]
+fn rebuild_static_manuscript_reuses_verified_pair_and_preserves_manual_edits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let pins = include_str!("../examples/remote-biber/pins.json");
+    let mapping: std::collections::BTreeMap<String, String> = serde_json::from_str(pins).unwrap();
+    let (url, digest) = mapping.first_key_value().unwrap();
+    fs::write(
+        dir.join(format!("qt-bib-{digest}.bib")),
+        include_str!("../examples/journal/refs.bib").replace("\r\n", "\n"),
+    )
+    .unwrap();
+    fs::write(dir.join("pins.json"), pins).unwrap();
+    fs::write(
+        dir.join("runtime.tex"),
+        format!(
+            r"\documentclass{{article}}
+\usepackage[backend=biber]{{biblatex}}
+\addbibresource[location=remote]{{{url}}}
+\begin{{document}}
+\input{{methods}}
+A published result~\cite{{fixture}}.
+\printbibliography
+\end{{document}}"
+        ),
+    )
+    .unwrap();
+    fs::write(dir.join("methods.tex"), "Methods note.").unwrap();
+    fs::write(dir.join("local.pdf"), "Author PDF").unwrap();
+    let mut args = vec!["biber-import"];
+    args.extend(ARGS);
+    run(dir, EXE, &args);
+    args[0] = "biber-refresh";
+    args.extend(["--rebuild", "--allow-engine", "--include", "methods.tex"]);
+    let build = || serde_json::from_str::<Value>(&run(dir, EXE, &args)).unwrap();
+    let first = build();
+    let b = &first["build"];
+    assert_eq!(b["status"], "generated");
+    assert_eq!(b["revision"], first["revision"]);
+    let pdf = b["pdf"].as_str().unwrap();
+    let word = b["docx"].as_str().unwrap();
+    for text in [
+        run(dir, "pdftotext", &[pdf, "-"]),
+        run(dir, "pandoc", &["-t", "plain", word]),
+    ] {
+        assert!(
+            text.contains("Methods note.") && text.contains("2026"),
+            "{text}"
+        );
+    }
+    let second = build();
+    assert_eq!(second["build"]["status"], "reused");
+    assert_eq!(b["directory"], second["build"]["directory"]);
+    assert_eq!(
+        fs::read_to_string(dir.join("local.pdf")).unwrap(),
+        "Author PDF"
+    );
+    let pdf_before = fs::read(dir.join(pdf)).unwrap();
+    fs::write(dir.join(word), "Author revision").unwrap();
+    let failed = Command::new(EXE)
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(!failed.status.success());
+    assert_eq!(
+        fs::read_to_string(dir.join(word)).unwrap(),
+        "Author revision"
+    );
+    assert_eq!(fs::read(dir.join(pdf)).unwrap(), pdf_before);
+}

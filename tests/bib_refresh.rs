@@ -284,3 +284,54 @@ fn concurrent_starts_admit_one_worker_and_stop_is_idempotent() {
     assert_eq!(stopped["running"], false);
     assert_eq!(success(watch.command("stop", &[])), stopped);
 }
+
+#[test]
+fn rebuild_consent_and_dependencies_are_validated_for_both_commands() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    setup(d);
+    let watch = Watcher(d);
+    fs::write(d.join("child.tex"), "Child").unwrap();
+    for args in [
+        &["--rebuild"][..],
+        &["--allow-engine"],
+        &["--include", "child.tex"],
+        &["--allow-engine", "--rebuild", "--include", "../outside.tex"],
+        &["--allow-engine", "--rebuild", "--include", "copy.tex"],
+        &[
+            "--allow-engine",
+            "--rebuild",
+            "--include",
+            "child.tex",
+            "--include",
+            "child.tex",
+        ],
+        &["--allow-engine", "--rebuild", "--include", "unknown.tex"],
+    ] {
+        for out in [cli(d, "biber-refresh", args), watch.command("start", args)] {
+            assert!(!out.status.success(), "{args:?}");
+        }
+    }
+    assert_eq!(watch.status()["state"], "inactive");
+    let out = Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+        .current_dir(d)
+        .env("PATH", d)
+        .args([
+            "biber-refresh",
+            "source.tex",
+            "--pins",
+            "pins.json",
+            "--output",
+            "copy.tex",
+            "--rebuild",
+            "--allow-engine",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !out.status.success()
+            && String::from_utf8_lossy(&out.stderr).contains("automatic PDF and Word rebuild"),
+        "{out:?}"
+    );
+    assert_eq!(success(cli(d, "biber-refresh", &[]))["status"], "verified");
+}

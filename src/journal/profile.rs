@@ -2,6 +2,15 @@ use super::*;
 
 #[derive(Clone, Copy, clap::ValueEnum)]
 pub enum Venue {
+    #[value(alias = "physical-review-letters")]
+    Prl,
+    #[value(alias = "physical-review-b")]
+    Prb,
+    #[value(alias = "astronomy-and-astrophysics")]
+    Aanda,
+    JamiaOpen,
+    #[value(alias = "journal-of-open-source-software")]
+    Joss,
     PlosOne,
     PlosComputationalBiology,
     ScientificReports,
@@ -21,6 +30,11 @@ pub enum Venue {
 impl Venue {
     pub(super) fn source(self) -> &'static str {
         match self {
+            Self::Prl => include_str!("../../examples/venues/prl.json"),
+            Self::Prb => include_str!("../../examples/venues/prb.json"),
+            Self::Aanda => include_str!("../../examples/venues/aanda.json"),
+            Self::JamiaOpen => include_str!("../../examples/venues/jamia-open.json"),
+            Self::Joss => include_str!("../../examples/venues/joss.json"),
             Self::IeeeAccess => include_str!("../../examples/venues/ieee-access.json"),
             Self::Jmlr => include_str!("../../examples/venues/jmlr.json"),
             Self::Bioinformatics => include_str!("../../examples/venues/bioinformatics.json"),
@@ -315,6 +329,10 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                             | "abstract_headings"
                             | "abstract_urls"
                             | "abstract_paragraphs"
+                            | "abstract_displays"
+                            | "aanda_abstract"
+                            | "aanda_keywords"
+                            | "joss_metadata"
                             | "key_points"
                             | "longest_key_point"
                             | "line_number_markers"
@@ -330,6 +348,8 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                             | "author_summary"
                             | "significance_statement"
                             | "plain_language_summary"
+                            | "lay_summary"
+                            | "joss_summary"
                             | "methods"
                             | "body"
                             | "full_text"
@@ -365,6 +385,14 @@ fn compliance(a: &mut Audit, p: &Value, sources: &Ids, official: &Ids, requireme
                     }
                 }
             }
+            "aps_word_equivalents" => a.require(
+                operator == "max"
+                    && scope == "aps_counts"
+                    && area == "body"
+                    && limit.as_u64().is_some_and(|n| n > 0)
+                    && verification == "machine_verifiable",
+                format!("{label} requires a positive integer maximum for aps_counts."),
+            ),
             "agu_publication_units" => a.require(
                 operator == "max"
                     && scope == "publication_counts"

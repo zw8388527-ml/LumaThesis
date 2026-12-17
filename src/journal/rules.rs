@@ -13,6 +13,34 @@ fn publication_units(counts: &Value) -> Option<f64> {
     Some((words + (n("figures")? + n("tables")?) * 500.) / 500.)
 }
 
+// APS Letter length depends on the rendered column widths. Require
+// explicit reviewed counts, including empty arrays for absent material.
+// A missing input is not evidence of a zero contribution.
+fn aps_equivalents(counts: &Value) -> Option<f64> {
+    let integer = |v: &Value| u32::try_from(v.as_u64()?).ok().map(f64::from);
+    let positive = |v: &Value| integer(v).filter(|n| *n > 0.);
+    let columns = |v: &Value| integer(&v["columns"]).filter(|n| *n == 1. || *n == 2.);
+    let mut words = positive(&counts["text_words"])?
+        + 16. * integer(&counts["single_equation_rows"])?
+        + 32. * integer(&counts["double_equation_rows"])?;
+    for table in counts["tables"].as_array()? {
+        words += columns(table)? * (13. + 6.5 * positive(&table["lines"])?);
+    }
+    for fig in counts["figures"].as_array()? {
+        let dim = |v: &Value| v.as_f64().filter(|n| n.is_finite() && *n > 0.);
+        let aspect = dim(&fig["width"])? / dim(&fig["height"])?;
+        if !aspect.is_finite() || aspect <= 0. {
+            return None;
+        }
+        words += if columns(fig)? == 1. {
+            150. / aspect + 20.
+        } else {
+            600. / aspect + 40.
+        };
+    }
+    words.is_finite().then_some(words)
+}
+
 fn count_attachments(profile: &Value, ready: &BTreeSet<&str>) -> usize {
     ready
         .iter()
@@ -192,7 +220,17 @@ pub(super) fn check(
         }
     }
     let (expanded, tex_inputs) = inputs::expand(manuscript, &raw)?;
-    let mut data = metrics::metrics(manuscript, &expanded, references)?;
+    let astronomy = list(&profile.value["compliance"]["rules"])
+        .iter()
+        .any(|r| r["scope"] == "aanda_abstract");
+    let mut data = metrics::metrics(manuscript, &expanded, references, astronomy)?;
+    if list(&profile.value["compliance"]["rules"])
+        .iter()
+        .any(|r| r["scope"] == "joss_metadata")
+        && extension(manuscript) == "md"
+    {
+        metrics::software_paper(std::str::from_utf8(&expanded)?, &mut data);
+    }
     // Some portals ask for a selection separate from the keywords in the file.
     // Report only its size, without echoing the list into an audit report.
     data["submission_keywords"] = data["keywords"].clone();
@@ -255,6 +293,8 @@ pub(super) fn check(
     let attachments = count_attachments(target, &ready);
     let publication_counts =
         plan.and_then(|p| p.value["compliance_inputs"].get("publication_counts"));
+    let aps_counts = plan.and_then(|p| p.value["compliance_inputs"].get("aps_counts"));
+    let aps_words = aps_counts.and_then(aps_equivalents);
     for r in rules {
         let id = text(r, "id");
         let verification = text(r, "verification");
@@ -273,6 +313,7 @@ pub(super) fn check(
                     metric,
                     "required_material" | "package_pages" | "package_bytes" | "package_stem"
                 )
+                || (metric == "aps_word_equivalents" && aps_counts.is_none())
                 || (metric == "agu_publication_units" && publication_counts.is_none())
                 || (scope == "short_title" && text(&data, "short_title").is_empty())
                 || (scope == "submission_keywords" && data[scope] == 0 && plan.is_none())
@@ -355,6 +396,7 @@ pub(super) fn check(
             if missing.is_empty() { "pass" } else { "fail" }
         } else {
             observed = match metric {
+                "aps_word_equivalents" => json!(aps_words),
                 "agu_publication_units" => json!(publication_counts.and_then(publication_units)),
                 "word_count" => json!(words.find_iter(text(&data, scope)).count()),
                 "characters_with_spaces" => {

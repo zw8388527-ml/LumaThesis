@@ -1,6 +1,6 @@
-# 十一种期刊的初投稿件预检
+# 十六种期刊的初投稿件预检
 
-QuillTrace 把可重复核对的技术要求、建议和需作者判断的事项分开报告。内置资料针对下表列出的初投路径，支持可分析的源稿。大部分示例使用 PDF 主稿，IEEE Access 要求同时提供相同的 TeX 主稿，ApJL 选择 TeX 源稿路径。十一套资料共 214 条规则，其中 88 条可由程序核验、34 条为建议、92 条需作者确认。资料版本 `2026-12-17.1` 表示项目核对日期与修订号。期刊可能更新网页，正式打包前请重新核对对应稿件类型、投稿系统和模板。
+QuillTrace 把可重复核对的技术要求、建议和需作者判断的事项分开报告。内置资料针对下表列出的初投路径，支持可分析的源稿。大部分示例使用 PDF 主稿，IEEE Access 要求同时提供相同的 TeX 主稿，ApJL 选择 TeX 源稿路径，JOSS 选择 Markdown 与独立文献库。十六套资料共 305 条规则，其中 118 条可由程序核验、48 条为建议、139 条需作者确认。资料版本 `2026-12-17.1` 表示项目核对日期与修订号。期刊可能更新网页，正式打包前请重新核对对应稿件类型、投稿系统和模板。
 
 ## 直接运行
 
@@ -31,6 +31,16 @@ quilltrace publication-cycle rules-check letter.json examples/venues/disciplines
 quilltrace publication-cycle rules-check letter.json examples/venues/incomplete.md --json
 ~~~
 
+下列命令可以直接使用仓库中的规则文件。[时间差示例](examples/venues/letters.tex)同时用于两本物理期刊和一本医学信息学期刊，展示写作阶段的差异。正式投稿前应按目标期刊调整稿件和模板。[天文学示例](examples/venues/astronomy.tex)做源稿检查时无需安装期刊类，实际排版需要准备最新版 `aa.cls`。[软件论文示例](examples/venues/paper.md)使用[虚构的引用条目](examples/venues/paper.bib)，特意保留了篇幅不足的提醒。
+
+~~~sh
+quilltrace publication-cycle rules-check examples/venues/prl.json examples/venues/letters.tex --json
+quilltrace publication-cycle rules-check examples/venues/prb.json examples/venues/letters.tex --json
+quilltrace publication-cycle rules-check examples/venues/jamia-open.json examples/venues/letters.tex --json
+quilltrace publication-cycle rules-check examples/venues/aanda.json examples/venues/astronomy.tex --json
+quilltrace publication-cycle rules-check examples/venues/joss.json examples/venues/paper.md --json
+~~~
+
 ## 选择资料
 
 | 导出名称 | 机器检查举例 | 需作者复核的事项举例 |
@@ -46,6 +56,11 @@ quilltrace publication-cycle rules-check letter.json examples/venues/incomplete.
 | [apjl](examples/venues/apjl.json) | The Astrophysical Journal Letters，单匿名审稿的 TeX 路径。短题至多 44 字符。提示行号、250 词摘要、3,500 词正文、图表合计 5 项和单图 9 个面板 | [期刊说明](https://journals.aas.org/the-astrophysical-journal-letters/)允许编辑酌情考虑超长稿件。[AAS 写作指南](https://journals.aas.org/manuscript-preparation/)和[投稿清单](https://journals.aas.org/pre-submission-checklist-for-aas-journal-authors/)的摘要边界措辞不同，建议少于 250 词。核实最终 PDF 行号、图件、同层目录的全部源码及附件。 |
 | [nucleic-acids-research](examples/venues/nucleic-acids-research.json) | 常规研究论文，排除数据库和网络服务器专刊。检查单段摘要至多 200 词、摘要网址与引文标记、Data Availability 标题，以及单独图形摘要的上传名 | 依据 [NAR 投稿指南](https://academic.oup.com/nar/pages/author-guidelines)核实横向图形摘要的原创性、5∶2 比例及最小尺寸 127 × 50 毫米、数据访问、利益声明、补充资料和候选审稿人。 |
 | [nature-communications](examples/venues/nature-communications.json) | Article 图文合并初投 PDF 至多 30 MB。按简明指南提示 15 词题名、约 150 词摘要、5,000 词正文、3,000 词方法、图表合计 10 项和 70 条参考文献 | 核对[当前投稿说明](https://www.nature.com/ncomms/submit/how-to-submit)中作者贡献、利益声明、图表及附件要求。[简明指南](https://www.nature.com/documents/ncomms-submission-guide.pdf)给出的长度用于提示，投稿前须按最新文章类型复核投稿信和篇幅。 |
+| [prl](examples/venues/prl.json) | Physical Review Letters 的普通 Letter，正文折算上限 3,750 词。按 [APS 格式说明](https://journals.aps.org/authors/style-basics)提示单段摘要、编号引用、陈列公式及表格 | 按 [PRL 作者指南](https://journals.aps.org/prl/authors)准备约 100 词的编辑说明，核实研究的重要性与普遍兴趣。End Matter 位于文献后，最多两页，独立于正文计量。豁免需联系编辑。 |
+| [prb](examples/venues/prb.json) | Physical Review B 的 Letter 折算上限 4,500 词。共用 [APS 计量指南](https://journals.aps.org/authors/length-guide)检查公式、图和表的单栏或跨栏占用 | [PRB 投稿要求](https://journals.aps.org/prb/authors)要求说明选择快报形式的理由。核对联合投稿、数据和 AI 使用声明。此资料不适用于 Regular Article，不能套用 PRL 的 End Matter 额度。 |
+| [aanda](examples/venues/aanda.json) | Astronomy & Astrophysics 常规论文直传 PDF 路径。检查一参数或五参数摘要、300 词上限、摘要引文、至多 6 个关键词及直传文件至多 50 MB | 查阅 [A&A 作者指南](https://www.aanda.org/doc_journal/instructions/aadoc.pdf)第 3.2 节和第 4 节，复核受控关键词表、英文表达、模板和首面信息。文件超限时另行核查大文件通道。 |
+| [jamia-open](examples/venues/jamia-open.json) | JAMIA Open 的 Research and Applications，使用 LaTeX 编译的 PDF。摘要至多 250 词且无引文，关键词至多 5 个，图至多 6 幅，表至多 4 张。提示五项摘要标签、4,000 词正文与 200 词通俗摘要 | 按 [JAMIA Open 投稿要求](https://academic.oup.com/jamiaopen/pages/general_instructions)核实标题页词数、各图独立文件和替代文字、可编辑表格、相关论文及声明。通俗摘要初投为建议，返修需提供。 |
+| [joss](examples/venues/joss.json) | Journal of Open Source Software 的 Markdown 路径。检查开头的元数据标记、面向非专业读者的 Summary、软件论文各项标题、本地打包文件命名。750 至 1,750 词为篇幅提醒 | 按 [JOSS 论文格式](https://joss.readthedocs.io/en/latest/paper.html)和[评审标准](https://joss.readthedocs.io/en/latest/review_criteria.html)检查完整 YAML、设计取舍、研究影响和 AI 使用披露。作者另需核实真实公开仓库、许可、测试和文档。 |
 
 资料只覆盖所列路径。若选择其他允许格式、图件上传方式、特殊文章或返修，请复制资料，按实际指南调整规则、来源定位和适用条件。每条规则保留依据的 URL、核查日和对应章节。建议项即使超出限值也只产生警告。共同作者、伦理、商业利益、数据与代码开放等事项由作者据实核定。
 
@@ -59,7 +74,7 @@ quilltrace publication-cycle rules-check letter.json examples/venues/incomplete.
 - 静态扫描可识别常见 TeX 引文命令、编号引用、脚注、图表环境和插图标记。自定义宏、非标准章节名、Markdown 表格和数字方括号可能产生漏报或误报。引用总数依赖计划提供的文献库及内嵌条目，未使用的条目也可能计入。请同时检查实际 PDF。
 - `package_pages` 通过 Poppler 的 `pdfinfo` 读取指定材料页数，缺少工具或不能读取会阻止要求此项的正式检查。`package_bytes` 以提交文件的实际长度为准，1 MB 按 1,000,000 字节计。文件头和摘要检查无法证明 PDF 与源稿的科学内容相同。
 
-## 四种期刊的字段与边界
+## 特定期刊的字段与边界
 
 - GRL 的 `keypoints` 环境使用 `\item`。Markdown 在 `Key Points` 标题下使用项目列表。最长要点按空白归一后的 Unicode 字符数计算。通俗摘要的标题是 `Plain Language Summary`，与其他刊物的 `Author Summary` 分开计算。
 - GRL 的出版单位由核实过的投稿系统计数计算。把下方对象放入计划的 `compliance_inputs.publication_counts`。词数为正整数，图数和表数为非负整数。每 500 词计一个单位，每张图和每张表各计一个单位，保留小数。示例正好 12 个单位，多 1 词就会超限。未提供时写作检查暂缓，正式检查阻断。作者须按照 AGU 的范围核实输入，包括图注、表注与附录，排除参考文献等项目。
@@ -71,6 +86,31 @@ quilltrace publication-cycle rules-check letter.json examples/venues/incomplete.
 - ApJL 检查 `linenumbers` 类选项或命令，识别 `deluxetable`、`deluxetable*` 和常见图表。在单个 figure 环境中，`\plottwo` 计两个面板，`\plotone`、`\fig`、`\leftfig`、`\rightfig`、`\includegraphics` 各计一个。合并图片仍需目视检查。正文估计可能计入致谢、附录和方法。Markdown 无法核实行号和面板时会报告建议待查。
 - NAR 图形摘要的材料编号为 `graphical`。正式检查核对打包后的文件名，例如 `graphical_abstract.pdf`。若本地文件名不同，可在该项设置 `output_name`。文件名预检不检查图片内容。摘要网址检测识别 HTTP、HTTPS 或 www 前缀，段落由空行或 TeX 的 `\par` 划分。
 - Nature Communications 示例的合并 PDF 以实际上传字节数检查。方法字数估计读取 `Methods` 或 `Materials and Methods`，在下一个同级节结束。多文件工程先展开已知依赖。涉及运行时条件的稿件请先使用[运行时解析](RUNTIME_TEX.md)保存实际分支，再核验相应副本。
+
+### 物理快报的篇幅折算
+
+在计划的 `compliance_inputs.aps_counts` 中填写下面的对象。输入适用于 PRL 和 PRB 的 Letter。纯文本词数需要人工按 [APS 指南](https://journals.aps.org/authors/length-guide)核定。计入正文、图表题注及正文脚注，排除作者脚注、前置信息、致谢及文献。公式按陈列行数计算。图的宽和高使用相同单位，`columns` 填 1 或 2。没有相应项目时也要填写 0 或空数组。缺少整组数据时写作检查暂缓，正式检查阻断。畸形输入不会被当作零占用。
+
+~~~json
+{
+  "text_words": 3000,
+  "single_equation_rows": 1,
+  "double_equation_rows": 1,
+  "figures": [
+    {"columns": 1, "width": 2, "height": 1},
+    {"columns": 2, "width": 2, "height": 1}
+  ],
+  "tables": [{"columns": 1, "lines": 1}, {"columns": 2, "lines": 1}]
+}
+~~~
+
+单栏和跨栏公式每行分别折算 16、32 词。设宽高比为 `r`，两种图分别计 `150/r + 20` 和 `600/r + 40`。设表格行数为 `n`，两种表分别计 `13 + 6.5n` 和 `26 + 13n`。样例合计 3,541.5 词，保留小数与上限比较。预检只复算填写的参数，需人工核对最终排版。
+
+### 天文、医学信息学与软件论文
+
+- A&A 接受 `\abstract{一段文字}` 或 `\abstract{背景}{目标}{方法}{结果}{结论}`。后者须保留五对花括号，首尾可留空。检查全部参数中的词数和引用。关键词可用 `\and` 或两侧留白的短横线分隔，词内连字符不拆分。检查器只核对命令与字段，不能替代真实期刊类编译。
+- JAMIA Open 检查 Objectives、Materials and Methods、Results、Discussion、Conclusion 五个摘要标签及其顺序。用冒号标明标签，或为 Markdown 摘要添加下一级标题。通俗摘要使用 Lay Summary 标题。正文计数、标签顺序和章节识别仅作提示。表格和图像需在原文件及投稿系统中逐项复核。
+- JOSS 选择 `paper.md` 配合 `paper.bib` 的单层目录。摘要使用 Summary 标题。需列明需求、领域现状、软件设计、影响和 AI 使用披露等章节，即使没有用到 AI 也要说明。检查器仅识别开头 YAML 中的 `title`、`authors`、`affiliations` 和 `bibliography: paper.bib` 标记。字段请写在行首，题名写在一行并避免反引号。不会执行 YAML 指令或读取其中指定的路径。检查器跳过元数据与代码块中的伪标题。请用官方工具检查完整 YAML、参考文献与排版。系统不会把本地材料提交到期刊或代码托管服务。
 
 ## 从预检到本地打包
 
