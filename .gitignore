@@ -8,3 +8,7 @@
 /demo/
 /demo-skills/
 /demo.zip
+/profile/
+*.sqlite3
+*.sqlite3-*
+/QuillTrace-windows-x64.zip
