@@ -721,8 +721,94 @@ fn supply(raw: &str, path: &[&str], attrs: &[(&str, &str)], at_end: bool) -> Res
     }
     Ok(result)
 }
+// Submission packages explicitly request a per-run override. The general
+// word-guard fallback continues to preserve existing styles and geometry.
+pub(crate) fn submission_fonts(path: &Path) -> Result<()> {
+    ensure!(!path.is_symlink(), "Cannot repair through a symlink");
+    let mut zip = ZipArchive::new(File::open(path)?)?;
+    let raw = xml(&mut zip, DOC)?;
+    let source = geometry(&raw)?;
+    let tree = Document::parse(&source)?;
+    let mut edits = Vec::new();
+    let font = r#"<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="SimSun"/>"#;
+    for run in tree.descendants().filter(|n| n.has_tag_name((W, "r"))) {
+        ensure!(
+            run.lookup_namespace_uri(Some("w")) == Some(W),
+            "Unexpected Word namespace"
+        );
+        if let Some(pr) = run.children().find(|n| n.has_tag_name((W, "rPr"))) {
+            ensure!(
+                pr.lookup_namespace_uri(Some("w")) == Some(W),
+                "Unexpected properties namespace"
+            );
+            if let Some(old) = pr.children().find(|n| n.has_tag_name((W, "rFonts"))) {
+                edits.push((old.range(), font.to_owned()));
+            } else if source[pr.range()].ends_with("/>") {
+                edits.push((
+                    pr.range().end - 2..pr.range().end,
+                    format!(">{font}</w:rPr>"),
+                ));
+            } else {
+                let at = pr
+                    .first_child()
+                    .map_or_else(
+                        || source[pr.range()].rfind("</").map(|p| pr.range().start + p),
+                        |n| Some(n.range().start),
+                    )
+                    .context("No rPr end tag")?;
+                edits.push((at..at, font.to_owned()));
+            }
+        } else if let Some(child) = run.first_child() {
+            let at = child.range().start;
+            edits.push((at..at, format!("<w:rPr>{font}</w:rPr>")));
+        }
+    }
+    // The upstream submission template uses portrait A4 and one-inch margins.
+    if let Some(section) = tree
+        .root_element()
+        .children()
+        .find(|n| n.has_tag_name((W, "body")))
+        .and_then(|body| body.children().find(|n| n.has_tag_name((W, "sectPr"))))
+    {
+        for node in section
+            .children()
+            .filter(|n| n.has_tag_name((W, "pgMar")) || n.has_tag_name((W, "pgSz")))
+        {
+            for a in node.attributes().filter(|a| a.namespace() == Some(W)) {
+                let value = match (node.tag_name().name(), a.name()) {
+                    ("pgSz", "w") => "11906",
+                    ("pgSz", "h") => "16838",
+                    ("pgSz", "orient") => "portrait",
+                    ("pgMar", "left" | "right" | "top" | "bottom") => "1440",
+                    ("pgMar", "header" | "footer") => "720",
+                    ("pgMar", "gutter") => "0",
+                    _ => continue,
+                };
+                edits.push((a.range_value(), value.to_owned()));
+            }
+        }
+    }
+    edits.sort_by_key(|(span, _)| span.start);
+    let mut updated = String::with_capacity(source.len());
+    let mut cursor = 0;
+    for (span, replacement) in edits {
+        ensure!(cursor <= span.start, "Overlapping XML edits");
+        updated.push_str(&source[cursor..span.start]);
+        updated.push_str(&replacement);
+        cursor = span.end;
+    }
+    updated.push_str(&source[cursor..]);
+    if raw != updated {
+        ensure!(
+            paragraphs(&Document::parse(&raw)?, false)
+                == paragraphs(&Document::parse(&updated)?, false),
+            "Text changed during formatting"
+        );
+        save_repair(path, zip, &updated, None)?;
+    }
+    Ok(())
+}
 fn fallback(path: &Path, lang: &str) -> Result<()> {
-    use std::io::Write;
     let mut zip = ZipArchive::new(File::open(path)?)?;
     if zip.index_for_name(STYLES).is_none() {
         return Ok(());
@@ -781,8 +867,17 @@ fn fallback(path: &Path, lang: &str) -> Result<()> {
         ],
         false,
     )?;
+    let doc = geometry(&raw)?;
+    if raw == doc && styles == new_styles {
+        return Ok(());
+    }
+    Document::parse(&doc)?;
+    Document::parse(&new_styles)?;
+    save_repair(path, zip, &doc, Some(&new_styles))
+}
+fn geometry(raw: &str) -> Result<String> {
     let doc = supply(
-        &raw,
+        raw,
         &["body", "sectPr", "pgMar"],
         &[
             ("top", "1440"),
@@ -795,29 +890,32 @@ fn fallback(path: &Path, lang: &str) -> Result<()> {
         ],
         true,
     )?;
-    let doc = supply(
+    supply(
         &doc,
         &["body", "sectPr", "pgSz"],
         &[("w", "11906"), ("h", "16838")],
         false,
-    )?;
-    if raw == doc && styles == new_styles {
-        return Ok(());
-    }
-    Document::parse(&doc)?;
-    Document::parse(&new_styles)?;
+    )
+}
+fn save_repair(
+    path: &Path,
+    mut zip: ZipArchive<File>,
+    doc: &str,
+    new_styles: Option<&str>,
+) -> Result<()> {
+    use std::io::Write;
     let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
     let mut writer = zip::ZipWriter::new(&mut tmp);
     writer.set_raw_comment(zip.comment().into());
     for i in 0..zip.len() {
         let f = zip.by_index(i)?;
         match f.name() {
-            DOC | STYLES => {
+            DOC | STYLES if f.name() == DOC || new_styles.is_some() => {
                 writer.start_file(f.name(), zip::write::SimpleFileOptions::default())?;
                 writer.write_all(if f.name() == DOC {
                     doc.as_bytes()
                 } else {
-                    new_styles.as_bytes()
+                    new_styles.context("Missing updated styles")?.as_bytes()
                 })?;
             }
             _ => writer.raw_copy_file(f)?,
@@ -827,10 +925,13 @@ fn fallback(path: &Path, lang: &str) -> Result<()> {
     drop(zip);
     {
         let mut check = ZipArchive::new(File::open(tmp.path())?)?;
-        ensure!(
-            xml(&mut check, DOC)? == doc && xml(&mut check, STYLES)? == new_styles,
-            "DOCX read-back mismatch"
-        );
+        ensure!(xml(&mut check, DOC)? == doc, "DOCX read-back mismatch");
+        if let Some(styles) = new_styles {
+            ensure!(
+                xml(&mut check, STYLES)? == styles,
+                "DOCX styles read-back mismatch"
+            );
+        }
     }
     let mut backup = path.as_os_str().to_owned();
     backup.push(".bak_fonts");

@@ -14,6 +14,15 @@ pub struct Verify {
     format: Format,
 }
 #[derive(Args)]
+pub struct VerifyZh {
+    #[command(flatten)]
+    dir: Directory,
+    #[arg(long, default_value_t = 30)]
+    max_checks: usize,
+    #[command(flatten)]
+    client: Client,
+}
+#[derive(Args)]
 pub struct Audit {
     #[command(flatten)]
     dir: Directory,
@@ -194,6 +203,102 @@ fn is_local(header: &Row, row: &Row) -> bool {
                 "local" | "local only" | "local_only" | "本地"
             )
     })
+}
+
+impl VerifyZh {
+    pub(super) fn run(&self) -> Result<bool> {
+        self.client.validate()?;
+        let path = self.dir.output_dir.join("citation_support_bank.md");
+        let mut findings = vec![];
+        let raw = read_or_note(&path, &mut findings);
+        let columns = ["reference", "citation", "bibtex", "文献", "引用"];
+        let (mut header, mut rows) = table(&raw, |h| col(h, &columns).is_some());
+        if header.is_empty() {
+            (header, rows) = table(&raw, |_| true);
+        }
+        let reference = col(&header, &columns);
+        let source = col(&header, &["来源渠道", "来源"]);
+        let author = re(r"\p{Han}{2,4}");
+        let journal = re(r"《[^》]+》");
+        let year = re(r"\d{4}");
+        let mut entries = Vec::new();
+        let mut checked = 0;
+        for row in &rows {
+            let all = row.join(" ");
+            let r = reference
+                .and_then(|i| row.get(i))
+                .map_or(all.as_str(), String::as_str);
+            let (has_author, has_journal, has_year) =
+                (author.is_match(r), journal.is_match(r), year.is_match(r));
+            let doi = doi(r);
+            let incomplete =
+                r.trim().chars().count() < 20 || !has_author || !has_journal || !has_year;
+            let local = is_local(&header, row)
+                || matches!(
+                    cell(row, source).trim().to_lowercase().as_str(),
+                    "本地" | "仅本地" | "local" | "local only" | "local_only"
+                );
+            let (lookup, note) = if incomplete {
+                (
+                    "skipped",
+                    "Inspect full metadata including author, journal and year.",
+                )
+            } else if doi.is_empty() {
+                (
+                    "no_doi",
+                    "No DOI supplied. Check the original paper or an authoritative index.",
+                )
+            } else if local {
+                ("local", "Local source. No lookup performed.")
+            } else if !self.client.online {
+                (
+                    "offline",
+                    "Offline diagnosis. DOI availability remains unknown.",
+                )
+            } else if checked >= self.max_checks {
+                ("limit", "Check limit reached.")
+            } else {
+                match self.client.lookup(doi, "", &mut checked) {
+                    Ok(records)
+                        if records
+                            .iter()
+                            .any(|v| s(&v["DOI"]).eq_ignore_ascii_case(doi)) =>
+                    {
+                        (
+                            "resolved",
+                            "DOI resolves. Check identity and claim support against the source.",
+                        )
+                    }
+                    Ok(_) => (
+                        "unmatched",
+                        "Crossref did not return a matching DOI. Check the original paper.",
+                    ),
+                    Err(_) => (
+                        "failed",
+                        "Crossref lookup failed. Identity remains unverified.",
+                    ),
+                }
+            };
+            entries.push(json!({
+                "candidate_id":cell(row,Some(0)), "reference_text":r.chars().take(120).collect::<String>(),
+                "status":if incomplete{"INCOMPLETE"}else{"SUSPICIOUS"},
+                "has_author":has_author,"has_journal":has_journal,"has_year":has_year,
+                "doi":doi,"has_doi":!doi.is_empty(),"doi_resolves":lookup=="resolved",
+                "lookup":lookup,"note":note
+            }));
+        }
+        let ok = !entries.is_empty();
+        if !ok {
+            findings.push("No citation rows to diagnose.".into());
+        }
+        let status = if ok { "WARN" } else { "FAIL" };
+        self.dir.report("citation_verification_zh",json!({
+            "ok":ok,"status":status,"diagnostic_status":status,"complete_verification":false,
+            "scope":"format_and_doi_availability_only","total":entries.len(),"verified":0,
+            "suspicious":status_count(&entries,"SUSPICIOUS"),"incomplete":status_count(&entries,"INCOMPLETE"),
+            "fake":0,"checked_count":checked,"findings":findings,"entries":entries
+        }))
+    }
 }
 
 impl Verify {

@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use walkdir::WalkDir;
-const FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/bundle.rs"));
+pub(crate) const FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/bundle.rs"));
 const NAMES: [&str; 6] = [
     "paper-spine",
     "paper-spine-study",

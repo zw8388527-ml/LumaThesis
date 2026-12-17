@@ -94,31 +94,56 @@ fn normalize(path: &Path) -> Result<String> {
     Ok(text)
 }
 
+struct Canonicalizer {
+    refs: Regex,
+    canon: Regex,
+}
+
+impl Canonicalizer {
+    fn new() -> Result<Self> {
+        Ok(Self {
+            refs: Regex::new(r"\[[^\]]+\]")?,
+            canon: Regex::new(r"[a-z0-9]+|\p{Han}")?,
+        })
+    }
+    fn paragraph(&self, cleaned: &str) -> Paragraph {
+        let preview = if cleaned.chars().count() <= 180 {
+            cleaned.to_owned()
+        } else {
+            cleaned.chars().take(177).collect::<String>() + "..."
+        };
+        let lowered = cleaned.to_lowercase();
+        let stripped = self.refs.replace_all(&lowered, " ");
+        let tokens: Vec<_> = self
+            .canon
+            .find_iter(&stripped)
+            .map(|m| m.as_str())
+            .collect();
+        Paragraph {
+            preview,
+            canonical: tokens.join(" ").chars().collect(),
+            tokens: tokens.into_iter().map(String::from).collect(),
+        }
+    }
+}
+
+pub(crate) fn similarity(a: &str, b: &str) -> Result<f64> {
+    let canon = Canonicalizer::new()?;
+    Ok(Matcher::new(&canon.paragraph(b)).score(&canon.paragraph(a)))
+}
+
 fn paragraphs(path: &Path) -> Result<Vec<Paragraph>> {
     let text = normalize(path)?;
     let blank = Regex::new(r"\n\s*\n+")?;
     let words = Regex::new(r"[A-Za-z]+|\d+(?:\.\d+)?|\p{Han}")?;
-    let refs = Regex::new(r"\[[^\]]+\]")?;
-    let canon = Regex::new(r"[a-z0-9]+|\p{Han}")?;
+    let canon = Canonicalizer::new()?;
     let mut result = vec![];
     for p in blank.split(&text) {
         if words.find_iter(p).take(8).count() < 8 {
             continue;
         }
         let cleaned = p.split_whitespace().collect::<Vec<_>>().join(" ");
-        let preview = if cleaned.chars().count() <= 180 {
-            cleaned.clone()
-        } else {
-            cleaned.chars().take(177).collect::<String>() + "..."
-        };
-        let lowered = cleaned.to_lowercase();
-        let stripped = refs.replace_all(&lowered, " ");
-        let tokens: Vec<_> = canon.find_iter(&stripped).map(|m| m.as_str()).collect();
-        result.push(Paragraph {
-            preview,
-            canonical: tokens.join(" ").chars().collect(),
-            tokens: tokens.into_iter().map(String::from).collect(),
-        });
+        result.push(canon.paragraph(&cleaned));
     }
     Ok(result)
 }

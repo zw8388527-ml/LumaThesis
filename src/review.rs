@@ -34,6 +34,9 @@ pub enum Commands {
     /// Match reference metadata against Crossref (requires --online to send queries).
     #[command(alias = "citation_verification_en")]
     CitationVerificationEn(citations::Verify),
+    /// Diagnose Chinese citation format and optionally DOI availability.
+    #[command(alias = "citation_verification_zh")]
+    CitationVerificationZh(citations::VerifyZh),
     /// Audit citation quality, manual evidence and reference coverage.
     #[command(alias = "citation_quality_audit")]
     CitationQualityAudit(citations::Audit),
@@ -127,6 +130,7 @@ impl Commands {
                 tables::bank(&a)?,
             ),
             Self::CitationVerificationEn(a) => a.run(),
+            Self::CitationVerificationZh(a) => a.run(),
             Self::CitationQualityAudit(a) => a.run(),
             Self::AuthorVoiceCheck(a) => a.run(),
             Self::ContributionCheck(d) => {
@@ -247,6 +251,9 @@ fn markdown(name: &str, data: &Value) -> Result<String> {
     }
     if name == "citation_quality_audit" {
         md.push_str("\n## Citation Strategy Principles\n\nCheck source identity, topical relevance and support for each claim separately. A pending source still needs verification.\n");
+    }
+    if name == "citation_verification_zh" {
+        md.push_str("\nA completed diagnostic only examines format and DOI availability. Compare each source and claim with the original paper. SUSPICIOUS means verification is pending.\n");
     }
     if name == "author_voice_report" {
         md.push_str("\nStyle measurements are descriptive. They cannot establish authorship.\n");

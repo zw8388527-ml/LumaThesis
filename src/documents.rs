@@ -7,6 +7,7 @@ mod latex;
 mod native;
 mod surface;
 mod word;
+pub(crate) use word::submission_fonts;
 
 #[derive(clap::Subcommand)]
 pub enum Commands {

@@ -1,8 +1,8 @@
 # QuillTrace
 
-用 Rust 在本地整理研究材料、分析配对数据、绘制可编辑图表、追踪审稿证据，并导出 Word 与 LaTeX 稿件。一个目录对应一篇论文。工作台和命令行共用同一份修订记录。
+用 Rust 在本地整理研究材料、分析配对数据、绘制可编辑图表、追踪审稿证据，并导出 Word 与 LaTeX 稿件。可按单篇目录工作，也可用 MCP 和 Web 在同一个本机配置目录内管理多篇论文。
 
-**QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills and a loopback web workbench. The research agent or author supplies scientific judgment, writing and independent review.
+**QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
 
 ## 快速开始
 
@@ -15,6 +15,26 @@ cargo test --locked
 cargo install --path . --locked
 quilltrace --help
 ```
+
+### 多篇论文、MCP 和 Windows 插件
+
+从命令行打开本地工作台，或用 MCP 客户端启动同一程序。两个入口使用相同的配置目录，建议在仓库外指定绝对路径。
+
+```sh
+quilltrace web --profile-root ./profile --open
+# 在另一个终端查看工具或连接 MCP
+quilltrace host tools --profile-root ./profile --tool paperspine_open_task
+quilltrace mcp --profile-root ./profile
+```
+
+| 入口 | 操作说明 |
+| --- | --- |
+| [Web 工作台](WEB.md) | 新建任务、配置材料、并排比较图件、确认选择、预览下载、提出返修 |
+| [MCP 与宿主命令](MCP.md) | 注册成果、请求用户选择、验证证据、独立审核、核对 ZIP 交付 |
+| [Windows x64 插件](WINDOWS.md) | 安装、注册 Codex、校验、更新、回退和卸载。可在 [Windows 构建](https://github.com/zw8388527-ml/QuillTrace/actions/workflows/windows.yml) 的成功运行中下载构建产物 |
+| [旧版检查工具](LEGACY.md) | 翻译、中文引文、文风、篇幅、稿件完整性、结构化审稿、补充证据和投稿材料 |
+
+`mcp` 是为客户端提供的标准输入输出服务，手动运行后会等待 JSON-RPC 消息。下面的单篇目录示例仍独立使用原有的 `init` 和 `serve`，不会自动并入多任务数据库。
 
 ### 从六组模拟数据到可编辑稿件
 
@@ -69,4 +89,4 @@ quilltrace skills verify demo-skills
 
 基础功能在本地执行。按需安装 LibreOffice 或 TeX 引擎生成 PDF，安装 Poppler 提取文本并做版面诊断，使用 Pandoc 处理 CSL、模板与复杂输入。引文核验默认离线，显式启用 `--online` 时由 curl 向 Crossref 发送待核验的 DOI 或题名。只对适合公开检索的元数据启用联网。
 
-本项目基于 [WUBING2023/PaperSpine](https://github.com/WUBING2023/PaperSpine/tree/fc38fab29c0f744c601fa41a07bd665c8ca8b4be) 和 [V6.0.0-beta.2 Skills Pack](https://github.com/WUBING2023/PaperSpine/releases/tag/v6.0.0-beta.2) 独立改写。沿用并调整了技能文本、数据规则、测试样例和可选 Pandoc Lua 过滤器。原作者版权及许可见 [MIT License](LICENSE)。本仓库独立维护，未包含上游旧版运行环境、官网和发布基础设施。
+本项目基于 [WUBING2023/PaperSpine](https://github.com/WUBING2023/PaperSpine/tree/fc38fab29c0f744c601fa41a07bd665c8ca8b4be) 和 [V6.0.0-beta.2 Skills Pack](https://github.com/WUBING2023/PaperSpine/releases/tag/v6.0.0-beta.2) 独立改写。沿用并调整了技能文本、Web 插件的 JSON 协议定义、数据规则、测试样例和可选 Pandoc Lua 过滤器。原作者版权及许可见 [MIT License](LICENSE)。本仓库独立维护，未包含上游旧版运行环境、官网和发布基础设施。

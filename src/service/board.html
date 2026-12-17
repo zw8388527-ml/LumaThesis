@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuillTrace · 论文工作台</title>
+<style nonce="__NONCE__">
+:root{color-scheme:light;--ink:#143531;--quiet:#58706d;--paper:#fff;--line:#dbe4df;--accent:#006b59;--soft:#e2f4ed;--warn:#994215;--rust:#ae5338}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6f2;color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+button,input,select,textarea{font:inherit;color:inherit;background:white;border:1px solid #c7d5d0;border-radius:7px;padding:.47em .8em;max-width:100%}
+button{cursor:pointer;font-weight:550;white-space:nowrap}
+button:hover{background:#f0f7f3;border-color:#8db3a6}
+.primary{background:var(--accent);color:white;border-color:var(--accent)}
+.primary:hover{background:#005344}
+:focus-visible{outline:3px solid #7dd9b4;outline-offset:2px}
+button:disabled{cursor:wait;opacity:.55}
+label{display:grid;gap:.32rem;font-size:14px;font-weight:550}
+label input,label select,textarea{width:100%;font-weight:400;min-width:0}
+label.check{display:flex;align-items:center;font-weight:400}
+[type=checkbox],[type=radio]{width:17px;height:17px;accent-color:var(--accent)}
+textarea{resize:vertical;min-height:5em}
+a{color:var(--accent)}
+h1,h2,h3,p{margin:.1em 0 .6em}
+h1{font-size:clamp(23px,3vw,32px);line-height:1.4;font-weight:650;letter-spacing:.005em}
+h2{font-size:19px}h3{font-size:16px}
+small,.muted,.hint,time,.meta{font-size:13px;color:var(--quiet);font-weight:400}
+.hint{margin:.6em 0}
+code,pre,.mono{font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+pre{white-space:pre-wrap;background:#f3f6f4;padding:1em;border-radius:6px;max-height:50vh;overflow:auto}
+header{padding:0 max(4vw,18px);height:66px;background:#103d35;display:flex;align-items:center;gap:12px;color:#fff}
+.brand{font:700 24px Georgia,serif;letter-spacing:-.6px}
+header .minor{font-size:13px;color:#c4e3d5}
+#connection{margin-left:auto;font-size:13px;color:#cae2d8}
+#connection:before{content:"";display:inline-block;background:#88eeb1;width:8px;height:8px;border-radius:50%;margin-right:7px}
+#connection.off:before{background:#eba979}
+.wrap{width:min(1376px,92%);margin:28px auto;display:grid;grid-template-columns:250px minmax(0,1fr);gap:clamp(20px,3.6vw,52px)}
+aside{min-width:0}
+aside h2{margin:0;font-size:17px}
+main{min-width:0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.split{justify-content:space-between}
+.stack{display:grid;gap:14px;min-width:0}
+.stack>*{min-width:0}
+.inset,.panel,dialog{background:white;border:1px solid var(--line);border-radius:12px}
+.inset{padding:15px}
+.panel,dialog{padding:clamp(16px,2.1vw,26px)}
+.panel{box-shadow:0 2px 8px #15322d04}
+#search{margin:17px 0 8px;width:100%;font-size:14px}
+#tasks{display:grid;gap:4px;max-height:62vh;overflow:auto}
+.task{display:grid;gap:4px;text-align:left;white-space:normal;background:transparent;padding:13px 14px;border:1px solid transparent;font-size:14px}
+.task[aria-current=true]{background:var(--soft);border-color:#bfdfd0}
+.task strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.task small{font-size:12px}
+.dot{color:var(--accent);font-size:13px;font-weight:600}
+nav{display:flex;gap:20px;overflow:auto;border-bottom:1px solid var(--line);margin-bottom:20px}
+nav button{background:transparent;padding:10px 2px;border:0;border-bottom:3px solid transparent;color:var(--quiet);border-radius:0}
+nav button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.pill{border-radius:5px;color:var(--accent);font-size:13px;background:var(--soft);padding:2px 7px}
+.attention{color:var(--warn);background:#fff0db}
+.note{color:var(--accent);background:#e6f4ee;padding:12px 16px;border-radius:8px;line-height:1.55;font-size:14px}
+.note.error{background:#ffebe0;color:#8d341c}
+#notice{margin-bottom:14px}
+#notice span{flex:1}
+.tab{display:grid;gap:16px;min-width:0}
+.tab>*{min-width:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+.trio{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid .wide{grid-column:1/-1}
+.topline{margin:15px 0 8px}
+fieldset{padding:0;border:none;margin:0;min-width:0}
+legend{padding:0 0 5px;font-size:14px;font-weight:550}
+summary{cursor:pointer;color:var(--accent);font-size:14px;font-weight:550;padding:6px 0}
+details[open] summary{margin-bottom:.6em}
+section p:last-child,article p:last-child{margin-bottom:0}
+#intro{padding:clamp(24px,6vw,80px) clamp(20px,5vw,68px)}
+#intro h1{font:600 clamp(24px,3vw,34px)/1.45 Georgia,"Songti SC",serif;margin-top:.45em}
+#intro p{max-width:500px;margin-bottom:24px}
+.label{font:600 12px ui-monospace,monospace;color:var(--accent);letter-spacing:.12em}
+#refresh,#copy{font-size:13px}
+.item{padding:12px 0;border-top:1px solid var(--line)}
+.item:first-child{border:0;padding-top:0}
+.item:last-child{padding-bottom:0}
+.item .row{gap:7px}
+.item button,.small{font-size:13px}
+.path{flex:1;min-width:120px;white-space:normal}
+.empty{padding:18px 0;text-align:center;color:var(--quiet);font-size:14px}
+.choice{display:flex;gap:9px;font-weight:450;border:1px solid var(--line);border-radius:7px;padding:12px;align-items:flex-start}
+.choice:has(:checked){background:var(--soft);border-color:#aad0bf}
+.choice input{flex-shrink:0}
+.dialog-title{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:14px}
+.dialog-title h2{margin:0}
+dialog{width:min(520px,94%);box-shadow:0 20px 110px #041f2740;color:var(--ink);max-height:90vh}
+dialog::backdrop{background:#12382f68}
+#viewer{width:min(1200px,95%)}
+#pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr));gap:16px}
+#pages div{min-width:0}
+#pages img{display:block;width:100%;max-height:64vh;object-fit:contain;border:1px solid var(--line)}
+#pages iframe{border:1px solid var(--line);width:100%;height:65vh}
+#pages pre{font-size:14px;max-height:65vh;word-break:normal}
+#pages p{font-size:13px;color:var(--quiet)}
+[hidden]{display:none!important}
+@media (max-width:850px){
+.wrap{grid-template-columns:minmax(0,1fr);gap:16px;margin-top:18px}
+#tasks{display:flex;max-height:none;margin-top:10px}
+.task{min-width:165px;max-width:215px;flex-shrink:0;padding:8px 12px}
+#search{display:none}
+aside .hint{display:none}
+}
+@media(max-width:570px){.grid{grid-template-columns:1fr}.minor{display:none}nav{gap:15px}header{height:58px}.panel{padding:16px}.trio{gap:9px}}
+</style>
+<header>
+  <svg viewBox="0 0 36 36" width="33" height="33" fill="none" aria-hidden="true"><path d="M5 29 12 9 33 3 26 24 7 31Z" stroke="#a1e9c4" stroke-width="2"/><path d="M33 3 17 19M0 34l17-15" stroke="#a1e9c4" stroke-width="2"/><circle cx="17" cy="19" r="4" fill="#fff"/></svg>
+  <span class="brand">QuillTrace</span><span class="minor">论文工作台</span>
+  <span id="connection" class="off" role="status">连接中</span>
+</header>
+<div class="wrap">
+  <aside>
+    <div class="row split"><h2>论文任务</h2><button id="create" class="primary small">＋ 新建</button></div>
+    <input type="search" id="search" placeholder="搜索标题或任务编号" aria-label="搜索任务">
+    <div id="tasks"></div>
+    <p class="hint">这里保存本机任务。实际研究、写作和修订由宿主对话中的助手继续。</p>
+  </aside>
+  <main>
+    <div id="notice" class="row note" role="status" hidden><span id="message"></span><button id="retry" class="small" hidden>原样重试</button><button id="dismiss" class="small">关闭</button></div>
+    <section class="panel" id="intro" hidden>
+      <div class="label">QUILLTRACE · LOCAL</div>
+      <h1>从这篇论文开始</h1>
+      <p>新建任务后，你可以在这里设置写作目标，核对研究动机、比较图件并下载交付物。已有任务请选择左侧记录，或确认宿主与工作台使用同一配置目录。</p>
+      <button class="primary" id="start">新建论文任务</button>
+    </section>
+    <div id="workspace" hidden>
+      <div class="row split"><span class="label" id="phase"></span><div class="row"><span id="ver" class="meta"></span><button id="refresh">刷新</button></div></div>
+      <h1 id="title"></h1>
+      <p id="description" class="muted"></p>
+      <div class="row split"><code id="id"></code><button id="copy">复制续写信息</button></div>
+      <div class="row topline" id="metrics"></div>
+      <nav aria-label="任务页面">
+        <button data-tab="settings">任务设置</button><button data-tab="choices">待确认</button>
+        <button data-tab="files">图件与交付</button><button data-tab="review">审阅与反馈</button>
+        <button data-tab="history">进度记录</button>
+      </nav>
+      <div id="settings" class="tab">
+        <section class="panel">
+          <div class="row split"><h2>写作设置</h2><span class="pill" id="config-state"></span></div>
+          <p id="conflict" class="note error" hidden>任务已更新。已保留本次输入，请先核对新版本，再重新填写改动。</p>
+          <form id="config" class="stack">
+            <div class="grid">
+              <label>工作类型<select name="workflow">
+                <option value="build_from_materials">从材料起草</option><option value="rewrite_existing">改写已有稿件</option>
+                <option value="audit">核查证据</option><option value="review">同行审阅</option><option value="revise">返修</option><option value="transfer">转投</option>
+              </select></label>
+              <label>使用场景<select name="scene">
+                <option value="journal">期刊</option><option value="conference">会议</option><option value="report">报告</option>
+                <option value="review">综述</option><option value="competition">竞赛</option><option value="other">其他</option>
+              </select></label>
+              <label>写作语言<select name="output_language">
+                <option value="zh">中文</option><option value="en">英文</option><option value="multilingual">多语言</option><option value="other">其他</option>
+              </select></label>
+              <label>期刊或会议名称<input name="target" placeholder="未确定时留空" maxlength="256"></label>
+              <label>研究范围<select name="research_mode">
+                <option value="agent_decide">由助手判断</option><option value="materials_only">仅使用已有材料和结果</option><option value="required">需要开展新研究</option>
+              </select></label>
+              <label>交付范围<select name="requested_scope">
+                <option value="local_delivery">本地论文包</option><option value="manuscript">仅稿件</option><option value="submission_package">投稿材料包</option>
+              </select></label>
+              <fieldset class="wide"><legend>输出格式</legend><div class="row">
+                <label class="check"><input name="formats" value="pdf" type="checkbox" checked> PDF</label>
+                <label class="check"><input name="formats" value="docx" type="checkbox" checked> Word</label>
+                <label class="check"><input name="formats" value="tex" type="checkbox" checked> LaTeX</label>
+              </div></fieldset>
+            </div>
+            <details><summary>文献、作者语言与预算</summary>
+              <div class="grid">
+                <label>作者表达还原<select name="author_voice_restoration"><option value="off">关闭</option><option value="standard">标准</option><option value="strict">严格</option></select></label>
+                <label>机制或框架图<select name="mechanism_figure"><option value="prefer">有依据时优先绘制</option><option value="auto">由助手决定</option><option value="omit">省略</option></select></label>
+                <label>同领域样本文献数<input type="number" min="1" required name="same_field_papers" value="3"></label>
+                <label>目标期刊样本文献数<input type="number" min="1" required name="target_venue_papers" value="3"></label>
+                <label>目标参考文献数<input type="number" min="1" name="reference_count" placeholder="留空表示按期刊均值"></label>
+                <label>时间上限（分钟）<input type="number" name="time_minutes" min="0" placeholder="不限"></label>
+                <label>Token 上限<input type="number" name="token_limit" min="0" placeholder="不限"></label>
+                <label>成本上限<input type="number" step="any" name="cost_limit" min="0" placeholder="不限"></label>
+                <label class="check wide"><input type="checkbox" name="allow_network">允许宿主检索公开文献</label>
+              </div>
+            </details>
+            <div class="row split"><span class="hint">保存仅更新当前任务，不会授权上传材料或自动投稿。</span><div class="row">
+              <button type="button" id="latest-settings" hidden>载入最新设置</button>
+              <button type="submit" class="primary">保存设置</button></div>
+            </div>
+          </form>
+        </section>
+        <section class="panel"><h2>本机材料</h2><div id="grants"></div>
+          <details><summary>添加只读目录</summary>
+            <form id="grant" class="stack">
+              <label>材料文件夹的绝对路径<input type="text" required name="uri" placeholder="例如 D:\Research\Results"></label>
+              <label class="check"><input type="checkbox" required>我允许当前任务读取此目录中的材料。</label>
+              <div><button type="submit">授权此目录</button></div>
+            </form>
+          </details>
+        </section>
+      </div>
+      <div id="choices" class="tab" hidden></div>
+      <div id="files" class="tab" hidden>
+        <section class="panel"><div class="row split"><h2>成果文件</h2><span id="ready" class="pill"></span></div>
+          <p class="hint">请核对哈希、审核意见及版本。可下载的文件仍需人工确认科学内容和版面。</p><div id="published"></div>
+        </section>
+        <section class="panel"><div class="row split"><h2>图件对比与参考文献</h2><button id="scan" class="small">重新扫描</button></div>
+          <p class="hint">勾选两份文件进行并排查看。这里的本地候选可能仍在修改。</p>
+          <div id="candidates"></div><button id="compare" disabled>并排查看</button>
+        </section>
+      </div>
+      <div id="review" class="tab" hidden>
+        <section class="panel"><h2>独立审核</h2><div id="reviews"></div><div id="findings"></div></section>
+        <section class="panel">
+          <h2>反馈与返修</h2>
+          <form id="feedback" class="stack">
+            <div class="grid"><label>修改范围<select name="scope">
+              <option value="all">整篇论文</option><option value="manuscript">正文</option><option value="figures">图件</option><option value="figure_mapping">图文对应关系</option>
+            </select></label>
+            <label>导入文本（可选）<input name="upload" type="file" accept=".txt,.md"></label></div>
+            <label>修改意见<textarea name="feedback" required maxlength="32000" rows="5" placeholder="标明段落、图号和需要核查的内容。"></textarea></label>
+            <div class="row split"><span class="hint">提交后保留原版本，并标记相关成果待复核。</span><button type="submit" class="primary">提交返修意见</button></div>
+          </form>
+          <div id="notes"></div>
+        </section>
+      </div>
+      <div id="history" class="tab" hidden>
+        <section class="panel"><h2>阶段成果与证据</h2><div id="milestones"></div><div id="evidence"></div></section>
+        <section class="panel"><h2>操作时间线</h2><div id="events"></div></section>
+        <details class="panel"><summary>任务快照</summary><pre id="state"></pre></details>
+      </div>
+    </div>
+  </main>
+</div>
+<dialog id="new">
+  <div class="dialog-title"><h2>新建论文任务</h2><button data-close>关闭</button></div>
+  <form id="new-task" class="stack">
+    <label>标题<input name="title" maxlength="300" required autofocus></label>
+    <label>简介（可选）<textarea name="description" maxlength="1000" rows="3"></textarea></label>
+    <button class="primary" type="submit">创建任务</button>
+  </form>
+</dialog>
+<dialog id="viewer">
+  <div class="dialog-title"><h2>本地预览</h2><button data-close>关闭</button></div>
+  <div id="pages"></div>
+</dialog>
+<script nonce="__NONCE__">
+'use strict';
+const $=id=>document.getElementById(id);
+const E=encodeURIComponent;
+const c=$('config'), g=$('grant'), fb=$('feedback'), create=$('new-task');
+const entry=new URL(location.href);
+const token=entry.hash.slice(1)||sessionStorage.getItem('quilltrace.key');
+if(entry.hash) {
+  sessionStorage.setItem('quilltrace.key', token);
+  history.replaceState(null,'',entry.pathname+entry.search);
+}
+let id=entry.searchParams.get('task_id')||'';
+let task=null, tasks=[], tab='settings', busy=false, generation=0, polling=false;
+let dirty=false, baseConfig='', retry=null, viewId=0, urls=[];
+const path=(suffix='',taskId=id)=>'/tasks/'+E(taskId)+suffix;
+const stage={intake:'材料与设置',research:'研究',contribution:'研究动机',evidence:'证据',draft:'初稿',figure:'图件',review:'审阅',delivery:'交付'};
+const state={active:'进行中',awaiting_user:'待确认',revision_required:'待返修',delivery_ready:'已准备交付'};
+const scope={all:'整篇论文',manuscript:'正文',figures:'图件',figure_mapping:'图文对应关系'};
+const eventLabel={'task.opened':'创建任务','task.resumed':'恢复任务','task.imported':'导入任务','configuration.saved':'保存设置',
+  'materials.authorized':'授权材料','milestone.committed':'记录阶段成果','evidence.bound':'绑定证据',
+  'decision.requested':'请求确认','decision.resolved':'用户确认','artifact.published':'登记成果','review.submitted':'收到审核意见',
+  'finding.resolved':'处理审核问题','delivery.ready':'核验交付包','revision.requested':'提交返修意见'};
+function node(tag, text, cls){
+  const el=document.createElement(tag);
+  if(text!=null) el.textContent=text;
+  if(cls) el.className=cls;
+  return el;
+}
+function button(text,fn,cls=''){
+  const b=node('button',text,cls);
+  b.type='button';
+  b.onclick=fn;
+  return b;
+}
+function notice(text,err=false,again=null){
+  retry=again;
+  $('retry').hidden=!again;
+  $('notice').hidden=!text;
+  $('notice').classList.toggle('error',err);
+  $('message').textContent=text||'';
+  if(text) $('notice').scrollIntoView({block:'nearest'});
+}
+function online(ok){
+  $('connection').textContent=ok?'本机已连接':'连接中断';
+  $('connection').classList.toggle('off',!ok);
+}
+function date(v){return v?new Date(v).toLocaleString('zh-CN',{hour12:false}):'';}
+function bytes(n){return n>1048576?(n/1048576).toFixed(1)+' MB':n>1024?(n/1024).toFixed(1)+' KB':n+' B';}
+async function api(route,body,raw=false){
+  const headers={Authorization:'Bearer '+token};
+  if(body) headers['Content-Type']='application/json';
+  const r=await fetch('/api/v1'+route,{headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,cache:'no-store',redirect:'error'});
+  if(raw && r.ok) return r.blob();
+  const v=await r.json();
+  if(!r.ok || v.error) {
+    let msg=v.error?.message||('HTTP '+r.status);
+    if(r.status===403) msg='访问凭据无效或权限不足，请使用启动命令给出的完整网址。';
+    if(v.error?.code==='version_conflict') msg='任务已更新，请刷新并核对最新内容后再保存。';
+    const err=new Error(msg); err.confirmed=true; throw err;
+  }
+  return v;
+}
+function list(){
+  const query=$('search').value.toLocaleLowerCase().trim();
+  const rows=tasks.filter(t=>(t.title+' '+t.task_id).toLocaleLowerCase().includes(query));
+  $('tasks').replaceChildren(...rows.map(t=>{
+    const b=button('',()=>select(t.task_id),'task');
+    b.setAttribute('aria-current',String(id===t.task_id));
+    b.append(node('strong',t.title),node('small',(stage[t.stage]||t.stage)+' · '+(state[t.status]||t.status)+' · v'+t.task_version));
+    return b;
+  }));
+  if(!rows.length) $('tasks').append(node('small',query?'没有匹配的任务':'暂无任务'));
+}
+function page(name){
+  tab=name;
+  for(const el of document.querySelectorAll('[data-tab]')){
+    el.setAttribute('aria-pressed',String(el.dataset.tab===name));
+    $(el.dataset.tab).hidden=el.dataset.tab!==name;
+  }
+  if(name==='files') scan();
+}
+function select(next){
+  if(busy || next===id) return;
+  if((dirty||fb.elements.feedback.value||document.querySelector('#choices input:checked'))&&!confirm('仍有未提交的内容，切换任务后将丢失。确定切换吗？')) return;
+  ++generation;
+  id=next; task=null; dirty=false; baseConfig='';
+  g.reset(); fb.reset(); c.reset();
+  $('workspace').hidden=true;
+  history.replaceState(null,'','/?task_id='+E(id));
+  notice('');
+  sync(true);
+}
+async function sync(force=false){
+  if((polling&&!force)||busy) return;
+  const current=++generation;
+  polling=true;
+  try{
+    const result=await api('/tasks');
+    if(current!==generation) return;
+    tasks=result.tasks||[];
+    if(!id && tasks.length) id=tasks[0].task_id;
+    list(); online(true);
+    $('intro').hidden=!!id;
+    if(!id) return;
+    const row=tasks.find(t=>t.task_id===id);
+    if(!force && task && row?.task_version===task.task_version) return;
+    const fresh=await api(path());
+    if(current!==generation) return;
+    render(fresh,!task);
+  }catch(e){
+    if(current!==generation) return;
+    online(false);
+    if(force||!task) notice(e.message,true);
+  }finally{if(current===generation)polling=false;}
+}
+async function send(route,payload,after,request){
+  if(busy) return;
+  const body=request||{schema_version:'1.1',command_id:'web-'+crypto.randomUUID(),expected_version:route==='/tasks'?0:task.task_version,payload};
+  ++generation; polling=false; busy=true;
+  document.querySelectorAll('button[type=submit]').forEach(b=>b.disabled=true);
+  try{
+    const result=await api(route,body);
+    if(route==='/tasks'){
+      id=result.task_id; baseConfig=''; dirty=false; g.reset(); fb.reset();
+      history.replaceState(null,'','/?task_id='+E(id));
+    }
+    if(after) after();
+    render(result.projection||result,route==='/tasks');
+    notice('已保存到当前任务 · v'+task.task_version);
+  }catch(e){
+    if(e.confirmed) notice(e.message,true);
+    else notice('尚未确认写入结果。可用同一操作编号重试，或刷新并核对进度记录。',true,()=>send(route,payload,after,body));
+  }finally{
+    busy=false;
+    document.querySelectorAll('button[type=submit]').forEach(b=>b.disabled=false);
+    sync();
+  }
+}
+function configState(){
+  const cfg=task.configuration||{};
+  const origin=task.configuration_origin||task.configuration_source;
+  $('config-state').textContent=dirty?'尚未保存':origin==='web_user'?'用户已确认':Object.keys(cfg).length?'待核对建议':'待设置';
+  $('latest-settings').hidden=!dirty;
+  $('conflict').hidden=!dirty||JSON.stringify(cfg)===baseConfig;
+}
+function fillConfig(){
+  c.reset();
+  const cfg=task.configuration||{}, f=c.elements;
+  baseConfig=JSON.stringify(cfg);
+  for(const key of ['workflow','scene','output_language','research_mode','requested_scope','author_voice_restoration']){
+    if(cfg[key])f[key].value=cfg[key];
+  }
+  f.target.value=cfg.target?.name||'';
+  for(const i of f.formats) i.checked=(cfg.formats||['pdf','docx','tex']).includes(i.value);
+  for(const i of ['time_minutes','token_limit','cost_limit'])f[i].value=cfg.budget?.[i]??'';
+  f.allow_network.checked=!!cfg.network_policy?.allow_network;
+  const lit=cfg.literature||{};
+  f.same_field_papers.value=lit.same_field_papers||3;
+  f.target_venue_papers.value=lit.target_venue_papers||3;
+  f.reference_count.value=lit.reference_count_mode==='custom'?lit.reference_count:'';
+  f.mechanism_figure.value=lit.mechanism_figure||'prefer';
+  dirty=false; configState();
+}
+c.oninput=()=>{dirty=true;configState();};
+$('latest-settings').onclick=fillConfig;
+c.onsubmit=e=>{
+  e.preventDefault();
+  if(!$('conflict').hidden) return notice('任务设置有更新。请先载入最新设置，再合并你的改动。',true);
+  const f=new FormData(c), formats=f.getAll('formats'),name=f.get('target').trim();
+  if(!formats.length) return notice('请至少选择一种输出格式。',true);
+  const num=k=>f.get(k)===''?null:Number(f.get(k));
+  const count=num('reference_count');
+  const p={target:{status:name?'known':'unknown',name:name||null},formats,
+    privacy:{allow_external_processing:false},network_policy:{allow_network:f.has('allow_network'),allow_external_upload:false},
+    budget:{time_minutes:num('time_minutes'),cost_limit:num('cost_limit'),token_limit:num('token_limit')},
+    literature:{same_field_papers:num('same_field_papers'),target_venue_papers:num('target_venue_papers'),
+      reference_count_mode:count?'custom':'venue_average',reference_count:count,mechanism_figure:f.get('mechanism_figure')}};
+  for(const k of ['workflow','scene','output_language','research_mode','requested_scope','author_voice_restoration'])p[k]=f.get(k);
+  send(path('/configuration'),p,()=>{dirty=false;});
+};
+g.onsubmit=e=>{
+  e.preventDefault();
+  const uri=g.elements.uri.value.trim();
+  if(!uri)return;
+  send(path('/materials'),{grants:[{grant_id:'materials-'+crypto.randomUUID(),scope:'read_only',uri}]},()=>g.reset());
+};
+function items(target,values,build,empty=''){
+  $(target).replaceChildren(...values.map(v=>{
+    const row=node('div',null,'item');
+    build(row,v); return row;
+  }));
+  if(!values.length && empty) $(target).append(node('div',empty,'empty'));
+}
+function details(label,object){
+  const d=node('details');
+  d.append(node('summary',label),node('pre',JSON.stringify(object,null,2)));
+  return d;
+}
+function showDecisions(t){
+  const wrap=$('choices'), saved=new Map();
+  for(const f of wrap.querySelectorAll('form')) saved.set(f.dataset.id,{choice:new FormData(f).get('option'),reason:f.elements.reason.value});
+  wrap.replaceChildren();
+  const rows=[...t.decisions].reverse().sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending'));
+  if(!rows.length)wrap.append(node('div','助手发起选择后，这里会显示动机、图件或其他需要你确认的事项。','panel empty'));
+  for(const d of rows){
+    const box=node('section',null,'panel');
+    wrap.append(box);
+    const resolved=d.status==='resolved', expired=d.expires_at && Date.parse(d.expires_at)<Date.now();
+    box.append(node('span',resolved?'已确认':expired?'已过期':'待确认','pill'),node('h2',d.prompt));
+    if(resolved){
+      const picked=d.allowed_decisions.find(o=>o.option_id===d.resolution?.option_id);
+      box.append(node('p',picked?.label||d.resolution?.option_id),node('small',(d.resolution?.reason||'')+' · '+date(d.resolution?.confirmed_at)));
+      continue;
+    }
+    if(expired){box.append(node('p','请让宿主重新提交选择请求。'));continue;}
+    const form=node('form',null,'stack'), options=node('fieldset',null,'stack');
+    form.dataset.id=d.decision_id;
+    const draft=saved.get(d.decision_id);
+    for(const o of d.allowed_decisions){
+      const label=node('label',null,'choice'), option=node('input'), line=node('div');
+      option.type='radio'; option.name='option'; option.value=o.option_id; option.required=true; option.checked=draft?.choice===o.option_id;
+      line.append(node('strong',o.label));
+      if(o.description)line.append(node('p',o.description,'hint'));
+      if(o.risk)line.append(node('p','注意 · '+o.risk,'hint'));
+      label.append(option,line); options.append(label);
+      for(const rel of o.files||[]){
+        const info={name:rel,route:path('/figure-files/'+E(rel)),hash:d.file_hashes?.[rel]};
+        options.append(button('查看 '+rel,()=>preview([info]),'small'));
+      }
+    }
+    const reason=node('input'); reason.name='reason'; reason.placeholder='选择理由或补充意见（可选）'; reason.maxLength=2400;reason.value=draft?.reason||'';
+    const submit=node('button','确认此选择','primary');submit.type='submit';
+    form.append(options,reason,submit);
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const option_id=new FormData(form).get('option');
+      if(!option_id)return;
+      send(path('/decisions/'+E(d.decision_id)+'/resolution'),{decision_id:d.decision_id,option_id,
+        confirmed_at:new Date().toISOString(),reason:reason.value.trim()||'工作台用户确认'});
+    };
+    box.append(form);
+    if(d.expires_at)box.append(node('small','截止 '+date(d.expires_at)));
+  }
+}
+function showHistory(t){
+  items('reviews',t.reviews,(row,r)=>{
+    row.append(node('strong',r.reviewer_id+(r.stale?' · 需重新核查':'')),node('p',(r.reviewed_artifact_ids||[]).join(' · '),'muted'),details('查看审核记录',r));
+  },'尚未收到独立审核记录。');
+  items('findings',t.findings,(row,f)=>row.append(node('span',f.status==='open'?'待处理':'已解决','pill'),node('p',f.message),details('问题与修复记录',f)));
+  items('notes',[...t.feedback].reverse(),(row,f)=>row.append(node('small',(scope[f.scope]||f.scope)+' · '+date(f.created_at)),node('pre',f.feedback)));
+  items('milestones',[...t.milestones].reverse(),(row,m)=>row.append(node('strong',stage[m.stage]||m.stage),node('p',m.summary),node('small',m.artifact_ids.join(' · '))),'还没有阶段成果。');
+  items('evidence',t.evidence_links,(row,e)=>row.append(details(e.claim_id||e.evidence_id||'查看证据',e)));
+  items('events',[...t.events].reverse(),(row,v)=>{
+    const head=node('div',null,'row split');
+    head.append(node('strong','v'+v.task_version+' · '+(eventLabel[v.event_type]||v.event_type)),node('time',date(v.created_at)));
+    row.append(head,node('small',(v.surface||'本机')+' · '+v.command_id));
+  });
+  $('state').textContent=JSON.stringify(t,null,2);
+}
+function render(t,first){
+  task=t;
+  $('workspace').hidden=false; $('intro').hidden=true;
+  $('title').textContent=t.title; $('description').textContent=t.description||'';
+  $('id').textContent=t.task_id; $('ver').textContent='v'+t.task_version+' · '+(state[t.status]||t.status);
+  $('phase').textContent='QUILLTRACE / '+(stage[t.stage]||t.stage);
+  const count=t.decisions.filter(d=>d.status==='pending').length;
+  $('metrics').replaceChildren();
+  for(const [text,num,section] of [['项待确认',count,'choices'],['个成果',t.artifacts.length,'files'],['项待处理',t.findings.filter(f=>f.status==='open').length,'review']]){
+    $('metrics').append(button(num+' '+text,()=>page(section),'pill '+(num && section!=='files'?'attention':'')));
+  }
+  if(!dirty)fillConfig();else configState();
+  items('grants',t.material_grants,(row,m)=>{
+    row.append(node('code',m.uri),node('p','只读 · '+(m.include_paths?m.include_paths.length+' 份文件':'整个目录'),'hint'));
+    if(m.include_paths)row.append(details('授权清单',m.include_paths));
+  },'尚未登记材料。');
+  showDecisions(t);showHistory(t);showFiles(t);
+  page(first?(count?'choices':t.readiness?.local_download_ready?'files':'settings'):tab);
+}
+const safeMedia={svg:'image/svg+xml',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',png:'image/png',pdf:'application/pdf',txt:'text/plain',md:'text/plain',json:'text/plain',csv:'text/plain',tex:'text/plain',bib:'text/plain',tsv:'text/plain'};
+function media(file){return safeMedia[file.name.split('.').pop().toLowerCase()];}
+async function getBlob(file){
+  const blob=await api(file.route,null,true);
+  if(file.hash){
+    const hash=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+    const actual=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+    if(actual!==file.hash)throw new Error('文件与登记时的哈希不符，请重新核对。');
+  }
+  return blob;
+}
+async function download(file){
+  try {
+    const blob=await getBlob(file), a=node('a');
+    a.download=file.name.split(/[\\/]/).pop(); a.href=URL.createObjectURL(blob);
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  }catch(e){notice(e.message,true);}
+}
+function closeView(){
+  ++viewId;
+  $('pages').replaceChildren();
+  for(const url of urls)URL.revokeObjectURL(url);
+  urls=[];
+}
+$('viewer').onclose=closeView;
+function preview(files){
+  closeView();
+  const current=viewId;
+  $('viewer').showModal();
+  for(const file of files){
+    const col=node('div'), status=node('p','正在核对文件…');
+    col.append(node('strong',file.name),status); $('pages').append(col);
+    (async()=>{
+      try{
+        const type=media(file);
+        if(!type)throw new Error('此格式需下载后查看。');
+        if(file.size>33554432)throw new Error('超过 32 MB，请下载查看。');
+        const blob=await getBlob(file);
+        if(current!==viewId)return;
+        if(blob.size>33554432)throw new Error('超过 32 MB，请下载查看。');
+        status.textContent=bytes(blob.size)+(file.hash?' · 哈希相符':' · 本地候选');
+        if(type==='text/plain'){
+          col.append(node('pre',await blob.slice(0,524288).text()));
+          if(blob.size>524288)col.append(node('small','仅显示前 512 KB。'));
+          return;
+        }
+        const pdf=type==='application/pdf';
+        if(pdf && await blob.slice(0,5).text()!=='%PDF-')throw new Error('无效 PDF');
+        if(current!==viewId)return;
+        const el=node(pdf?'iframe':'img');
+        el.title=file.name; el.alt=file.name;
+        el.src=URL.createObjectURL(new Blob([blob],{type})); urls.push(el.src);
+        el.onerror=()=>{status.textContent='无法在浏览器中预览此文件。';};
+        col.append(el);
+        if(pdf)col.append(node('small','若浏览器禁用 PDF 查看器，请下载后阅读。'));
+      }catch(e){status.textContent=e.message;}
+    })();
+  }
+}
+function showFiles(t){
+  $('ready').textContent=t.readiness?.local_download_ready?'本地包已核验':'交付尚未核验';
+  items('published',[...t.artifacts].reverse(),(row,a)=>{
+    const file={name:a.file_name||a.artifact_id,hash:a.sha256,size:a.size,route:path('/artifacts/'+E(a.artifact_id)+'/download')};
+    const line=node('div',null,'row');
+    line.append(node('strong',(a.stale?'历史版本 · ':'')+file.name,'path'));
+    if(media(file))line.append(button('预览',()=>preview([file])));
+    line.append(button('下载',()=>download(file),'primary'));
+    row.append(line,node('small',a.artifact_id+' · '+bytes(a.size)),details('查看 SHA-256 与登记信息',a));
+  },'助手登记稿件、图件或交付包后，可在此查看下载。');
+}
+let scanId=0;
+async function scan(){
+  const run=++scanId, current=id;
+  $('compare').disabled=true;
+  try{
+    const result=await api(path('/figure-files'));
+    if(current!==id||run!==scanId)return;
+    const all=[...result.files,...result.reference_documents];
+    const picked=new Set();
+    items('candidates',all,(row,a)=>{
+      const file={name:a.relative_path,size:a.size_bytes,route:path('/figure-files/'+E(a.relative_path))};
+      const check=node('input'), label=node('label',null,'check path'), line=node('div',null,'row');
+      check.type='checkbox'; check.disabled=!media(file);
+      check.onchange=()=>{
+        if(check.checked && picked.size===2){check.checked=false;return;}
+        if(check.checked)picked.add(file);else picked.delete(file);
+        $('compare').disabled=picked.size!==2;
+      };
+      label.append(check,node('span',file.name));line.append(label,node('small',bytes(file.size)));
+      if(media(file))line.append(button('查看',()=>preview([file])));
+      line.append(button('下载',()=>download(file)));
+      row.append(line);
+    },'在任务的 paper/figures 或 paper/figure-candidates 中放入图件，或将参考 PDF 放在 paper/references。');
+    if(result.truncated)$('candidates').append(node('p','仅显示前 512 个文件。','hint'));
+    $('compare').hidden=all.length<2;
+    $('compare').onclick=()=>preview([...picked]);
+  }catch(e){if(current===id) $('candidates').textContent=e.message;}
+}
+$('scan').onclick=scan;
+fb.elements.upload.onchange=async()=>{
+  const file=fb.elements.upload.files[0];
+  if(!file)return;
+  if(!/\.(md|txt)$/i.test(file.name)||file.size>32000){
+    fb.elements.upload.value='';return notice('请选择不超过 32 KB 的 .txt 或 .md 文件。',true);
+  }
+  const text=await file.text();
+  if(fb.elements.upload.files[0]===file)
+    fb.elements.feedback.value=[fb.elements.feedback.value.trim(),text.trim()].filter(Boolean).join('\n\n');
+};
+fb.onsubmit=e=>{
+  e.preventDefault();
+  const feedback=fb.elements.feedback.value.trim();
+  if(!feedback||feedback.length>32000)return notice('请填写 1 至 32000 个字符。',true);
+  send(path('/feedback'),{feedback,scope:fb.elements.scope.value},()=>fb.reset());
+};
+$('create').onclick=$('start').onclick=()=>{
+  if(busy)return;
+  if((dirty||fb.elements.feedback.value)&&!confirm('新建任务将离开当前未保存的表单。继续吗？'))return;
+  $('new').showModal();
+};
+create.onsubmit=e=>{
+  e.preventDefault();
+  const title=create.elements.title.value.trim(), description=create.elements.description.value.trim();
+  if(!title)return;
+  $('new').close();
+  send('/tasks',{mode:'open',title,...(description?{description}:{})},()=>create.reset());
+};
+$('copy').onclick=async()=>{
+  try {
+    await navigator.clipboard.writeText('请继续同一 QuillTrace 任务 '+id+'。先读取最新快照，核对已保存的用户选择、材料及反馈。工作目录为 '+task.workspace_root);
+    notice('已复制任务编号与工作目录，可粘贴回原宿主对话。');
+  }catch{notice('复制失败，请直接复制标题下的任务编号。',true);}
+};
+$('refresh').onclick=()=>sync(true);
+$('search').oninput=list;
+$('retry').onclick=()=>retry?.();
+$('dismiss').onclick=()=>notice('');
+for(const el of document.querySelectorAll('[data-close]'))el.onclick=()=>el.closest('dialog').close();
+for(const el of document.querySelectorAll('[data-tab]'))el.onclick=()=>page(el.dataset.tab);
+if(token){
+  sync(true);
+  setInterval(()=>{if(document.visibilityState==='visible')sync();},4000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
+}else{
+  $('create').disabled=true;
+  online(false);
+  notice('请用工作台启动时显示的完整地址打开，或运行带 --open 的启动命令。',true);
+}
+</script>
+</html>

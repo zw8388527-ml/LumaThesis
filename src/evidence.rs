@@ -50,7 +50,7 @@ fn list(v: &V) -> &[V] {
     v.as_array().map(Vec::as_slice).unwrap_or_default()
 }
 const CORE: [&str; 3] = ["methods", "contribution", "clarity"];
-fn plan(dir: &Path, ms: &Path) -> Result<V> {
+pub(crate) fn plan(dir: &Path, ms: &Path) -> Result<V> {
     let cfg = config(dir)?;
     let strict = cfg["review_policy"] == "strict";
     let scope = match s(&cfg["literature_scope"]) {

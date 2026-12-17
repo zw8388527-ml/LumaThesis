@@ -1,6 +1,6 @@
 # 适用范围与兼容性
 
-本版以 [V6 Skills Pack](https://github.com/WUBING2023/PaperSpine/releases/tag/v6.0.0-beta.2) 为主要移植对象，附带部分旧版检查器及新的本地工作台。官方技能包 SHA-256 为 `059ccbdf2251321eecf8c1d726d387c62d14ed4244b9a33e0736059d07feeb88`，与[上游清单](https://github.com/WUBING2023/PaperSpine/blob/fc38fab29c0f744c601fa41a07bd665c8ca8b4be/website/v6/downloads/channel.json)一致。技能、方法说明和数据约定保留原出处。命令行与检查规则采用 Rust 实现。
+本版以 [V6 Skills Pack](https://github.com/WUBING2023/PaperSpine/releases/tag/v6.0.0-beta.2) 和同版本 Windows Web 插件为主要移植对象，另含部分旧版检查器。Windows 插件参考包 SHA-256 为 `060b8507960997a23b5333b6e2e610540dc38fa5eeac2deec5401731f24ec47c`。官方技能包 SHA-256 为 `059ccbdf2251321eecf8c1d726d387c62d14ed4244b9a33e0736059d07feeb88`，与[上游清单](https://github.com/WUBING2023/PaperSpine/blob/fc38fab29c0f744c601fa41a07bd665c8ca8b4be/website/v6/downloads/channel.json)一致。技能、方法说明和数据约定保留原出处。命令行与检查规则采用 Rust 实现。
 
 ## 功能对应
 
@@ -15,7 +15,10 @@
 | 稿件与交付 | `word-guard`、`latex-guard`、`manuscript-export`、`publication-surface-check` 支持正文及常见结构。复杂 TeX 宏、嵌套输入、Word 页眉页脚、模板专属表格修复和 PDF 链接仍需人工检查。 |
 | 视觉诊断 | `visual-readiness-check` 检查页面像素、图表资产和审阅记录。未逐项移植原版背景色检测。页眉页脚探针使用 Poppler 的单词边界，拒绝旋转页面。 |
 | 旧版检查 | `artifact-check` 识别上游旧输出目录，覆盖缺失项、阶段依赖、语言、部分内容及哈希。完整引文、作者语言和图表检查需单独执行。其他旧版工具见 `--help`。 |
-| 本地工作台 | 任务保存在独立的 `.quilltrace/task.json` 中。支持版本、反馈、下载和预览。未移植旧 SQLite/MCP 服务、Windows 插件、独立任务调度器、官网、社区图谱、发布后台及全部 V5 脚本。 |
+| 本地工作台 | 任务保存在独立的 `.quilltrace/task.json` 中。支持版本、反馈、下载和预览。保留原单篇工作方式。 |
+| 多任务工作台与 MCP | [Web](WEB.md) 和 [MCP](MCP.md) 共用新 SQLite 存储，支持版本并发、只读材料、选择、成果、审核、交付和部分阶段流程。旧数据库及全部私有接口不兼容。 |
+| Windows x64 | [本地插件](WINDOWS.md) 支持打包、安装、Codex 注册、诊断、手动更新、回退及卸载。无上游 Python 运行时。 |
+| 补充审计 | [八项旧版命令](LEGACY.md) 覆盖翻译、投稿、审阅与中文引文等场景。未覆盖全部 V5 脚本、宿主自主研究调度、官网、社区图谱和发布后台。 |
 
 ## 写作证据示例
 
@@ -65,4 +68,4 @@ cargo test --locked
 cargo build --release --locked
 ```
 
-开发验证环境为 macOS Apple Silicon。仓库内测试覆盖正常与失败流程，包含上游样例和独立构造的回归用例。未承诺所有旧版命令、退出码、JSON 字段和启发式阈值完全相同。真实联网查证、Pandoc 模式及其他系统仍待验证。只对可信的本地输入使用外部编译器、模板和 Lua 过滤器。
+本地开发验证环境为 macOS Apple Silicon，另对 Windows x64 交叉编译，Windows 原生验证见 [Actions 运行记录](https://github.com/zw8388527-ml/QuillTrace/actions/workflows/windows.yml)。仓库内测试覆盖正常与失败流程，包含上游样例和独立构造的回归用例。未承诺所有旧版命令、退出码、JSON 字段和启发式阈值完全相同。真实联网查证、Pandoc 模式及其他系统仍待验证。只对可信的本地输入使用外部编译器、模板和 Lua 过滤器。

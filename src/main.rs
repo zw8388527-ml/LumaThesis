@@ -1,9 +1,12 @@
 //! A single native process for local paper tasks and check commands.
 mod documents;
 mod evidence;
+mod legacy;
+mod plugin;
 mod quality;
 mod research;
 mod review;
+mod service;
 mod skills;
 mod visual;
 mod workspace;
@@ -30,6 +33,12 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    #[command(flatten)]
+    Service(service::Commands),
+    #[command(flatten)]
+    Legacy(legacy::Commands),
+    #[command(flatten)]
+    Plugin(plugin::Commands),
     #[command(flatten)]
     Workspace(workspace::Commands),
     #[command(flatten)]
@@ -108,6 +117,9 @@ fn run() -> Result<u8> {
     let mut failure = 1;
     let ok = match Cli::parse().command {
         Action::Workspace(a) => a.run(),
+        Action::Service(a) => a.run(),
+        Action::Legacy(a) => a.run(),
+        Action::Plugin(a) => a.run(),
         Action::Documents(a) => a.run(),
         Action::Research(a) => {
             failure = a.failure_code();

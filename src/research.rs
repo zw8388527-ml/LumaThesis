@@ -10,6 +10,7 @@ mod provenance;
 mod revision;
 mod study;
 mod svg;
+pub(crate) use revision::similarity;
 
 const OUTPUT: &str = "paper_rewriting_output";
 
