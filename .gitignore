@@ -1,0 +1,10 @@
+/target/
+.DS_Store
+/paper_rewriting_output/
+.quilltrace/
+*.tmp
+*.log
+.env
+/demo/
+/demo-skills/
+/demo.zip

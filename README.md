@@ -1,0 +1,72 @@
+# QuillTrace
+
+用 Rust 在本地整理研究材料、分析配对数据、绘制可编辑图表、追踪审稿证据，并导出 Word 与 LaTeX 稿件。一个目录对应一篇论文。工作台和命令行共用同一份修订记录。
+
+**QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills and a loopback web workbench. The research agent or author supplies scientific judgment, writing and independent review.
+
+## 快速开始
+
+准备稳定版 Rust 和 Cargo。建议使用最新稳定版，项目使用 Rust 2024 edition。基础示例无需 Python、Node.js、Pandoc、API 密钥或云服务。
+
+```sh
+git clone https://github.com/zw8388527-ml/QuillTrace.git
+cd QuillTrace
+cargo test --locked
+cargo install --path . --locked
+quilltrace --help
+```
+
+### 从六组模拟数据到可编辑稿件
+
+在仓库根目录运行。示例用虚构观测演示配对分析，稿件由作者预先写好。首次执行会新建 `demo`，再次查看时用 `quilltrace status demo`。
+
+```sh
+quilltrace init demo --title "配对观测示例" --materials examples
+quilltrace material-inventory examples --output-dir demo
+quilltrace reference-inventory examples --output-dir demo
+quilltrace study examples/pairs.csv --before baseline --after treatment --id split --output-dir demo
+quilltrace figures examples/pairs.csv --before baseline --after treatment --id split --output-dir demo
+quilltrace manuscript-export examples/draft.md --output-dir demo/export
+quilltrace record demo --stage study --note "六组模拟数据" study.md study.json paired_results.csv
+quilltrace record demo --stage figures --note "检查配对图" paired.svg paired.figure.json
+quilltrace record demo --stage followwriting --note "可编辑初稿" export/draft.docx export/draft.tex
+quilltrace deliver demo --output demo.zip
+quilltrace serve demo
+```
+
+打开最后一条命令打印的本机地址，预览 SVG 和文本、下载已登记文件、保存修改意见。用 Ctrl+C 停止服务。配对分析应得到 6 对观测，平均差约为 0.02833，双侧配对 t 检验 p 值约为 0.03024。缺失值、重复配对 ID 和无法计算的标准误会触发错误。
+
+- `status` 检查登记文件是否变化。可用 `wait demo --after 4` 等待新版本。
+- `record` 的文件路径相对于任务目录。可用 `--version` 防止覆盖过期决定。修订历史记录说明和哈希，保存旧稿需使用不同文件名或 `preserve-figure-revision`。
+- `deliver` 默认打包所有已登记文件，也可显式指定子集。ZIP 内含 SHA-256 清单。发现哈希不符或目标 ZIP 已存在时停止。
+- 请在仓库之外建立真实论文目录。示例输出、审稿记录和完整工作目录可能包含私有信息。服务仅监听 127.0.0.1，请勿转发含访问令牌的 URL。
+
+## 工作流与工具
+
+| 环节 | 常用命令 | 可以检查的内容 |
+| --- | --- | --- |
+| 研究 | `study`、`material-inventory`、`reference-inventory` | 文件分类、来源索引、配对差值、置信区间 |
+| 写作 | `followwriting`、`revision-audit`、`author-voice-check` | 原文、修订、写作范例和研究证据的对应关系 |
+| 图表 | `figures`、`figure-layout-probe`、`figure-comparison`、`figure-story-check` | SVG 文字边界、对照 PDF、图表声明及引用 |
+| 证据审阅 | `evidence-grounded-review`、`results-validation-check`、`citation-bank-check` | 稿件哈希、审稿人角色、原文坐标、查证记录和未决问题 |
+| 交付 | `manuscript-export`、`word-guard`、`latex-guard`、`publication-surface-check`、`deliver` | 导出结构、引用链接、内部批注、交付清单 |
+
+输入 `quilltrace <命令> --help` 查看参数。多数上游检查命令也接受原脚本名去掉 `.py` 的下划线写法。常用退出码为 0 表示命令完成，1 表示检查失败或等待超时，2 表示执行或参数错误，3 表示执行凭据不匹配。诊断命令的成功不表示论文已通过同行评审。详见 [兼容性与输入说明](COMPATIBILITY.md)。
+
+## 安装科研技能
+
+二进制内嵌六个技能，沿用 `paper-spine` 和各阶段的技能名。先安装到空目录试用。实际使用时将下面的 `demo-skills` 换成宿主支持的技能目录，避免与同名安装冲突。
+
+```sh
+quilltrace skills list
+quilltrace skills install demo-skills
+quilltrace skills verify demo-skills
+```
+
+宿主可调用 `$paper-spine` 完成整体流程，也可单独调用 `$paper-spine-study`、`$paper-spine-followwriting`、`$paper-spine-figures`、`$paper-spine-review` 或 `$paper-spine-deliver`。智能体负责阅读真实文献和写作。命令行不自动生成研究结论。安装新版二进制后可执行 `skills update`。同一目录也支持 `skills rollback` 和 `skills uninstall`。文件已被手动修改时会保留现场。
+
+## 依赖与来源
+
+基础功能在本地执行。按需安装 LibreOffice 或 TeX 引擎生成 PDF，安装 Poppler 提取文本并做版面诊断，使用 Pandoc 处理 CSL、模板与复杂输入。引文核验默认离线，显式启用 `--online` 时由 curl 向 Crossref 发送待核验的 DOI 或题名。只对适合公开检索的元数据启用联网。
+
+本项目基于 [WUBING2023/PaperSpine](https://github.com/WUBING2023/PaperSpine/tree/fc38fab29c0f744c601fa41a07bd665c8ca8b4be) 和 [V6.0.0-beta.2 Skills Pack](https://github.com/WUBING2023/PaperSpine/releases/tag/v6.0.0-beta.2) 独立改写。沿用并调整了技能文本、数据规则、测试样例和可选 Pandoc Lua 过滤器。原作者版权及许可见 [MIT License](LICENSE)。本仓库独立维护，未包含上游旧版运行环境、官网和发布基础设施。
