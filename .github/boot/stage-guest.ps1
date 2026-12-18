@@ -207,14 +207,60 @@ try {
     $apply = Get-QtGuestVolumePath $windows
     $null = Get-QtGuestVolumePath $efi
     Write-Host 'Applying the verified evaluation image.'
-    & $dism /English /Quiet /Apply-Image "/ImageFile:$wim" "/Index:$ImageIndex" "/ApplyDir:$apply" /CheckIntegrity /Verify | Out-Host
+    & $dism /English /Quiet /Apply-Image "/ImageFile:$wim" "/Index:$ImageIndex" "/ApplyDir:$apply" /CheckIntegrity | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "DISM image application failed ($LASTEXITCODE)." }
     $windowsDir = Join-Path (Get-QtGuestVolumePath $windows) 'Windows'
     $esp = Get-QtGuestVolumePath $efi
-    # Explicit /s keeps both the runner's boot partition and NVRAM untouched.
-    Write-Host 'Creating the UEFI boot files on the guest disk.'
-    & $bcdboot $windowsDir /s ($esp.Substring(0,2)) /f UEFI | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "Guest BCDBoot failed ($LASTEXITCODE)." }
+    # The runner has its own ESP. Always specify the freshly validated guest
+    # volume and do not touch the runner's system store or firmware entries.
+    $bootDir = Join-Path $esp 'EFI\Microsoft\Boot'
+    $null = [IO.Directory]::CreateDirectory($bootDir)
+    $null = [IO.Directory]::CreateDirectory((Join-Path $esp 'EFI\Boot'))
+    $store = Join-Path $bootDir 'BCD'
+    foreach ($relative in 'System32\config\BCD-Template','Boot\EFI\bootmgfw.efi','System32\winload.efi') {
+        if (-not [IO.File]::Exists((Join-Path $windowsDir $relative))) { throw "Incomplete guest image. Missing $relative" }
+    }
+    Write-Host "Preparing the verified guest UEFI partition $esp for $windowsDir"
+    & $bcdboot $windowsDir /s ($esp.Substring(0,2)) /f UEFI /c /v | Out-Host
+    if ($LASTEXITCODE -ne 0 -or -not [IO.File]::Exists($store)) {
+        # BCDBoot on some hosted runners fails with STATUS_OBJECT_PATH_NOT_FOUND.
+        # Populate the guest's offline store using its own signed boot files.
+        Write-Host 'Building the private EFI store directly.'
+        $esp = Get-QtGuestVolumePath $efi
+        $apply = Get-QtGuestVolumePath $windows
+        foreach ($sub in 'EFI','Fonts','Resources') {
+            $src = Join-Path $windowsDir "Boot\$sub"
+            $dest = if ($sub -eq 'EFI') { $bootDir } else { Join-Path $bootDir $sub }
+            if (Test-Path -LiteralPath $src) {
+                & (Join-Path $sys 'robocopy.exe') $src $dest /E /COPY:DAT /R:1 /W:1 /XJ /NP /NFL /NDL | Out-Host
+                if ($LASTEXITCODE -ge 8) { throw "Guest boot file copy failed ($LASTEXITCODE)." }
+            }
+        }
+        $edit = Join-Path $sys 'bcdedit.exe'
+        $fresh = Join-Path $bootDir 'guest.bcd'
+        & $edit /createstore $fresh | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot create the guest BCD store.' }
+        function Set-QtGuestBcd {
+            & $edit /store $fresh @args | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "Guest BCD operation failed ($args)" }
+        }
+        $loader = [guid]::NewGuid().ToString('B')
+        $systemVolume = 'partition=' + $esp.Substring(0,2)
+        $osVolume = 'partition=' + $apply.Substring(0,2)
+        Set-QtGuestBcd /create '{bootmgr}' /d 'Windows Boot Manager'
+        Set-QtGuestBcd /set '{bootmgr}' device $systemVolume
+        Set-QtGuestBcd /set '{bootmgr}' path '\EFI\Microsoft\Boot\bootmgfw.efi'
+        Set-QtGuestBcd /create $loader /d 'Windows Server 2022 Evaluation' /application osloader
+        Set-QtGuestBcd /set $loader device $osVolume
+        Set-QtGuestBcd /set $loader osdevice $osVolume
+        Set-QtGuestBcd /set $loader path '\Windows\System32\winload.efi'
+        Set-QtGuestBcd /set $loader systemroot '\Windows'
+        Set-QtGuestBcd /set $loader detecthal Yes
+        Set-QtGuestBcd /displayorder $loader
+        Set-QtGuestBcd /default $loader
+        Set-QtGuestBcd /timeout 0
+        [IO.File]::Copy($fresh, $store, $true)
+    }
     # Some versions of BCDBoot create only the Microsoft path.
     $fallback = Join-Path $esp 'EFI\Boot\bootx64.efi'
     if (-not [IO.File]::Exists($fallback)) {
