@@ -1,7 +1,7 @@
 name: Windows x64
 on:
   push:
-    branches: [main]
+    branches: [verify-biber-documents]
   workflow_dispatch:
 
 permissions:
@@ -35,3 +35,24 @@ jobs:
             checksums.sha256
           if-no-files-found: error
           compression-level: 0
+  documents:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check the published kit with real document engines
+        shell: pwsh
+        run: |
+          $zip = 'distribution/QuillTrace-0.10.0-windows-x64.zip'
+          if ((Get-FileHash $zip).Hash -ne '8110f309fa14fed21d425df76a49acd5e066acab1df09d7a5b9a2eaf26cb26f8') { throw 'Wrong kit' }
+          Expand-Archive $zip ./prebuilt
+          $exe = (Resolve-Path ./prebuilt/quilltrace.exe).Path
+          if ((Get-FileHash $exe).Hash -ne '087f24913c92981984f9b243bfc1d9ac176662d3d1171c963e726d3428e3f3e4') { throw 'Wrong release' }
+          $root = Join-Path $env:ProgramFiles ("QuillTrace-Tools-" + [guid]::NewGuid().ToString('N'))
+          $null = New-Item -ItemType Directory -Path $root
+          try {
+            $tools = & ./scripts/windows-biber-tools.ps1 -Root $root
+            & ./scripts/biber-reboot.ps1 -Mode Exercise -Exe $exe -AllowNetwork -TimeoutSeconds 480 @tools
+          } finally { Remove-Item -LiteralPath $root -Recurse -Force }
