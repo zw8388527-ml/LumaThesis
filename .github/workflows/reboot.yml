@@ -1,0 +1,44 @@
+name: Windows boot verification
+on:
+  push:
+    branches: [verify-biber-documents]
+    paths: ['.github/boot/**', '.github/workflows/reboot.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  boot:
+    if: github.repository == 'zw8388527-ml/QuillTrace' && github.actor == 'zw8388527-ml'
+    runs-on: windows-2022
+    timeout-minutes: 47
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Fetch Windows Server 2022 Standard Evaluation
+        shell: pwsh
+        run: |
+          $iso = Join-Path $env:RUNNER_TEMP 'server-eval.iso'
+          $url = 'https://go.microsoft.com/fwlink/p/?LinkID=2195280&clcid=0x409&country=US&culture=en-us'
+          curl.exe --fail --silent --show-error --location --proto '=https' --retry 2 --connect-timeout 20 --max-time 540 --output $iso $url
+          if ($LASTEXITCODE -ne 0 -or (Get-Item $iso).Length -ne 5044094976) { throw 'Invalid evaluation download' }
+      - name: Verify the signed executable and stage Biber and TeX tools
+        shell: pwsh
+        run: |
+          ./tests/biber_boot_events.ps1
+          ./.github/boot/prepare-tools.ps1 -Root 'C:\Program Files\QTBootTools'
+      - name: Run the real Hyper-V reboot and document checks
+        shell: powershell
+        env:
+          QT_RUNNER_KIND: ${{ runner.environment }}
+        run: |
+          ./.github/boot/test-hyperv.ps1 -AcceptEvaluationTerms
+          exit 0
+      - name: Publish only the verified boot report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-windows-boot
+          path: ${{ runner.temp }}/boot-report.json
+          if-no-files-found: error
+          retention-days: 14
