@@ -7,22 +7,39 @@ $ErrorActionPreference = 'Stop'
 if (-not $IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or
     $env:GITHUB_REPOSITORY -ne 'zw8388527-ml/QuillTrace') { throw 'Requires the QuillTrace Windows workflow.' }
 
-function Expand-QtTool([string]$Name, [string[]]$Urls, [string]$Digest, [string]$Executable) {
+function Expand-QtTool([string]$Name, [string[]]$Urls, [string]$Digest, [string]$Executable, [switch]$Tar) {
     $zip = Join-Path $Root "$Name.zip"
     $dest = Join-Path $Root $Name
     foreach ($url in $Urls) {
         try {
             Write-Host "Fetching $Name from $url"
-            Invoke-WebRequest -Uri $url -OutFile $zip -TimeoutSec 100 -MaximumRetryCount 1 -RetryIntervalSec 2
+            & (Join-Path ([Environment]::SystemDirectory) 'curl.exe') --fail --silent --show-error --location --proto '=https' --max-time 100 --retry 1 --output $zip $url
+            if ($LASTEXITCODE -ne 0) { throw "Download failed for $Name" }
+            if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $Digest) {
+                throw "Wrong SHA-256 for $Name"
+            }
         } catch {
-            if ($url -eq $Urls[-1]) { throw }
-            Write-Warning "Failed to fetch $Name. Trying another release mirror."
+            if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+            if ($url -eq $Urls[-1]) {
+                if ($Name -ne 'biber') { throw }
+                # SourceForge may return an HTML interstitial with HTTP 200.
+                # TeX Live 2021 final also ships Biber 2.17 (x86 on WoW64).
+                Write-Warning 'No verified Windows x64 Biber mirror. Checking the pinned TeX Live archive.'
+                $archives = @('https://ftp.math.utah.edu/pub/tex','https://ftp.tu-chemnitz.de/pub/tug') | ForEach-Object {
+                    "$_/historic/systems/texlive/2021/tlnet-final/archive/biber.win32.r61867.tar.xz"
+                }
+                return Expand-QtTool 'biber-tl' $archives '45209e387361447350a8f5a75b2d428aebbce2475d3116a0daa2ba83ec0640c0' 'bin/win32/biber.exe' -Tar
+            }
+            Write-Warning "No verified $Name archive from this mirror. Trying another release mirror."
             continue
         }
-        if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $Digest) {
-            throw "Wrong SHA-256 for $Name"
+        if ($Tar) {
+            $null = New-Item -ItemType Directory -Path $dest
+            & (Join-Path ([Environment]::SystemDirectory) 'tar.exe') -xf $zip -C $dest $Executable
+            if ($LASTEXITCODE -ne 0) { throw "Could not extract $Name" }
+        } else {
+            [IO.Compression.ZipFile]::ExtractToDirectory($zip, $dest)
         }
-        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $dest)
         $file = Join-Path $dest $Executable
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $Executable" }
         & (Join-Path ([Environment]::SystemDirectory) 'icacls.exe') $dest /grant '*S-1-5-19:(OI)(CI)RX' | Out-Null
@@ -43,7 +60,7 @@ function Invoke-QtWarmTex([string[]]$Params) {
 $ProgressPreference = 'SilentlyContinue'
 $tectonic = Expand-QtTool 'tectonic' 'https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-pc-windows-msvc.zip' 'f61ce51f0b0ade1015b7de7ef368541c5424e9756ecbd0d7af97d6d48030845f' 'tectonic.exe'
 # The v33 bundle contains biblatex 3.17 (BCF 3.8), paired with Biber 2.17.
-$mirrors = @('downloads','pilotfiber.dl','netix.dl') | ForEach-Object {
+$mirrors = @('pilotfiber.dl','netix.dl','downloads') | ForEach-Object {
     "https://$_.sourceforge.net/project/biblatex-biber/biblatex-biber/2.17/binaries/Windows/biber-MSWIN64.zip"
 }
 $biber = Expand-QtTool 'biber' $mirrors 'c103bffc5ae0a7f513e7c26b6d394e9be6cf41952959c5d604ee2e6581b5dea2' 'biber.exe'
