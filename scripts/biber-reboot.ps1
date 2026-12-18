@@ -9,7 +9,7 @@ Windows host. This script never initiates a restart. See STARTUP.md.
 param(
     [Parameter(Mandatory)][ValidateSet('Exercise','Prepare','Check','Cleanup')][string]$Mode,
     [string]$Exe,
-    [ValidatePattern('^[0-9a-f]{32}$')][string]$TestId,
+    [ValidatePattern('\A[0-9a-f]{32}\z')][string]$TestId,
     [string[]]$ToolPath,
     [string]$TectonicCache,
     [switch]$AllowNetwork,
@@ -96,34 +96,108 @@ function Remove-QtTest {
     Remove-Item -LiteralPath $root -Recurse -Force
 }
 
-function Test-QtExports($Build) {
-    if ($Build.directory -cnotmatch '^qt-build-[a-f0-9]{64}$') { throw 'Unexpected output directory' }
+function Assert-QtPlainPath([string]$Path) {
+    if ((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "Unexpected link in test path $Path"
+    }
+}
+function Test-QtCitation([string]$Text, [int]$Year, [string]$Format) {
+    $other = if ($Year -eq 2025) { 2026 } else { 2025 }
+    if ($Text -notmatch "\b$Year\b" -or $Text -match "\b$other\b" -or
+        $Text -notmatch 'Synthetic\s+notebook') { throw "$Format lacks the expected $Year bibliography" }
+}
+function Test-QtExports($Build, [int]$Year, [string]$BibHash, [long]$FinishedTicks) {
+    if ($Build.directory -cnotmatch '\Aqt-build-[a-f0-9]{64}\z') { throw 'Unexpected output directory' }
     $dir = Join-Path $paper $Build.directory
+    Assert-QtPlainPath $dir
     foreach ($part in 'pdf','docx','receipt') {
         $name = if ($part -eq 'receipt') { 'runtime.json' } else { "local.$part" }
         $f = Join-Path $dir $name
         $key = $part + '_sha256'
+        Assert-QtPlainPath $f
         if ($Build.$part -cne "$($Build.directory)/$name" -or
             (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $Build.$key) {
-            throw "Incorrect $part path or hash"
+            throw "Incorrect $Year $part path or hash"
+        }
+        if ([IO.File]::GetLastWriteTimeUtc($f).Ticks -gt $FinishedTicks) {
+            throw "$Year $name was rewritten after the generation cycle"
         }
     }
     $receipt = Get-Content -Raw -LiteralPath (Join-Path $dir 'runtime.json') | ConvertFrom-Json
-    if ($receipt.status -ne 'verified' -or $receipt.original_pdf_sha256 -ne $Build.pdf_sha256 -or
+    $bib = "qt-bib-$BibHash.bib"
+    if ($receipt.contract -ne 'quilltrace.tex-runtime/1' -or $receipt.status -ne 'verified' -or
+        -not $receipt.offline -or $receipt.engine -ne 'tectonic' -or $receipt.biber.engine -ne 'biber' -or
+        -not $receipt.biber.version -or $receipt.biber.sources.Count -ne 1 -or
+        $receipt.biber.sources[0].path -cne $bib -or $receipt.biber.sources[0].sha256 -ne $BibHash -or
+        $receipt.input_sha256.$bib -ne $BibHash -or $receipt.input_sha256.'local.tex' -ne $Build.revision -or
+        $receipt.original_pdf_sha256 -ne $Build.pdf_sha256 -or
         $receipt.pdf_sha256 -ne $Build.pdf_sha256 -or $receipt.docx_sha256 -ne $Build.docx_sha256) {
-        throw 'Runtime receipt mismatch'
+        throw "$Year runtime receipt mismatch"
     }
-    $pdf = & (Join-Path $metadata.poppler 'pdftotext.exe') (Join-Path $dir 'local.pdf') '-'
-    if ($LASTEXITCODE -ne 0 -or ($pdf -join ' ') -notmatch '\b2026\b') { throw 'PDF lacks updated citation' }
-    $word = & (Join-Path $metadata.pandoc 'pandoc.exe') -t plain (Join-Path $dir 'local.docx')
-    if ($LASTEXITCODE -ne 0 -or ($word -join ' ') -notmatch '\b2026\b') { throw 'DOCX lacks updated citation' }
-    Write-Host "PDF and Word read back successfully in $dir"
+    foreach ($reader in 'pdftotext','pandoc') {
+        $tool = $metadata.$reader
+        Assert-QtPlainPath $tool.path
+        if ((Get-FileHash -LiteralPath $tool.path).Hash -ne $tool.sha256) { throw "$reader changed" }
+    }
+    $pdf = & $metadata.pdftotext.path (Join-Path $dir 'local.pdf') '-'
+    if ($LASTEXITCODE -ne 0) { throw "pdftotext failed for $Year" }
+    Test-QtCitation ($pdf -join ' ') $Year 'PDF'
+    $word = & $metadata.pandoc.path -t plain (Join-Path $dir 'local.docx')
+    if ($LASTEXITCODE -ne 0) { throw "Pandoc failed for $Year" }
+    Test-QtCitation ($word -join ' ') $Year 'DOCX'
+    Write-Host "$Year PDF and Word read back successfully in $dir"
+    return $receipt.biber.version
 }
 function Find-QtTool([string]$File) {
     foreach ($d in $ToolPath) {
-        if (Test-Path -LiteralPath (Join-Path $d $File) -PathType Leaf) { return $d }
+        $path = Join-Path $d $File
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            Assert-QtPlainPath $path
+            return @{ path=$path; sha256=(Get-FileHash -LiteralPath $path).Hash }
+        }
     }
     throw "Missing $File"
+}
+function New-QtBaseline {
+    # The runner and LocalService never share an executable Biber extraction cache.
+    $oldPath, $oldCache, $oldPar = $env:PATH, $env:TECTONIC_CACHE_DIR, $env:PAR_GLOBAL_TMPDIR
+    try {
+        $env:PATH = ($ToolPath + [Environment]::SystemDirectory) -join [IO.Path]::PathSeparator
+        $env:TECTONIC_CACHE_DIR = $TectonicCache
+        $env:PAR_GLOBAL_TMPDIR = (New-Item -ItemType Directory -Path (Join-Path $root 'runner-par')).FullName
+        $base = Invoke-Qt @('biber-refresh',$source,'--output',$output,'--pins',$pins,'--rebuild','--allow-engine')
+    } finally {
+        $env:PATH, $env:TECTONIC_CACHE_DIR, $env:PAR_GLOBAL_TMPDIR = $oldPath, $oldCache, $oldPar
+    }
+    if ($base.status -ne 'verified' -or $base.build.status -ne 'generated' -or
+        $base.build.revision -ne $metadata.initial -or $base.revision -ne $metadata.initial) {
+        throw 'Expected an offline build of the original 2025 reference'
+    }
+    return $base.build
+}
+
+function Test-QtRebuild($State) {
+    $first, $second = $State.history
+    $build = $first.build
+    $base = $metadata.baseline
+    if (-not $State.rebuild -or $build.status -ne 'generated' -or $build.revision -ne $first.revision -or
+        $base.revision -ne $first.previous_revision -or $base.directory -eq $build.directory -or
+        $base.pdf_sha256 -eq $build.pdf_sha256 -or $base.docx_sha256 -eq $build.docx_sha256) {
+        throw 'Expected fresh PDF and Word documents for the new bibliography'
+    }
+    foreach ($poll in $second.build, $State.last.build) {
+        if ($poll.status -ne 'reused') { throw 'Second cycle did not reuse the generated pair' }
+        foreach ($key in 'revision','directory','pdf','docx','receipt','pdf_sha256','docx_sha256','receipt_sha256') {
+            if ($poll.$key -cne $build.$key) { throw "Second cycle changed $key" }
+        }
+    }
+    $null = Test-QtExports $base 2025 $metadata.prior $metadata.baselineTicks
+    $version = Test-QtExports $build 2026 $metadata.updated ([datetimeoffset]$first.watch.finished_at).UtcTicks
+    return @{
+        baseline_pdf_sha256=$base.pdf_sha256; baseline_docx_sha256=$base.docx_sha256
+        pdf_sha256=$build.pdf_sha256; docx_sha256=$build.docx_sha256; receipt_sha256=$build.receipt_sha256
+        biber_version=$version; generated=$true; reused=$true; before_year=2025; after_year=2026
+    }
 }
 
 if ($stage) {
@@ -161,17 +235,28 @@ if ($stage) {
         }
         if ($AllowEngine) {
             $ToolPath = @($ToolPath | ForEach-Object { (Resolve-Path -LiteralPath $_).ProviderPath })
-            foreach ($t in 'tectonic.exe','biber.exe','pandoc.exe','pdftotext.exe') { $null = Find-QtTool $t }
+            foreach ($d in $ToolPath) {
+                Assert-QtPlainPath $d
+                if ($d -notmatch '^[A-Za-z]:\\' -or $d.Contains(';')) { throw "Invalid tool directory $d" }
+            }
+            foreach ($t in 'tectonic.exe','biber.exe') { $null = Find-QtTool $t }
             $metadata.pandoc = Find-QtTool 'pandoc.exe'
-            $metadata.poppler = Find-QtTool 'pdftotext.exe'
+            $metadata.pdftotext = Find-QtTool 'pdftotext.exe'
+            $TectonicCache = (Resolve-Path -LiteralPath $TectonicCache).ProviderPath
+            $metadata.prior = $sha
+            $metadata.baseline = New-QtBaseline
+            $metadata.baselineTicks = [datetime]::UtcNow.Ticks
+            $null = Test-QtExports $metadata.baseline 2025 $sha $metadata.baselineTicks
             $cache = Join-Path $paper 'cache'
-            Copy-Item -LiteralPath (Resolve-Path -LiteralPath $TectonicCache).ProviderPath -Destination $cache -Recurse
-            $options += @('--rebuild','--allow-engine','--tectonic-cache',$cache)
+            Copy-Item -LiteralPath $TectonicCache -Destination $cache -Recurse -Force
+            $par = Join-Path $paper 'service-par'
+            $null = New-Item -ItemType Directory -Path $par
+            $options += @('--rebuild','--allow-engine','--tectonic-cache',$cache,'--par-tmp',$par)
             foreach ($d in $ToolPath) { $options += @('--tool-path',$d) }
         }
         $plan = Invoke-Qt (@('biber-watch','startup','plan') + $options)
         $metadata.label = $plan.label
-        $metadata | ConvertTo-Json | Set-Content -LiteralPath $record -Encoding utf8
+        $metadata | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $record -Encoding utf8
         $installed = Invoke-Qt (@('biber-watch','startup','install') + $options)
         $created = $true
         $registered = Get-QtTask
@@ -191,7 +276,7 @@ if ($stage) {
         return
     }
 } else {
-    if ((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected test path' }
+    foreach ($path in $root,$record,$app,$paper) { Assert-QtPlainPath $path }
     $metadata = Get-Content -Raw -LiteralPath $record | ConvertFrom-Json
     if ($metadata.id -cne $TestId -or $metadata.exeHash -ne (Get-FileHash -LiteralPath $app).Hash) {
         throw 'Test identity or executable changed'
@@ -241,19 +326,12 @@ try {
             throw 'Updated bibliography is not active'
         }
     }
-    if ($metadata.rebuild) {
-        if ($first.build.status -ne 'generated' -or $first.build.revision -ne $first.revision) { throw 'No fresh build' }
-        Test-QtExports $first.build
-        if ($state.last.build.status -ne 'reused' -or $state.last.build.directory -ne $first.build.directory -or
-            $state.last.build.pdf_sha256 -ne $first.build.pdf_sha256 -or
-            $state.last.build.docx_sha256 -ne $first.build.docx_sha256) {
-            throw 'Second cycle failed to reuse both documents'
-        }
-    }
-    [pscustomobject]@{ test=$TestId; mode=$Mode; boot=$boot; task=$task.label; result=$native.LastTaskResult;
+    $report = @{ test=$TestId; mode=$Mode; boot=$boot; task=$task.label; result=$native.LastTaskResult;
         status=$first.status; rebuilt=$metadata.rebuild; started=$state.started_at
         account=$state.startup.account; exe_sha256=$metadata.exeHash; cycles=$state.cycle
-        last_status=$state.last.status; poll_interval_seconds=$interval; revision=$first.revision } | ConvertTo-Json
+        last_status=$state.last.status; poll_interval_seconds=$interval; revision=$first.revision }
+    if ($metadata.rebuild) { $report += Test-QtRebuild $state }
+    $report | ConvertTo-Json
 } catch {
     $failed = $true
     throw
