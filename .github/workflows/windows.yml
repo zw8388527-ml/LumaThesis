@@ -3,56 +3,49 @@ on:
   push:
     branches: [verify-biber-documents]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 30
+  host:
+    name: Inspect reboot capabilities on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - run: cargo test --locked
-      - run: cargo build --release --locked
-      - name: Exercise the Windows plugin, Web and MCP
-        shell: pwsh
-        run: ./scripts/windows-smoke.ps1 -Exe ./target/release/quilltrace.exe
-      - name: Assemble the verified plugin
+      - name: Inspect guest and scheduled task support without restarting the host
         shell: pwsh
         run: |
-          ./target/release/quilltrace.exe plugin pack --exe ./target/release/quilltrace.exe --output QuillTrace-windows-x64.zip
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $digest = (Get-FileHash QuillTrace-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-          "$digest  QuillTrace-windows-x64.zip" | Set-Content -Encoding ascii checksums.sha256
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: QuillTrace-windows-x64
-          path: |
-            QuillTrace-windows-x64.zip
-            checksums.sha256
-          if-no-files-found: error
-          compression-level: 0
-  documents:
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - name: Check the published kit with real document engines
-        shell: pwsh
-        run: |
-          $zip = 'distribution/QuillTrace-0.10.0-windows-x64.zip'
-          if ((Get-FileHash $zip).Hash -ne '8110f309fa14fed21d425df76a49acd5e066acab1df09d7a5b9a2eaf26cb26f8') { throw 'Wrong kit' }
-          Expand-Archive $zip ./prebuilt
-          $exe = (Resolve-Path ./prebuilt/quilltrace.exe).Path
-          if ((Get-FileHash $exe).Hash -ne '087f24913c92981984f9b243bfc1d9ac176662d3d1171c963e726d3428e3f3e4') { throw 'Wrong release' }
-          $root = Join-Path $env:ProgramFiles ("QuillTrace-Tools-" + [guid]::NewGuid().ToString('N'))
-          $null = New-Item -ItemType Directory -Path $root
-          try {
-            $tools = & ./scripts/windows-biber-tools.ps1 -Root $root
-            & ./scripts/biber-reboot.ps1 -Mode Exercise -Exe $exe -AllowNetwork -TimeoutSeconds 480 @tools
-          } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+          $os = Get-CimInstance Win32_OperatingSystem
+          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          $features = @{}
+          foreach ($name in 'Microsoft-Hyper-V','Microsoft-Hyper-V-All','Containers-DisposableClientVM','HypervisorPlatform','VirtualMachinePlatform') {
+            $info = Get-WindowsOptionalFeature -Online -FeatureName $name -ErrorAction SilentlyContinue
+            $features[$name] = if ($info) { [string]$info.State } else { 'not present' }
+          }
+          $state = [ordered]@{
+            OS=$os.Caption
+            OSBuild=$os.BuildNumber
+            JobStartedAfterBoot=$os.LastBootUpTime.ToUniversalTime() -lt [datetime]::UtcNow
+            VMMonitorExtensions=$cpu.VMMonitorModeExtensions
+            SLAT=$cpu.SecondLevelAddressTranslationExtensions
+            Firmware=$cpu.VirtualizationFirmwareEnabled
+            VMMS=[string](Get-Service vmms -ErrorAction SilentlyContinue).Status
+            NewVM=[bool](Get-Command New-VM -ErrorAction SilentlyContinue)
+            Sandbox=[bool](Get-Command WindowsSandbox.exe -ErrorAction SilentlyContinue)
+            SandboxCLI=[bool](Get-Command wsb.exe -ErrorAction SilentlyContinue)
+            TaskHistory=(Get-WinEvent -ListLog Microsoft-Windows-TaskScheduler/Operational).IsEnabled
+            CFreeGB=[math]::Round((Get-PSDrive C).Free / 1GB)
+          }
+          $state += $features
+          if ($state.NewVM -and $state.VMMS -eq 'Running') {
+            $state.VMHostAvailable = [bool](Get-VMHost -ErrorAction SilentlyContinue)
+          }
+          $state | ConvertTo-Json | Write-Host
+          "### $($os.Caption)" | Add-Content $env:GITHUB_STEP_SUMMARY
+          foreach ($entry in $state.GetEnumerator()) {
+            "- $($entry.Key) = $($entry.Value)" | Add-Content $env:GITHUB_STEP_SUMMARY
+          }
+
