@@ -6,46 +6,36 @@ on:
 permissions:
   contents: read
 jobs:
-  host:
-    name: Inspect reboot capabilities on ${{ matrix.os }}
+  guest:
+    name: Attempt isolated Hyper-V VM on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-2022, windows-11-arm]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
+        os: [windows-2022, windows-2025]
     steps:
-      - name: Inspect guest and scheduled task support without restarting the host
-        shell: pwsh
+      - name: Validate guest power on without touching the host OS
+        shell: powershell
         run: |
-          $os = Get-CimInstance Win32_OperatingSystem
-          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-          $features = @{}
-          foreach ($name in 'Microsoft-Hyper-V','Microsoft-Hyper-V-All','Containers-DisposableClientVM','HypervisorPlatform','VirtualMachinePlatform') {
-            $info = Get-WindowsOptionalFeature -Online -FeatureName $name -ErrorAction SilentlyContinue
-            $features[$name] = if ($info) { [string]$info.State } else { 'not present' }
-          }
-          $state = [ordered]@{
-            OS=$os.Caption
-            OSBuild=$os.BuildNumber
-            JobStartedAfterBoot=$os.LastBootUpTime.ToUniversalTime() -lt [datetime]::UtcNow
-            VMMonitorExtensions=$cpu.VMMonitorModeExtensions
-            SLAT=$cpu.SecondLevelAddressTranslationExtensions
-            Firmware=$cpu.VirtualizationFirmwareEnabled
-            VMMS=[string](Get-Service vmms -ErrorAction SilentlyContinue).Status
-            NewVM=[bool](Get-Command New-VM -ErrorAction SilentlyContinue)
-            Sandbox=[bool](Get-Command WindowsSandbox.exe -ErrorAction SilentlyContinue)
-            SandboxCLI=[bool](Get-Command wsb.exe -ErrorAction SilentlyContinue)
-            TaskHistory=(Get-WinEvent -ListLog Microsoft-Windows-TaskScheduler/Operational).IsEnabled
-            CFreeGB=[math]::Round((Get-PSDrive C).Free / 1GB)
-          }
-          $state += $features
-          if ($state.NewVM -and $state.VMMS -eq 'Running') {
-            $state.VMHostAvailable = [bool](Get-VMHost -ErrorAction SilentlyContinue)
-          }
-          $state | ConvertTo-Json | Write-Host
-          "### $($os.Caption)" | Add-Content $env:GITHUB_STEP_SUMMARY
-          foreach ($entry in $state.GetEnumerator()) {
-            "- $($entry.Key) = $($entry.Value)" | Add-Content $env:GITHUB_STEP_SUMMARY
+          $ErrorActionPreference = 'Stop'
+          $name = 'QtGuest-' + [guid]::NewGuid().ToString('N')
+          $vm = New-VM -Name $name -NoVHD -MemoryStartupBytes 2GB -Generation 2
+          try {
+            Set-VM -VM $vm -AutomaticCheckpointsEnabled $false -ProcessorCount 2
+            try {
+              Start-VM -VM $vm
+              Start-Sleep 3
+              $state = (Get-VM -Id $vm.Id).State
+              $observation = "Hyper-V Start-VM returned state $state. Empty isolated test guest, no OS booted."
+            } catch {
+              $observation = "Hyper-V guest unavailable. $($_.Exception.Message)"
+            }
+            Write-Host $observation
+            $observation | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+            Get-VMSwitch | ForEach-Object { "Switch type = $($_.SwitchType)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append }
+          } finally {
+            if ((Get-VM -Id $vm.Id).State -ne 'Off') { Stop-VM -VM $vm -TurnOff -Force }
+            Remove-VM -VM $vm -Force
           }
 
