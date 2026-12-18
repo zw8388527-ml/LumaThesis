@@ -41,6 +41,7 @@ pub struct Args {
 }
 fn call(cmd: &mut Command) -> Result<Vec<u8>> {
     let name = cmd.get_program().to_string_lossy().into_owned();
+    let fontconfig = crate::fontconfig::prepare(&name, cmd)?;
     let output = cmd.output().with_context(|| {
         format!("Could not run {name}. Check that the requested tool is installed.")
     })?;
@@ -61,6 +62,9 @@ fn call(cmd: &mut Command) -> Result<Vec<u8>> {
         !(err.to_lowercase().contains("citation") && err.to_lowercase().contains("not found")),
         "Unresolved bibliography citation: {err}"
     );
+    if fontconfig.is_some() {
+        crate::fontconfig::verify(&err)?;
+    }
     if !err.is_empty() {
         eprint!("{err}");
     }

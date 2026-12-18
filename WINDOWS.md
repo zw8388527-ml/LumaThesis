@@ -1,6 +1,6 @@
 # QuillTrace Windows x64 插件
 
-请优先下载 [QuillTrace 0.10.0 发布包](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.10.0-windows-x64.zip)。CI 的 MSVC 构建用于独立验证，与更新频道的交叉编译包摘要不同。
+请优先下载 [QuillTrace 0.10.1 发布包](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.10.1-windows-x64.zip)。CI 的 MSVC 构建用于独立验证，与更新频道的交叉编译包摘要不同。
 
 此包包含原生 Rust 可执行文件、本地 Web 工作台、MCP 服务、六个论文技能和工作台技能。插件使用自己的本地市场 `quilltrace-local`。与原项目的 Windows 包相互独立。无需系统 Python，文稿转换等可选功能仍需相应外部工具。
 
@@ -8,7 +8,7 @@
 
 ## 第一次使用
 
-1. 从可信来源取得 ZIP，先在 PowerShell 中用 `Get-FileHash .\QuillTrace-0.10.0-windows-x64.zip -Algorithm SHA256` 与发布者提供的校验值核对。将压缩包完整解压到新的目录。包内清单可检查文件是否损坏，无法证明下载来源。
+1. 从可信来源取得 ZIP，先在 PowerShell 中用 `Get-FileHash .\QuillTrace-0.10.1-windows-x64.zip -Algorithm SHA256` 与发布者提供的校验值核对。将压缩包完整解压到新的目录。包内清单可检查文件是否损坏，无法证明下载来源。
 2. 双击 `Verify.cmd` 核对清单。只使用本地网页时，双击 `Launch.cmd`。浏览器将打开工作台。先保留命令行窗口。点击 `Stop.cmd` 可以停止当前用户的工作台。
 3. 需要在 Codex 中使用技能和 MCP 时，先关闭工作台，确认 `codex plugin --help` 可用。双击 `Install.cmd` 安装并注册到当前用户的 Codex。正式 Windows 包会启用自动更新。只需离线安装时请改用下文的命令并加上 `--no-auto-update`。打开新对话，使用 `$quilltrace:paper-spine-web` 进入工作台，或用 `$quilltrace:paper-spine` 处理论文。
 4. 用 `Doctor.cmd` 核对安装文件、任务目录、版本和注册状态。网页仅监听本机，带访问凭证的链接请勿分享。文件和审核记录均留在本机。
@@ -59,6 +59,10 @@ $profile = "$env:LOCALAPPDATA\QT-Lab\Profile"
 如需书目更新后同时生成 PDF 与 Word，请在上述启动命令中加上 `--rebuild --allow-engine`。只有在信任原稿及书目新内容时才启用。新的文档保存在独立的版本目录，路径见状态记录中的 `last.build`。若要在开机或用户登录时由任务计划程序启动，请按[自启说明](https://github.com/zw8388527-ml/QuillTrace/blob/main/STARTUP.md)配置。在程序升级或卸载前先停止监听并取消旧任务，升级后重新审核程序和参数并登记。
 
 若要允许相同来源发布与已固定摘要不同的内容，需额外指定 `--follow-updates`。详见[书目版本和恢复](https://github.com/zw8388527-ml/QuillTrace/blob/main/BIBER.md)。[运行时条件](https://github.com/zw8388527-ml/QuillTrace/blob/main/RUNTIME_TEX.md)依赖本机 Tectonic 及缓存，处理 biblatex 还需匹配的 Biber，导出 Word 需要 Pandoc。这些工具需另行准备。以下程序更新功能与书目更新相互独立。
+
+### Windows 字体配置
+
+使用独立版 Tectonic 时，如果环境中没有设置 `FONTCONFIG_FILE`、`FONTCONFIG_PATH` 或 `FONTCONFIG_SYSROOT`，QuillTrace 将为单个排版进程提供临时的 `fonts.conf`，让 Fontconfig 查找 Windows 系统字体并写入临时缓存。该配置也适用于 LocalService。程序不会修改系统字体目录或用户环境变量。使用自定义配置时，请确认运行账户能读取配置和字体。
 
 ### 在独立测试机核实重启
 
@@ -111,7 +115,7 @@ cargo build --release --locked
 .\target\release\quilltrace.exe plugin pack --exe .\target\release\quilltrace.exe --output .\QuillTrace-windows-x64.zip
 ```
 
-上例只打本地测试包。正式频道要求先签名 EXE，再用 `plugin pack --exe 已签名的程序 --output .\distribution\QuillTrace-0.10.0-windows-x64.zip --channel-output .\distribution\channel.json` 生成频道。按[发布签名流程](https://github.com/zw8388527-ml/QuillTrace/blob/main/SIGNING.md)签署频道，与版本化 ZIP、`channel.json` 和 `channel.json.sig` 一同提交。稳定版本的三段数字各占三位，0.10.0 的序号为 7000。请为每次发布使用新版本号。只需要便携包时，可省略 `--channel-output` 并自定 ZIP 文件名。
+上例只打本地测试包。正式频道要求先签名 EXE，再用 `plugin pack --exe 已签名的程序 --output .\distribution\QuillTrace-0.10.1-windows-x64.zip --channel-output .\distribution\channel.json` 生成频道。按[发布签名流程](https://github.com/zw8388527-ml/QuillTrace/blob/main/SIGNING.md)签署频道，与版本化 ZIP、`channel.json` 和 `channel.json.sig` 一同提交。稳定版本的三段数字各占三位，0.10.1 的序号为 10001。请为每次发布使用新版本号。只需要便携包时，可省略 `--channel-output` 并自定 ZIP 文件名。
 
 开发者可在 Windows x64、PowerShell 7.2 或更新版上运行以下冒烟测试。脚本自动构建，使用临时安装目录和任务目录，检查 ZIP、工作台、MCP 握手与健康工具、更新、回退和卸载。不会注册到真实的 Codex 账户。
 

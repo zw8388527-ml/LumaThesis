@@ -50,7 +50,10 @@ function Expand-QtTool([string]$Name, [string[]]$Urls, [string]$Digest, [string]
 
 function Invoke-QtWarmTex([string[]]$Params) {
     for ($attempt=1; $attempt -le 3; $attempt++) {
-        & $tectonic --untrusted --keep-logs @Params probe.tex | Out-Host
+        & $tectonic --untrusted --keep-logs @Params probe.tex 2>&1 | ForEach-Object {
+            if ("$_" -match 'Fontconfig (error|warning):') { throw "Tectonic prewarm failed. $_" }
+            Write-Host "$_"
+        }
         if ($LASTEXITCODE -eq 0) { return }
         if ($attempt -eq 3) { throw 'Tectonic could not populate the cache' }
         Start-Sleep -Seconds 3
@@ -80,17 +83,29 @@ if ($tex.Contains('https:') -or -not $tex.Contains('\addbibresource{refs.bib}'))
 [IO.File]::WriteAllText((Join-Path $probe 'probe.tex'), $tex)
 Copy-Item -LiteralPath (Join-Path $examples 'journal/refs.bib') -Destination (Join-Path $probe 'refs.bib')
 $oldCache, $oldPar = $env:TECTONIC_CACHE_DIR, $env:PAR_GLOBAL_TMPDIR
+$oldFontConfig = $env:FONTCONFIG_FILE
 Push-Location $probe
 try {
     $env:TECTONIC_CACHE_DIR = $cache
     $env:PAR_GLOBAL_TMPDIR = $par
+    # The portable Tectonic ZIP has no fonts.conf. Use the same isolated
+    # configuration as the Rust worker and discard it with the probe.
+    if (-not ($env:FONTCONFIG_FILE -or $env:FONTCONFIG_PATH -or $env:FONTCONFIG_SYSROOT)) {
+        $fontCache = (New-Item -ItemType Directory -Path (Join-Path $probe 'font-cache')).FullName
+        $location = [Security.SecurityElement]::Escape($fontCache)
+        $conf = Join-Path $probe 'fonts.conf'
+        [IO.File]::WriteAllText($conf, "<fontconfig><dir>WINDOWSFONTDIR</dir><cachedir>$location</cachedir></fontconfig>")
+        $env:FONTCONFIG_FILE = $conf
+    }
     Invoke-QtWarmTex @('--keep-intermediates','--pass','tex')
     & $biber --noconf probe | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Biber probe failed' }
     Invoke-QtWarmTex @()
+    Write-Host 'Both Tectonic passes completed without Fontconfig warnings or errors.'
     if (-not (Test-Path -LiteralPath 'probe.pdf' -PathType Leaf)) { throw 'Probe PDF missing' }
 } finally {
     Pop-Location
+    $env:FONTCONFIG_FILE = $oldFontConfig
     $env:TECTONIC_CACHE_DIR, $env:PAR_GLOBAL_TMPDIR = $oldCache, $oldPar
 }
 

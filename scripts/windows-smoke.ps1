@@ -17,9 +17,10 @@ function Invoke-QuillTraceJson([string]$Program, [string[]]$Arguments) {
 
 function Test-QtScheduledUpdate([string]$Program, [string]$Build, [hashtable]$EngineOptions) {
     $expected = (Get-FileHash -LiteralPath $Program -Algorithm SHA256).Hash
-    $result = & (Join-Path $PSScriptRoot 'biber-reboot.ps1') -Mode Exercise -Exe $Program -AllowNetwork -TimeoutSeconds 480 @EngineOptions
+    $result = & (Join-Path $PSScriptRoot 'biber-reboot.ps1') -Mode Exercise -CheckHistory -Exe $Program -AllowNetwork -TimeoutSeconds 480 @EngineOptions
     $report = $result | ConvertFrom-Json
     if ($report.exe_sha256 -ne $expected -or $report.account -ne 'S-1-5-19' -or
+        $report.task_trigger -ne 'manual' -or $report.trigger_event_id -ne 110 -or
         $report.result -ne 0 -or $report.status -ne 'updated' -or $report.last_status -ne 'unchanged' -or
         $report.cycles -ne 2 -or -not $report.rebuilt -or -not $report.generated -or -not $report.reused -or
         $report.before_year -ne 2025 -or $report.after_year -ne 2026 -or $report.biber_version -ne '2.17' -or
@@ -32,7 +33,8 @@ function Test-QtScheduledUpdate([string]$Program, [string]$Build, [hashtable]$En
         $lines = @(
             "### $Build on LocalService ($($report.account))"
             ""
-            "Biber $($report.biber_version) updated the 2025 fixture. PDF and DOCX were generated and read back with the 2026 citation."
+            "Task Scheduler logged an on-demand launch (110), instance $($report.task_instance_id). No system restart."
+            "Biber $($report.biber_version) processed the new bibliography. PDF and DOCX were generated and read back with the 2026 citation."
             "After $($report.poll_interval_seconds) s the bibliography was unchanged. Both documents and their receipt were reused. Exit 0. Test task removed."
             ""
             "| File | 2025 baseline SHA-256 | 2026 generated and reused SHA-256 |"
@@ -116,8 +118,16 @@ $dir = Join-Path ([IO.Path]::GetTempPath()) ("QuillTrace Smoke " + [Guid]::NewGu
 $null = New-Item -Path $dir -ItemType Directory
 $web = $null
 $toolRoot = $null
+$restoreHistory = $false
 try {
     if ($testScheduler) {
+        & (Join-Path $PSScriptRoot '../tests/biber_boot_events.ps1')
+        $historyLog = 'Microsoft-Windows-TaskScheduler/Operational'
+        if (-not (Get-WinEvent -ListLog $historyLog).IsEnabled) {
+            wevtutil.exe sl $historyLog /e:true
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot enable Task Scheduler history on the runner' }
+            $restoreHistory = $true
+        }
         $path = Join-Path $env:ProgramFiles ("QuillTrace-Tools-" + [guid]::NewGuid().ToString('N'))
         $toolRoot = (New-Item -ItemType Directory -Path $path).FullName
         $engineOptions = & (Join-Path $PSScriptRoot 'windows-biber-tools.ps1') -Root $toolRoot
@@ -211,6 +221,10 @@ try {
     if ($IsWindows) { Write-Host 'Windows x64 kit, Web, MCP and plugin lifecycle passed.' }
     else { Write-Host 'Cross-compiled Windows ZIP verified. Web, MCP and lifecycle passed on the native host only.' }
 } finally {
+    if ($restoreHistory) {
+        wevtutil.exe sl $historyLog /e:false
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not restore Task Scheduler logging on the disposable runner.' }
+    }
     if ($null -ne $web) {
         if (-not $web.HasExited) { $web.Kill($true) }
         $web.Dispose()

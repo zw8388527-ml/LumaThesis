@@ -4,10 +4,11 @@
 
 **QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
 
-## 0.10.0
+## 0.10.1
 
-[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.10.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
+[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.10.1-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
 
+- Windows 便携版为缺少默认配置的 Tectonic 单独准备 Fontconfig 配置和临时字体缓存。自动更新书目后，后台任务会验证生成的 PDF 和 Word，书目不变时复用已验证的文档。
 - [TeX 运行时条件](RUNTIME_TEX.md)可处理最多 512 层的受控递归，按工程内显式授权的文件解析动态路径，并支持部分本地类、宏包及 xparse 参数。用[深层递归样稿](examples/runtime-tex/deep.tex)复核原稿和冻结稿的 PDF 摘要。
 - [A&A 9.4 模板](AANDA.md)新增 `aanda-build`，检查常规论文和长作者名单的实际分页、单位与附录顺序。类文件需由作者自行提供。
 - [书目自动更新](BIBER.md)可在后台监听获准的 HTTPS 地址。选择自动重建后，程序先生成并验证 PDF 与 Word，成功后才切换书目。联网、跟踪新内容与执行引擎均需显式授权。

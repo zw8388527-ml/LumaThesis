@@ -3,7 +3,9 @@
 <#
 .SYNOPSIS
 Exercise a one-off LocalService task, or stage a real boot test on a disposable
-Windows host. This script never initiates a restart. See STARTUP.md.
+Windows host. This script never initiates a restart or changes task history settings.
+Prepare and Check require Task Scheduler history. Exercise can verify a manual
+launch with -CheckHistory. See STARTUP.md.
 #>
 [CmdletBinding()]
 param(
@@ -14,6 +16,8 @@ param(
     [string]$TectonicCache,
     [switch]$AllowNetwork,
     [switch]$AllowEngine,
+    [switch]$CheckHistory,
+    [switch]$PassThru,
     [ValidateRange(10,1800)][int]$TimeoutSeconds = 600
 )
 Set-StrictMode -Version Latest
@@ -32,6 +36,12 @@ if ($stage) {
     $TestId = [Guid]::NewGuid().ToString('N')
 } elseif (-not $TestId) { throw 'Use -TestId from Prepare.' }
 
+$historyLog = 'Microsoft-Windows-TaskScheduler/Operational'
+$needHistory = $Mode -in 'Prepare','Check' -or ($Mode -eq 'Exercise' -and $CheckHistory)
+if ($needHistory -and -not (Get-WinEvent -ListLog $historyLog).IsEnabled) {
+    throw "Enable $historyLog on the disposable host before staging. This script leaves the log configuration unchanged."
+}
+
 $root = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) "QuillTrace-Test-$TestId"
 $app = Join-Path $root 'quilltrace.exe'
 $paper = Join-Path $root 'paper'
@@ -48,6 +58,61 @@ function Invoke-Qt([string[]]$Arguments) {
 }
 function Get-BootTime {
     (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime()
+}
+function Assert-QtNewBoot($Metadata, [datetime]$Boot) {
+    if (-not $Metadata.prepared -or $Boot.Ticks -le $Metadata.bootTicks -or $Boot.Ticks -le $Metadata.createdTicks) {
+        throw 'No new Windows boot after preparation. Check never starts the task.'
+    }
+}
+function Test-QtTaskHistory($Events, [string]$TaskPath, [string]$Program, [datetime]$Since,
+    $State, [bool]$BootTrigger, [guid]$ManualInstance) {
+    # A boot registration can also be started by hand. Match the provider's
+    # trigger, task and action records by GUID, independent of the UI language.
+    $trigger = if ($BootTrigger) { 118 } else { 110 }
+    $expected = @($trigger,100,200,201,102)
+    $records = @{}
+    $instance = [guid]::Empty
+    foreach ($event in $Events) {
+        $id = [int]$event.Id
+        $utc = $event.TimeCreated.ToUniversalTime()
+        if ($id -notin $expected -or $records.ContainsKey($id) -or $utc -lt $Since -or
+            $event.ProviderName -ne 'Microsoft-Windows-TaskScheduler') {
+            throw "Unexpected or duplicate Task Scheduler event $id. Expected trigger $trigger."
+        }
+        $fields = @{}
+        foreach ($item in ([xml]$event.ToXml()).Event.EventData.Data) { $fields[$item.Name] = $item.InnerText }
+        if ($fields.TaskName -ne $TaskPath) { throw "Unrelated task in event $id" }
+        if ($id -in 200,201) {
+            if ($fields.ActionName -ne $Program) { throw 'Unexpected executable in task history' }
+            if ($id -eq 201 -and $fields.ResultCode -notmatch '\A(?:0x)?0+\z') { throw 'Task action failed' }
+            $guid = [guid]$fields.TaskInstanceId
+        } else {
+            $guid = [guid]$fields.InstanceId
+        }
+        if ($instance -eq [guid]::Empty) { $instance = $guid }
+        if ($guid -eq [guid]::Empty -or $guid -ne $instance) { throw 'Mismatched task instances in history' }
+        $records[$id] = $event
+    }
+    if ($records.Count -ne $expected.Count -or (-not $BootTrigger -and $instance -ne $ManualInstance)) {
+        throw "Missing or unrelated task history for trigger $trigger"
+    }
+
+    # Allow timestamp rounding when comparing event times to the watcher.
+    $started = ([datetimeoffset]$State.started_at).UtcDateTime
+    $finished = ([datetimeoffset]$State.finished_at).UtcDateTime
+    foreach ($id in $trigger,100,200) {
+        if ($records[$id].TimeCreated.ToUniversalTime() -gt $started.AddSeconds(2)) { throw 'Watcher predates task launch' }
+    }
+    foreach ($id in 201,102) {
+        if ($records[$id].TimeCreated.ToUniversalTime() -lt $finished.AddSeconds(-2)) { throw 'Watcher outlived the task' }
+    }
+    return @{
+        task_trigger=if ($BootTrigger) { 'boot' } else { 'manual' }
+        trigger_event_id=$trigger; task_instance_id=$instance.ToString()
+        trigger_record_id=$records[$trigger].RecordId; completion_record_id=$records[102].RecordId
+        trigger_time_utc=$records[$trigger].TimeCreated.ToUniversalTime()
+        completion_time_utc=$records[102].TimeCreated.ToUniversalTime()
+    }
 }
 function Set-TestAccess([string]$Directory,[string]$Rights) {
     $icacls = Join-Path ([Environment]::SystemDirectory) 'icacls.exe'
@@ -230,6 +295,7 @@ if ($stage) {
         if ($AllowNetwork) { $options += @('--allow-network','--follow-updates') }
         $metadata = @{
             id=$TestId; bootTicks=(Get-BootTime).Ticks; createdTicks=[datetime]::UtcNow.Ticks
+            prepared=($Mode -eq 'Prepare')
             exeHash=(Get-FileHash -LiteralPath $app).Hash; initial=$import.output_sha256
             network=[bool]$AllowNetwork; rebuild=[bool]$AllowEngine; updated=$hash
         }
@@ -273,6 +339,7 @@ if ($stage) {
     }
     if ($Mode -eq 'Prepare') {
         Write-Host "Ready. Restart the test host manually. Then run with -Mode Check -TestId $TestId"
+        if ($PassThru) { $TestId }
         return
     }
 } else {
@@ -289,13 +356,13 @@ try {
     if (-not $task.configured -or $task.label -cne $metadata.label) { throw 'Wrong task' }
     $native = $folder.GetTask($task.label)
     $boot = Get-BootTime
+    $manualInstance = [guid]::Empty
     if ($Mode -eq 'Exercise') {
-        $null = $native.Run($null)
+        $runningTask = $native.Run($null)
+        if ($needHistory) { $manualInstance = [guid]$runningTask.InstanceGuid }
         $earliest = $metadata.createdTicks
     } else {
-        if ($boot.Ticks -le $metadata.bootTicks -or $boot.Ticks -le $metadata.createdTicks) {
-            throw 'No new Windows boot after preparation. Check never starts the task.'
-        }
+        Assert-QtNewBoot $metadata $boot
         $earliest = $boot.Ticks
     }
     $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
@@ -331,6 +398,17 @@ try {
         account=$state.startup.account; exe_sha256=$metadata.exeHash; cycles=$state.cycle
         last_status=$state.last.status; poll_interval_seconds=$interval; revision=$first.revision }
     if ($metadata.rebuild) { $report += Test-QtRebuild $state }
+    if ($needHistory) {
+        $since = [datetime]::new($earliest,[DateTimeKind]::Utc)
+        $filter = @{
+            LogName=$historyLog; ProviderName='Microsoft-Windows-TaskScheduler'; StartTime=$since
+            Id=100,102,110,118,119,200,201; TaskName="\$($task.label)"
+        }
+        # A sixth matching record is enough to reject an extra launch.
+        $events = @(Get-WinEvent -FilterHashtable $filter -MaxEvents 6)
+        $report += Test-QtTaskHistory $events $filter.TaskName $app $since $state ($Mode -eq 'Check') $manualInstance
+        if ($Mode -eq 'Check') { $report.previous_boot_utc = [datetime]::new($metadata.bootTicks,[DateTimeKind]::Utc) }
+    }
     $report | ConvertTo-Json
 } catch {
     $failed = $true
