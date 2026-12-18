@@ -1,15 +1,19 @@
 name: Windows boot verification
 on:
-  push:
-    branches: [verify-biber-documents]
-    paths: ['.github/boot/**', '.github/workflows/reboot.yml']
+  workflow_dispatch:
+    inputs:
+      accept_evaluation_terms:
+        description: 'I accept the Microsoft Windows Server 2022 evaluation terms for this disposable VM'
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   boot:
-    if: github.repository == 'zw8388527-ml/QuillTrace' && github.actor == 'zw8388527-ml'
+    if: github.repository == 'zw8388527-ml/QuillTrace' && github.ref == 'refs/heads/main' && inputs.accept_evaluation_terms
     runs-on: windows-2022
     timeout-minutes: 47
     steps:
