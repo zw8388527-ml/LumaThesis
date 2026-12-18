@@ -60,6 +60,23 @@ function Get-QtTask {
 function Get-QtWatch {
     Invoke-Qt @('biber-watch','status','--output',$output)
 }
+function Test-QtFollowUp($State) {
+    if ($State.mode -ne 'follow' -or $State.running -or $State.state -ne 'completed' -or
+        $State.cycle -ne 2 -or $State.cycles -ne 2 -or $State.history.Count -ne 2) {
+        throw 'Expected two polls in a single completed follow-up run'
+    }
+    $update, $poll = $State.history
+    if ($update.status -ne 'updated' -or $update.previous_revision -eq $update.revision -or
+        $poll.status -ne 'unchanged' -or $poll.previous_revision -ne $update.revision -or
+        $poll.revision -ne $update.revision -or $State.last.revision -ne $poll.revision -or
+        $State.last.status -ne $poll.status) { throw 'Second poll did not retain the new revision' }
+    $interval = ([datetimeoffset]$poll.watch.finished_at - [datetimeoffset]$update.watch.finished_at).TotalSeconds
+    # Allow one second for wall-clock adjustments. The watcher waits on a monotonic clock.
+    if ($State.watch_seconds -ne 30 -or $update.watch.cycle -ne 1 -or $poll.watch.cycle -ne 2 -or
+        $update.watch.next_in_seconds -ne 30 -or $null -ne $poll.watch.next_in_seconds -or
+        $interval -lt 29) { throw 'Invalid polling schedule' }
+    return [math]::Round($interval, 2)
+}
 function Remove-QtTest {
     $task = Get-QtTask
     if ($task.registered) {
@@ -135,7 +152,7 @@ if ($stage) {
         [IO.File]::WriteAllText($source,$text)
         $import = Invoke-Qt @('biber-import',$source,'--output',$output,'--pins',$pins)
         $options = @($source,'--pins',$pins,'--user','LocalService','--watch-seconds','30') + $taskArgs
-        $options += if ($Mode -eq 'Exercise') { @('--cycles','1') } else { @('--cycles','2') }
+        $options += if ($AllowNetwork) { @('--cycles','2') } else { @('--cycles','1') }
         if ($AllowNetwork) { $options += @('--allow-network','--follow-updates') }
         $metadata = @{
             id=$TestId; bootTicks=(Get-BootTime).Ticks; createdTicks=[datetime]::UtcNow.Ticks
@@ -215,7 +232,9 @@ try {
     $expected = if ($metadata.network) { 'updated' } else { 'verified' }
     if ($first.status -ne $expected -or $first.previous_revision -ne $metadata.initial -or
         $first.revision -ne (Get-FileHash -LiteralPath $output).Hash) { throw 'Unexpected bibliography transition' }
+    $interval = $null
     if ($metadata.network) {
+        $interval = Test-QtFollowUp $state
         $bibPath = Join-Path $paper "qt-bib-$($metadata.updated).bib"
         if ((Get-FileHash -LiteralPath $bibPath).Hash -ne $metadata.updated -or
             -not (Get-Content -LiteralPath $output -Raw).Contains("qt-bib-$($metadata.updated).bib")) {
@@ -225,11 +244,16 @@ try {
     if ($metadata.rebuild) {
         if ($first.build.status -ne 'generated' -or $first.build.revision -ne $first.revision) { throw 'No fresh build' }
         Test-QtExports $first.build
+        if ($state.last.build.status -ne 'reused' -or $state.last.build.directory -ne $first.build.directory -or
+            $state.last.build.pdf_sha256 -ne $first.build.pdf_sha256 -or
+            $state.last.build.docx_sha256 -ne $first.build.docx_sha256) {
+            throw 'Second cycle failed to reuse both documents'
+        }
     }
-    if ($Mode -eq 'Check' -and ($state.last.status -ne 'unchanged' -or $state.last.build.status -ne 'reused' -or
-        $state.last.build.directory -ne $first.build.directory)) { throw 'Second cycle failed to reuse both documents' }
     [pscustomobject]@{ test=$TestId; mode=$Mode; boot=$boot; task=$task.label; result=$native.LastTaskResult;
-        status=$first.status; rebuilt=$metadata.rebuild; started=$state.started_at } | ConvertTo-Json
+        status=$first.status; rebuilt=$metadata.rebuild; started=$state.started_at
+        account=$state.startup.account; exe_sha256=$metadata.exeHash; cycles=$state.cycle
+        last_status=$state.last.status; poll_interval_seconds=$interval; revision=$first.revision } | ConvertTo-Json
 } catch {
     $failed = $true
     throw

@@ -56,6 +56,8 @@ cargo test --locked
 
 ### 检查下载的 EXE
 
+Windows 上的 `cargo test --locked --test update_channel` 会对已验签频道中的 EXE 另外调用 [WinVerifyTrust](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust)。只有返回 0 才表示 Windows 信任该签名。针对已通过项目签名和摘要校验的自签名版本，测试也允许明确的 [CERT_E_UNTRUSTEDROOT（0x800B0109）](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/705fb797-2175-4a90-b5a3-3918024b10b8)，这仍表示系统不信任该根证书。其他错误会使测试失败。此检查仅使用本机缓存，不安装证书。Windows 测试日志还会展示 PowerShell 的签名状态与原始说明。
+
 使用另一份已经信任的 0.5.0 客户端运行 `quilltrace plugin verify-authenticode PATH/TO/quilltrace.exe`。该命令只读并在本地重算 PE 摘要、检查 PKCS#7 的签名属性、内容摘要、签名证书、用途和 RSA 签名。通过时 `verified=true` 且 `policy=pinned_leaf`。系统信任状态、证书吊销和时间戳证书链由外部工具独立验证。时间戳属性存在不等于时间戳已核验。更新器还对完整 EXE 和 ZIP 核对 Ed25519 签署的摘要，涵盖 PE 签名通常排除的区域。
 
 在可信的源码目录使用 [osslsigncode](https://github.com/mtrojnar/osslsigncode) 2.16 和 OpenSSL 3 独立检查发布证书和时间戳。请先从可信来源核实上面的指纹。

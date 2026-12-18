@@ -15,6 +15,22 @@ function Invoke-QuillTraceJson([string]$Program, [string[]]$Arguments) {
     ($lines -join [Environment]::NewLine) | ConvertFrom-Json
 }
 
+function Test-QtScheduledUpdate([string]$Program, [string]$Build) {
+    $expected = (Get-FileHash -LiteralPath $Program -Algorithm SHA256).Hash
+    $result = & (Join-Path $PSScriptRoot 'biber-reboot.ps1') -Mode Exercise -Exe $Program -AllowNetwork -TimeoutSeconds 180
+    $report = $result | ConvertFrom-Json
+    if ($report.exe_sha256 -ne $expected -or $report.account -ne 'S-1-5-19' -or
+        $report.result -ne 0 -or $report.status -ne 'updated' -or $report.last_status -ne 'unchanged' -or
+        $report.cycles -ne 2) { throw "Invalid LocalService report for $Build" }
+    Write-Host $result
+    Write-Host "$Build task registered, ran, verified and removed."
+    if ($env:GITHUB_STEP_SUMMARY) {
+        $line = "LocalService ($($report.account)) on $Build completed a scheduled update and an unchanged poll after $($report.poll_interval_seconds) s. Exit 0. Test task removed."
+        Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "$line`n" -Encoding utf8
+    }
+    return $report.revision
+}
+
 function Start-QuillTraceChild([string]$Program, [string[]]$Arguments) {
     $start = [Diagnostics.ProcessStartInfo]::new($Program)
     $start.UseShellExecute = $false
@@ -72,12 +88,12 @@ if (-not $Exe) {
     } finally { Pop-Location }
 }
 $Exe = (Resolve-Path -LiteralPath $Exe).Path
-if ($IsWindows -and $env:GITHUB_ACTIONS -eq 'true' -and
+$testScheduler = $IsWindows -and $env:GITHUB_ACTIONS -eq 'true' -and
     $env:GITHUB_REPOSITORY -eq 'zw8388527-ml/QuillTrace' -and
-    $env:GITHUB_WORKFLOW -eq 'Windows x64') {
+    $env:GITHUB_WORKFLOW -eq 'Windows x64'
+if ($testScheduler) {
     # This workflow runs on windows-latest. No reboot, user login, or TeX engine.
-    & (Join-Path $PSScriptRoot 'biber-reboot.ps1') -Mode Exercise -Exe $Exe -AllowNetwork -TimeoutSeconds 150
-    Write-Host 'Task Scheduler registered, ran, verified and removed the LocalService test task.'
+    $buildRevision = Test-QtScheduledUpdate $Exe 'CI build'
 }
 if ($IsWindows) {
     $WindowsExe = $Exe
@@ -92,6 +108,9 @@ try {
     # Check the exact published kit as well as the local build. Only execute the
     # shipped program on a trusted Windows CI checkout, after manifest validation.
     $channel = Join-Path (Split-Path $PSScriptRoot -Parent) 'distribution/channel.json'
+    if ($testScheduler -and -not (Test-Path -LiteralPath $channel -PathType Leaf)) {
+        throw 'No signed release to exercise'
+    }
     if (Test-Path -LiteralPath $channel) {
         $pin = (Get-FileHash -LiteralPath $channel -Algorithm SHA256).Hash.ToLowerInvariant()
         $check = Invoke-QuillTraceJson $Exe @('plugin','verify-update','--channel',$channel,'--sha256',$pin)
@@ -112,12 +131,16 @@ try {
             $signer = $nativeSignature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
             if ($signer -ne $check.authenticode.certificate_sha256) { throw 'Windows identified a different Authenticode signer' }
             if (-not $check.authenticode.self_issued -and $nativeSignature.Status -ne 'Valid') { throw 'Untrusted CA signer' }
-            Write-Host "Windows signature status $($nativeSignature.Status), pinned leaf $signer."
+            Write-Host "Windows signature status $($nativeSignature.Status). $($nativeSignature.StatusMessage) Pinned leaf $signer."
             $receipt = Invoke-QuillTraceJson $releaseExe @('plugin','check',(Join-Path $releaseDir 'edition.json'))
             if ($receipt.version -ne $version) { throw 'Wrong shipped version' }
             $tools = Invoke-QuillTraceJson $releaseExe @('host','--profile-root',(Join-Path $dir 'ChannelProfile'),'tools')
             if (@($tools.tools.name | Where-Object { $_ -like 'paperspine5_*' }).Count -lt 34) { throw 'Missing legacy tool' }
             Write-Host "Channel release $version launched and validated."
+            if ($testScheduler) {
+                $releaseRevision = Test-QtScheduledUpdate $releaseExe "signed release $version"
+                if ($releaseRevision -ne $buildRevision) { throw 'Release and CI build selected different bibliographies' }
+            }
         }
     }
     $archive = Join-Path $dir 'QuillTrace-windows-x64.zip'

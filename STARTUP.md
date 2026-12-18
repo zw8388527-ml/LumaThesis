@@ -87,7 +87,7 @@ quilltrace biber-watch status --output /srv/paper/local.tex
 
 请在允许重启的专用测试机上，使用管理员 PowerShell 7.2 或更高版本，进入此版本源码根目录。测试创建独立的 Program Files 子目录，仅给 LocalService 程序读取执行权限和样稿目录修改权限。不会更改现有项目或自动重启电脑。联网的开机触发器延迟 30 秒，给网络连接留出准备时间。
 
-1. 用 `Exercise` 注册临时开机任务，调用[任务计划程序运行接口](https://learn.microsoft.com/en-us/windows/win32/taskschd/registeredtask-run)，核实身份、状态和退出码，随后移除任务和临时样稿。该模式无需重启。省略 `-AllowNetwork` 时只核对离线基线。
+1. 用 `Exercise` 注册临时开机任务，调用[任务计划程序运行接口](https://learn.microsoft.com/en-us/windows/win32/taskschd/registeredtask-run)启动一次，核实身份、状态和退出码，随后移除任务和临时样稿。该模式无需重启。省略 `-AllowNetwork` 时只核对一轮离线基线。允许联网时，首轮应返回 `updated`，同一进程等待 30 秒后再自动检查一次，返回 `unchanged`。脚本核对前后版本、两次完成时间和本地书目摘要。
 
 ~~~powershell
 $exe = 'C:\Program Files\QuillTrace\quilltrace.exe'
@@ -115,3 +115,9 @@ $id = '替换为测试 ID'
 ~~~
 
 测试使用同一条虚构文献，先将本地年份设为 2025，再读取固定 GitHub 地址的 2026 样例。真实论文的编辑质量和引用准确性需要作者复核。
+
+### Windows 自动化测试的范围
+
+本仓库的 [Windows x64 工作流](.github/workflows/windows.yml)会在临时 Windows 主机上分别测试本次编译的程序和通过签名、摘要校验的频道发布程序。两次测试各自创建独立项目和临时任务。脚本要求实际执行账户为 LocalService（SID `S-1-5-19`），调度器退出码为 0，两份程序的最终书目版本一致。运行摘要在清理完成后写入 Actions，详细结果位于 `Exercise the Windows plugin, Web and MCP` 步骤。
+
+该流程验证 Windows 任务计划程序调用 QuillTrace 的 `biber-watch` 并持续联网检查。工作流不重启运行器，也不运行 Biber 排版引擎。日志中的 `rebuilt=false` 表示本次仅验证书目更新。Windows 的开机触发与文档重建需用上述 `Prepare` 和 `Check` 在已备好工具的测试机上核实。

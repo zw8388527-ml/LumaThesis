@@ -48,6 +48,9 @@ jsonschema = { version = "0.33", default-features = false }
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
 
+[target."cfg(windows)".dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography", "Win32_Security_WinTrust"] }
+
 [target."cfg(unix)".dependencies]
 libc = "0.2"
 

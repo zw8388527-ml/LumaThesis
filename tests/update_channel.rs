@@ -87,6 +87,75 @@ fn signed_distribution(d: &Path) -> Value {
     serde_json::from_slice(&fs::read(d.join("channel.json")).unwrap()).unwrap()
 }
 
+/// Distinguish an untrusted test root from other errors hidden behind
+/// Get-AuthenticodeSignature's generic UnknownError status.
+#[cfg(windows)]
+#[test]
+fn windows_checks_the_pinned_release_with_winverifytrust() {
+    use std::{io::Read, os::windows::ffi::OsStrExt};
+    use windows_sys::Win32::{
+        Foundation::CERT_E_UNTRUSTEDROOT,
+        Security::WinTrust::{
+            WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0, WINTRUST_FILE_INFO,
+            WTD_CACHE_ONLY_URL_RETRIEVAL, WTD_CHOICE_FILE, WTD_STATEACTION_IGNORE, WTD_UI_NONE,
+            WinVerifyTrust,
+        },
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let feed = signed_distribution(d);
+    let receipt = success(channel(d, "verify-update", &feed));
+    assert_eq!(receipt["signature"]["verified"], true);
+    assert_eq!(receipt["authenticode"]["verified"], true);
+    let mut zip = zip::ZipArchive::new(fs::File::open(d.join(name())).unwrap()).unwrap();
+    let mut bytes = Vec::new();
+    zip.by_name("quilltrace.exe")
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .unwrap();
+    assert_eq!(hash(&bytes), receipt["release"]["executable_sha256"]);
+    let exe = d.join("quilltrace.exe");
+    fs::write(&exe, bytes).unwrap();
+    let path: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
+    let mut file = WINTRUST_FILE_INFO {
+        cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32,
+        pcwszFilePath: path.as_ptr(),
+        ..Default::default()
+    };
+    let mut data = WINTRUST_DATA {
+        cbStruct: size_of::<WINTRUST_DATA>() as u32,
+        dwUIChoice: WTD_UI_NONE,
+        dwUnionChoice: WTD_CHOICE_FILE,
+        Anonymous: WINTRUST_DATA_0 { pFile: &mut file },
+        dwStateAction: WTD_STATEACTION_IGNORE,
+        dwProvFlags: WTD_CACHE_ONLY_URL_RETRIEVAL,
+        ..Default::default()
+    };
+    let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    // SAFETY: the tagged union selects the file descriptor, and the NUL-terminated
+    // path, descriptor, action and data live throughout the synchronous call.
+    let status =
+        unsafe { WinVerifyTrust(std::ptr::null_mut(), &mut action, (&raw mut data).cast()) };
+    let self_issued = receipt["authenticode"]["self_issued"] == true;
+    assert!(
+        status == 0 || (self_issued && status == CERT_E_UNTRUSTEDROOT),
+        "unexpected WinVerifyTrust result {status:#010X}, self-issued={self_issued}"
+    );
+    if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+        && let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY")
+    {
+        use std::io::Write;
+        let trust = if status == 0 {
+            "trusted by Windows"
+        } else {
+            "CERT_E_UNTRUSTEDROOT (pinned self-signed publisher, not trusted by Windows)"
+        };
+        let mut summary = fs::OpenOptions::new().append(true).open(path).unwrap();
+        writeln!(summary, "WinVerifyTrust {status:#010X} — {trust}.").unwrap();
+    }
+}
+
 #[test]
 fn release_requires_a_trusted_signature_even_if_repinned() {
     let tmp = tempfile::tempdir().unwrap();
