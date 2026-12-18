@@ -20,6 +20,7 @@ pub(super) fn tool_at(dir: &Path, name: &str, args: &[&str], epoch: Option<u64>)
         .find(|p| p.is_file())
         .with_context(|| format!("install a local {name} for this output"))?;
     let mut command = Command::new(path);
+    let fontconfig = crate::fontconfig::prepare(name, &mut command)?;
     if name == "tectonic" {
         // Automatic Biber discovery would bypass the validated, offline phase.
         let filtered = std::env::split_paths(&paths)
@@ -66,6 +67,9 @@ pub(super) fn tool_at(dir: &Path, name: &str, args: &[&str], epoch: Option<u64>)
                 "{name} rebuild failed ({status}): {}",
                 detail.trim()
             );
+            if fontconfig.is_some() {
+                crate::fontconfig::verify(&detail)?;
+            }
             if name == "pandoc" {
                 ensure!(
                     !detail.contains("Could not fetch resource")

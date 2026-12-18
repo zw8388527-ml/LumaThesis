@@ -4,6 +4,7 @@ mod bib_watch;
 mod documents;
 mod evidence;
 mod figmirror;
+mod fontconfig;
 mod journal;
 mod legacy;
 mod plugin;

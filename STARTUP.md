@@ -94,14 +94,23 @@ $exe = 'C:\Program Files\QuillTrace\quilltrace.exe'
 .\scripts\biber-reboot.ps1 -Mode Exercise -Exe $exe -AllowNetwork
 ~~~
 
-2. 真正重启前先用 `Prepare` 登记任务。请为下方参数填入受信任、LocalService 可以读取执行的 Tectonic、Biber、Pandoc 和 pdftotext 所在目录。缓存应与 Tectonic 版本匹配，并已具备 article、biblatex 等资源。脚本会将缓存复制到测试目录。只对已审阅的项目开启网络、编译和自动接受书目更新。
+2. 真正重启前，先在专用测试机上检查任务计划程序历史记录。若日志原本关闭，请记下此状态，测试后将其恢复。`Prepare` 和 `Check` 需要已启用的日志。脚本本身不更改日志设置。
+
+~~~powershell
+$log = 'Microsoft-Windows-TaskScheduler/Operational'
+(Get-WinEvent -ListLog $log).IsEnabled
+# 仅在原本关闭且允许启用时执行
+wevtutil.exe sl $log /e:true
+~~~
+
+用 `Prepare` 登记任务。请为下方参数填入受信任、LocalService 可以读取执行的 Tectonic、Biber、Pandoc 和 pdftotext 所在目录。缓存应与 Tectonic 版本匹配，并已具备 article、biblatex 等资源。脚本会将缓存复制到测试目录。只对已审阅的项目开启网络、编译和自动接受书目更新。
 
 ~~~powershell
 $tools = @('C:\Tools\TeX', 'C:\Tools\Pandoc', 'C:\Tools\Poppler\bin')
 .\scripts\biber-reboot.ps1 -Mode Prepare -Exe $exe -ToolPath $tools -TectonicCache 'C:\Tools\TeXCache' -AllowNetwork -AllowEngine
 ~~~
 
-3. 保存输出的 32 位测试 ID。正常重启测试机，不手动运行计划任务。重启后用管理员 PowerShell 在相同源码目录执行下列命令。检查阶段不会启动任务，若本次系统启动时间早于登记或没有新任务记录，验证会失败。
+3. 保存输出的 32 位测试 ID。正常重启测试机，不手动运行计划任务。重启后用管理员 PowerShell 在相同源码目录执行下列命令。检查阶段不会启动任务。脚本要求开机时间晚于登记时间，且[任务计划程序事件](https://dahall.github.io/TaskScheduler/html/T_Microsoft_Win32_TaskScheduler_StandardTaskEventId.htm)中的开机触发（118）、任务启动（100）、程序开始与结束（200、201）和任务结束（102）具有相同的实例 ID。手动启动（110）、登录触发、实例混用和重复启动都无法通过开机检查。
 
 ~~~powershell
 $id = '替换为测试 ID'
@@ -112,6 +121,8 @@ $id = '替换为测试 ID'
 
 ~~~powershell
 .\scripts\biber-reboot.ps1 -Mode Cleanup -TestId $id
+# 仅在测试前日志为关闭状态时恢复
+wevtutil.exe sl Microsoft-Windows-TaskScheduler/Operational /e:false
 ~~~
 
 测试使用同一条虚构文献，先将本地年份设为 2025，再读取固定 GitHub 地址的 2026 样例。真实论文的编辑质量和引用准确性需要作者复核。
@@ -126,4 +137,6 @@ $id = '替换为测试 ID'
 2. 任务计划程序启动 `biber-watch`。首轮通过 HTTPS 取得 2026 年书目，要求状态为 `updated` 和 `generated`。检查 Biber 实际读取的书目摘要，用 pdftotext 和 Pandoc 验证新版文档均包含样例题名和新年份，旧版文件保持原样。
 3. 约 30 秒后，第二轮须返回 `unchanged` 和 `reused`。检查两轮使用的目录、文件路径、PDF、DOCX 和排版报告的 SHA-256 完全一致，文件修改时间不晚于首轮完成时间。不同程序独立排版的时间戳可能不同，因此只在同一任务内比较文档摘要。
 
-在 Actions 运行摘要中可查看两份程序各自的前后摘要和轮询间隔。详细日志在 `Exercise the Windows plugin, Web and MCP` 步骤。测试会移除临时任务和工作目录。工作流通过任务计划程序主动启动任务，真实开机触发仍需按上面的 `Prepare` 和 `Check` 在可重启的测试机上确认。
+在 Actions 运行摘要中可查看两份程序的任务实例、前后文件摘要和轮询间隔。详细日志在 `Exercise the Windows plugin, Web and MCP` 步骤。常规测试会临时启用历史记录，验证手动启动事件 110 和任务实例，并在结束后清理任务、工作目录及恢复原有日志开关。脚本 `tests/biber_boot_events.ps1` 单独检查错误触发类型、旧记录和混合实例等异常情况。
+
+GitHub 为每个[标准 Windows 作业](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners)分配新的虚拟机。重新运行作业不能证明原系统发生过重启。只有同一台 Windows 在 `Prepare` 后重启并通过 `Check` 才能确认开机触发。
