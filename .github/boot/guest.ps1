@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $IsWindows -or $env:GITHUB_ACTIONS -eq 'true' -or $PSScriptRoot -ne 'C:\Program Files\QTBootTools') {
     throw 'Expected a staged Windows test guest.'
 }
+Write-Host "Windows guest PowerShell $($PSVersionTable.PSVersion), phase $Mode"
 $script = Join-Path $PSScriptRoot 'scripts/biber-reboot.ps1'
 $exe = Join-Path $PSScriptRoot 'quilltrace.exe'
 $idFile = Join-Path $PSScriptRoot 'id.txt'
@@ -30,13 +31,19 @@ if ($Mode -eq 'Prepare') {
     $url = 'https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/b3769ed0407bb1d91c44ec6fdfb4a7b90067d71b/examples/journal/refs.bib'
     $probe = [IO.Path]::GetTempFileName()
     try {
-        & (Join-Path $sys 'curl.exe') -q --fail --silent --show-error --proto '=https' --ipv4 --noproxy '*' --connect-timeout 8 --max-time 30 --retry 2 --output $probe -- $url
+        $curl = Join-Path $sys 'curl.exe'
+        for ($attempt = 1; $attempt -le 4; $attempt++) {
+            & $curl -q --fail --silent --show-error --proto '=https' --ipv4 --noproxy '*' --connect-timeout 8 --max-time 30 --output $probe -- $url
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -lt 4) { Start-Sleep -Seconds 6 }
+        }
         if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $probe).Hash -ne '1cbc26ff5153cc33fbd0f5c38a077b55489073445451c7618c0e605a45d093bc') {
             throw "Guest bibliography HTTPS preflight failed ($LASTEXITCODE)."
         }
     } finally {
         Remove-Item -LiteralPath $probe -Force
     }
+    Write-Host 'Guest DNS, HTTPS and bibliography digest verified.'
     $options = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'options.json') -Raw | ConvertFrom-Json -AsHashtable
     $id = & $script -Mode Prepare -Exe $exe -AllowNetwork -PassThru @options
     if ($id -isnot [string] -or $id -cnotmatch '\A[0-9a-f]{32}\z') { throw 'Invalid preparation ID.' }

@@ -43,13 +43,16 @@ foreach ($name in 'scripts/biber-reboot.ps1','examples/remote-biber/runtime.tex'
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest.ps1') -Destination $Root
 
-# Windows Server ships Windows PowerShell 5.1. Include the runner's standalone
-# 7.x installation and its built-in modules for the validation script.
-$PSNativeCommandUseErrorActionPreference = $false
-& "$env:SystemRoot\System32\robocopy.exe" $PSHOME (Join-Path $Root 'pwsh') /E /XJ /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NP
-if ($LASTEXITCODE -ge 8 -or -not (Test-Path -LiteralPath (Join-Path $Root 'pwsh/pwsh.exe'))) {
-    throw "PowerShell staging failed ($LASTEXITCODE)."
+# Use the self-contained Windows distribution, independent of the runner's
+# PowerShell installation and any shared .NET runtime on the host.
+$zip = Join-Path $Root 'pwsh.zip'
+$url = 'https://github.com/PowerShell/PowerShell/releases/download/v7.4.22/PowerShell-7.4.22-win-x64.zip'
+& "$env:SystemRoot\System32\curl.exe" --fail --silent --show-error --location --proto '=https' --retry 2 --max-time 120 --output $zip $url
+if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $zip).Hash -ne '5f89f51860a1a3b07937945663afd7cbd44387361ff9985f5758939cb9bd6359') {
+    throw 'PowerShell archive verification failed.'
 }
-# Robocopy returns 1 when new files were successfully copied.
-$global:LASTEXITCODE = 0
+[IO.Compression.ZipFile]::ExtractToDirectory($zip, (Join-Path $Root 'pwsh'))
+Remove-Item -LiteralPath $zip -Force
+& "$Root\pwsh\pwsh.exe" -NoProfile -NonInteractive -Version
+if ($LASTEXITCODE -ne 0) { throw 'Portable PowerShell failed on the host.' }
 Write-Host 'Staged the pinned QuillTrace 0.10.1 executable, tools, TeX cache and PowerShell.'

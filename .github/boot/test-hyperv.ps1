@@ -61,8 +61,25 @@ function Invoke-GuestTest([string]$Mode) {
         param($phase,$root)
         $ErrorActionPreference = 'Stop'
         Set-Location -LiteralPath $root
-        & "$root\pwsh\pwsh.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$root\guest.ps1" -Mode $phase | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "Guest $phase returned $LASTEXITCODE" }
+        # Collect native stderr separately. Windows PowerShell remoting
+        # otherwise terminates on the first stderr line and loses the cause.
+        $psi = New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName = "$root\pwsh\pwsh.exe"
+        $psi.WorkingDirectory = $root
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardError = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""$root\guest.ps1"" -Mode $phase"
+        $psi.EnvironmentVariables['POWERSHELL_TELEMETRY_OPTOUT'] = '1'
+        $proc = [Diagnostics.Process]::Start($psi)
+        try {
+            $stdout = $proc.StandardOutput.ReadToEndAsync()
+            $stderr = $proc.StandardError.ReadToEndAsync()
+            $proc.WaitForExit()
+            Write-Host $stdout.Result
+            if ($stderr.Result) { Write-Host $stderr.Result }
+            if ($proc.ExitCode -ne 0) { throw "Guest $phase returned $($proc.ExitCode)" }
+        } finally { $proc.Dispose() }
         $file = if ($phase -eq 'Prepare') { 'id.txt' } else { 'report.json' }
         [IO.File]::ReadAllText((Join-Path $root $file)).Trim()
     }
