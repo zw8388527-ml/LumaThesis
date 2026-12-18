@@ -87,7 +87,7 @@ quilltrace biber-watch status --output /srv/paper/local.tex
 
 请在允许重启的专用测试机上，使用管理员 PowerShell 7.2 或更高版本，进入此版本源码根目录。测试创建独立的 Program Files 子目录，仅给 LocalService 程序读取执行权限和样稿目录修改权限。不会更改现有项目或自动重启电脑。联网的开机触发器延迟 30 秒，给网络连接留出准备时间。
 
-1. 用 `Exercise` 注册临时开机任务，调用[任务计划程序运行接口](https://learn.microsoft.com/en-us/windows/win32/taskschd/registeredtask-run)启动一次，核实身份、状态和退出码，随后移除任务和临时样稿。该模式无需重启。省略 `-AllowNetwork` 时只核对一轮离线基线。允许联网时，首轮应返回 `updated`，同一进程等待 30 秒后再自动检查一次，返回 `unchanged`。脚本核对前后版本、两次完成时间和本地书目摘要。
+1. 用 `Exercise` 注册临时开机任务，调用[任务计划程序运行接口](https://learn.microsoft.com/en-us/windows/win32/taskschd/registeredtask-run)启动一次，核实身份、状态和退出码，随后移除任务和临时样稿。需要同时验证文档重建与复用时，按下一步提供相同的工具路径、缓存和授权参数，将模式改为 `Exercise`。该模式无需重启。省略 `-AllowNetwork` 时只核对一轮离线基线。允许联网时，首轮应返回 `updated`，同一进程等待 30 秒后再自动检查一次，返回 `unchanged`。脚本核对前后版本、两次完成时间和本地书目摘要。
 
 ~~~powershell
 $exe = 'C:\Program Files\QuillTrace\quilltrace.exe'
@@ -118,6 +118,12 @@ $id = '替换为测试 ID'
 
 ### Windows 自动化测试的范围
 
-本仓库的 [Windows x64 工作流](.github/workflows/windows.yml)会在临时 Windows 主机上分别测试本次编译的程序和通过签名、摘要校验的频道发布程序。两次测试各自创建独立项目和临时任务。脚本要求实际执行账户为 LocalService（SID `S-1-5-19`），调度器退出码为 0，两份程序的最终书目版本一致。运行摘要在清理完成后写入 Actions，详细结果位于 `Exercise the Windows plugin, Web and MCP` 步骤。
+[Windows x64 工作流](.github/workflows/windows.yml)在临时 Windows 主机上依次验证本次编译的程序和已签名的频道发布程序。两次验证分别创建项目和任务，要求实际运行账户为 LocalService（SID `S-1-5-19`），任务退出码为 0，最终书目版本一致。
 
-该流程验证 Windows 任务计划程序调用 QuillTrace 的 `biber-watch` 并持续联网检查。工作流不重启运行器，也不运行 Biber 排版引擎。日志中的 `rebuilt=false` 表示本次仅验证书目更新。Windows 的开机触发与文档重建需用上述 `Prepare` 和 `Check` 在已备好工具的测试机上核实。
+[工具准备脚本](scripts/windows-biber-tools.ps1)会下载 Windows x64 便携包并在解压前校验 SHA-256。测试使用 Tectonic 0.17.0 的 v33 资源包（biblatex 3.17）、Biber 2.17、Pandoc 3.9 和 Poppler 26.09.0。运行器先用本地样稿联网预热 TeX 缓存。QuillTrace 只使用缓存排版，运行器和 LocalService 使用各自的 Biber 解包目录。工具仅供本次测试使用。
+
+1. 登记任务前，运行器离线生成 2025 年文献对应的 PDF 和 Word，回读两份文档。
+2. 任务计划程序启动 `biber-watch`。首轮通过 HTTPS 取得 2026 年书目，要求状态为 `updated` 和 `generated`。检查 Biber 实际读取的书目摘要，用 pdftotext 和 Pandoc 验证新版文档均包含样例题名和新年份，旧版文件保持原样。
+3. 约 30 秒后，第二轮须返回 `unchanged` 和 `reused`。检查两轮使用的目录、文件路径、PDF、DOCX 和排版报告的 SHA-256 完全一致，文件修改时间不晚于首轮完成时间。不同程序独立排版的时间戳可能不同，因此只在同一任务内比较文档摘要。
+
+在 Actions 运行摘要中可查看两份程序各自的前后摘要和轮询间隔。详细日志在 `Exercise the Windows plugin, Web and MCP` 步骤。测试会移除临时任务和工作目录。工作流通过任务计划程序主动启动任务，真实开机触发仍需按上面的 `Prepare` 和 `Check` 在可重启的测试机上确认。

@@ -15,18 +15,33 @@ function Invoke-QuillTraceJson([string]$Program, [string[]]$Arguments) {
     ($lines -join [Environment]::NewLine) | ConvertFrom-Json
 }
 
-function Test-QtScheduledUpdate([string]$Program, [string]$Build) {
+function Test-QtScheduledUpdate([string]$Program, [string]$Build, [hashtable]$EngineOptions) {
     $expected = (Get-FileHash -LiteralPath $Program -Algorithm SHA256).Hash
-    $result = & (Join-Path $PSScriptRoot 'biber-reboot.ps1') -Mode Exercise -Exe $Program -AllowNetwork -TimeoutSeconds 180
+    $result = & (Join-Path $PSScriptRoot 'biber-reboot.ps1') -Mode Exercise -Exe $Program -AllowNetwork -TimeoutSeconds 480 @EngineOptions
     $report = $result | ConvertFrom-Json
     if ($report.exe_sha256 -ne $expected -or $report.account -ne 'S-1-5-19' -or
         $report.result -ne 0 -or $report.status -ne 'updated' -or $report.last_status -ne 'unchanged' -or
-        $report.cycles -ne 2) { throw "Invalid LocalService report for $Build" }
+        $report.cycles -ne 2 -or -not $report.rebuilt -or -not $report.generated -or -not $report.reused -or
+        $report.before_year -ne 2025 -or $report.after_year -ne 2026 -or $report.biber_version -ne '2.17' -or
+        $report.baseline_pdf_sha256 -eq $report.pdf_sha256 -or $report.baseline_docx_sha256 -eq $report.docx_sha256) {
+        throw "Invalid LocalService document report for $Build"
+    }
     Write-Host $result
     Write-Host "$Build task registered, ran, verified and removed."
     if ($env:GITHUB_STEP_SUMMARY) {
-        $line = "LocalService ($($report.account)) on $Build completed a scheduled update and an unchanged poll after $($report.poll_interval_seconds) s. Exit 0. Test task removed."
-        Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "$line`n" -Encoding utf8
+        $lines = @(
+            "### $Build on LocalService ($($report.account))"
+            ""
+            "Biber $($report.biber_version) updated the 2025 fixture. PDF and DOCX were generated and read back with the 2026 citation."
+            "After $($report.poll_interval_seconds) s the bibliography was unchanged. Both documents and their receipt were reused. Exit 0. Test task removed."
+            ""
+            "| File | 2025 baseline SHA-256 | 2026 generated and reused SHA-256 |"
+            "| --- | --- | --- |"
+            "| PDF | $($report.baseline_pdf_sha256) | $($report.pdf_sha256) |"
+            "| DOCX | $($report.baseline_docx_sha256) | $($report.docx_sha256) |"
+            ""
+        )
+        Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $lines -Encoding utf8
     }
     return $report.revision
 }
@@ -91,10 +106,6 @@ $Exe = (Resolve-Path -LiteralPath $Exe).Path
 $testScheduler = $IsWindows -and $env:GITHUB_ACTIONS -eq 'true' -and
     $env:GITHUB_REPOSITORY -eq 'zw8388527-ml/QuillTrace' -and
     $env:GITHUB_WORKFLOW -eq 'Windows x64'
-if ($testScheduler) {
-    # This workflow runs on windows-latest. No reboot, user login, or TeX engine.
-    $buildRevision = Test-QtScheduledUpdate $Exe 'CI build'
-}
 if ($IsWindows) {
     $WindowsExe = $Exe
 } elseif (-not $WindowsExe) {
@@ -104,7 +115,14 @@ $WindowsExe = (Resolve-Path -LiteralPath $WindowsExe).Path
 $dir = Join-Path ([IO.Path]::GetTempPath()) ("QuillTrace Smoke " + [Guid]::NewGuid())
 $null = New-Item -Path $dir -ItemType Directory
 $web = $null
+$toolRoot = $null
 try {
+    if ($testScheduler) {
+        $path = Join-Path $env:ProgramFiles ("QuillTrace-Tools-" + [guid]::NewGuid().ToString('N'))
+        $toolRoot = (New-Item -ItemType Directory -Path $path).FullName
+        $engineOptions = & (Join-Path $PSScriptRoot 'windows-biber-tools.ps1') -Root $toolRoot
+        $buildRevision = Test-QtScheduledUpdate $Exe 'CI build' $engineOptions
+    }
     # Check the exact published kit as well as the local build. Only execute the
     # shipped program on a trusted Windows CI checkout, after manifest validation.
     $channel = Join-Path (Split-Path $PSScriptRoot -Parent) 'distribution/channel.json'
@@ -138,7 +156,7 @@ try {
             if (@($tools.tools.name | Where-Object { $_ -like 'paperspine5_*' }).Count -lt 34) { throw 'Missing legacy tool' }
             Write-Host "Channel release $version launched and validated."
             if ($testScheduler) {
-                $releaseRevision = Test-QtScheduledUpdate $releaseExe "signed release $version"
+                $releaseRevision = Test-QtScheduledUpdate $releaseExe "signed release $version" $engineOptions
                 if ($releaseRevision -ne $buildRevision) { throw 'Release and CI build selected different bibliographies' }
             }
         }
@@ -197,5 +215,6 @@ try {
         if (-not $web.HasExited) { $web.Kill($true) }
         $web.Dispose()
     }
+    if ($toolRoot) { Remove-Item -LiteralPath $toolRoot -Recurse -Force }
     Remove-Item -LiteralPath $dir -Recurse -Force
 }

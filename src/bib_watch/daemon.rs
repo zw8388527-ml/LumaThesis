@@ -120,6 +120,38 @@ impl Control {
         self.read_status().or_else(|_| self.read_status())
     }
 
+    fn check_owner(&self, id: Uuid) -> Result<()> {
+        let state = self.load()?.context("watch status missing")?;
+        ensure!(run_id(&state)? == id, "watch status replaced");
+        Ok(())
+    }
+
+    fn publish(&self, id: Uuid, log: &Value) -> Result<()> {
+        // On Windows a reader can temporarily block MoveFileExW. Never
+        // truncate a live status or retry over another worker's record.
+        #[cfg(windows)]
+        for delay in [10, 20, 40, 80, 160, 320] {
+            self.check_owner(id)?;
+            match crate::save_json(&self.state, log) {
+                Err(e)
+                    if e.chain().any(|cause| {
+                        matches!(
+                            cause
+                                .downcast_ref::<io::Error>()
+                                .and_then(io::Error::raw_os_error),
+                            Some(5 | 32 | 33)
+                        )
+                    }) =>
+                {
+                    thread::sleep(Duration::from_millis(delay))
+                }
+                result => return result,
+            }
+        }
+        self.check_owner(id)?;
+        crate::save_json(&self.state, log)
+    }
+
     fn read_status(&self) -> Result<Option<Value>> {
         match self.state.symlink_metadata() {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -344,13 +376,8 @@ impl Start {
                 );
                 Ok(stop.try_exists()?)
             };
-            let check_owner = || -> Result<()> {
-                let state = ctl.load()?.context("watch status missing")?;
-                ensure!(run_id(&state)? == id, "watch status replaced");
-                Ok(())
-            };
             let checkpoint = || -> Result<()> {
-                check_owner()?;
+                ctl.check_owner(id)?;
                 ensure!(!should_stop()?, "watch stopped");
                 Ok(())
             };
@@ -358,10 +385,9 @@ impl Start {
                 if should_stop()? {
                     break;
                 }
-                check_owner()?;
                 log["state"] = json!("checking");
                 log["cycle"] = json!(cycle);
-                crate::save_json(&ctl.state, &log)?;
+                ctl.publish(id, &log)?;
                 let attempt = session.run_until(checkpoint);
                 if should_stop()? && attempt.is_err() {
                     break;
@@ -377,8 +403,7 @@ impl Start {
                 log["next_check_at"] = json!(
                     (chrono::Utc::now() + chrono::Duration::seconds(delay as i64)).to_rfc3339()
                 );
-                check_owner()?;
-                crate::save_json(&ctl.state, &log)?;
+                ctl.publish(id, &log)?;
                 let until = Instant::now() + Duration::from_secs(delay);
                 while Instant::now() < until {
                     if should_stop()? {
@@ -393,8 +418,7 @@ impl Start {
             }
             log["next_check_at"] = Value::Null;
             log["finished_at"] = json!(chrono::Utc::now().to_rfc3339());
-            check_owner()?;
-            crate::save_json(&ctl.state, &log)?;
+            ctl.publish(id, &log)?;
             Ok(!schedule.any_error)
         })();
         drop(session); // stop returns only after foreground operations are possible
@@ -456,6 +480,42 @@ fn record(log: &mut Value, report: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_update_cannot_overwrite_another_run() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let ctl = Control::new(&dir.path().join("paper.tex"))?;
+        let initial = json!({"contract": CONTRACT, "output": "paper.tex", "run_id":Uuid::new_v4().to_string()});
+        crate::save_json(&ctl.state, &initial)?;
+        assert!(ctl.publish(Uuid::new_v4(), &json!({})).is_err());
+        assert_eq!(ctl.load()?, Some(initial));
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn status_update_survives_a_windows_reader_blocking_replacement() -> Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+        let dir = tempfile::tempdir()?;
+        let ctl = Control::new(&dir.path().join("paper.tex"))?;
+        let id = Uuid::new_v4();
+        let mut log = json!({"contract": CONTRACT, "output": "paper.tex", "run_id":id.to_string(), "cycle":0});
+        crate::save_json(&ctl.state, &log)?;
+        let reader = File::options()
+            .read(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .open(&ctl.state)?;
+        let release = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(100));
+            drop(reader);
+        });
+        log["cycle"] = json!(1);
+        ctl.publish(id, &log)?;
+        release.join().unwrap();
+        assert_eq!(ctl.load()?, Some(log));
+        Ok(())
+    }
 
     #[test]
     fn failure_keeps_the_last_successful_pair_visible() {
