@@ -1,8 +1,7 @@
 name: Windows x64
 on:
   push:
-    branches: [verify-biber-documents]
-    paths: ['.github/workflows/windows.yml']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +9,6 @@ permissions:
 
 jobs:
   windows:
-    if: github.repository == 'zw8388527-ml/QuillTrace' && github.actor == 'zw8388527-ml'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
