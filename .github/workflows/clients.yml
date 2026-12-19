@@ -2,7 +2,7 @@ name: Windows client boot and stability
 on:
   push:
     branches: [verify-biber-documents]
-    paths: ['scripts/biber-reboot.ps1', 'tests/biber_boot_events.ps1']
+    paths: ['.github/boot/**', '.github/workflows/clients.yml']
 
 permissions:
   contents: read
@@ -35,7 +35,7 @@ jobs:
         run: |
           $image = (Import-PowerShellDataFile ./.github/boot/clients.psd1)[$env:QT_TARGET]
           $iso = Join-Path $env:RUNNER_TEMP 'server-eval.iso'
-          curl.exe --fail --silent --show-error --location --proto '=https' --retry 2 --connect-timeout 20 --max-time 650 --output $iso $image.Url
+          curl.exe --fail --silent --show-error --location --proto '=https' --retry 2 --connect-timeout 20 --max-time 1200 --output $iso $image.Url
           if ($LASTEXITCODE -ne 0 -or (Get-Item $iso).Length -ne $image.Bytes) { throw 'Incomplete evaluation download' }
       - name: Verify signed package and prepare rendering tools
         shell: pwsh

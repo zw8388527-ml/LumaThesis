@@ -101,17 +101,34 @@ function Invoke-GuestTest([string]$Mode) {
             $stdout = $proc.StandardOutput.ReadToEndAsync()
             $stderr = $proc.StandardError.ReadToEndAsync()
             $elapsed = [Diagnostics.Stopwatch]::StartNew()
+            $nextSample = 30
             while (-not $proc.WaitForExit(60000)) {
                 $info = "$phase elapsed $([int]$elapsed.Elapsed.TotalSeconds) s"
                 if ($phase -eq 'Check') {
                     $id = [IO.File]::ReadAllText((Join-Path $root 'id.txt')).Trim()
                     if ($id -cnotmatch '^[a-f0-9]{32}$') { throw 'Unexpected guest test id' }
-                    $watch = "$env:ProgramFiles\QuillTrace-Test-$id\paper\local.biber.watch.json"
-                    if (Test-Path -LiteralPath $watch) {
+                    $base = Join-Path (Split-Path -Parent $root) "QuillTrace-Test-$id"
+                    $meta = [IO.File]::ReadAllText((Join-Path $base 'test.json')) | ConvertFrom-Json
+                    $service = New-Object -ComObject Schedule.Service
+                    $service.Connect()
+                    $task = $service.GetFolder('\').GetTask($meta.label)
+                    $info += " / scheduler $($task.State), result $($task.LastTaskResult), last run $($task.LastRunTime.ToUniversalTime().ToString('u'))"
+                    $path = Join-Path $base 'paper\local.biber.watch.json'
+                    if ([IO.File]::Exists($path)) {
                         try {
-                            $v = [IO.File]::ReadAllText($watch) | ConvertFrom-Json
+                            $v = [IO.File]::ReadAllText($path) | ConvertFrom-Json
                             $info += " / cycle $($v.cycle) / $($v.state) / pid $($v.pid)"
-                        } catch { $info += ' / waiting for the next status snapshot' }
+                        } catch { $info += ' / status being replaced' }
+                    } else {
+                        $info += ' / no status file'
+                    }
+                    if ($elapsed.Elapsed.TotalSeconds -ge $nextSample) {
+                        $log = 'Microsoft-Windows-TaskScheduler/Operational'
+                        $query = "*[EventData[Data[@Name='TaskName']='\$($meta.label)']]"
+                        $events = @(Get-WinEvent -LogName $log -FilterXPath $query -MaxEvents 15 -ErrorAction SilentlyContinue)
+                        $ids = @($events | ForEach-Object { $_.Id })
+                        $info += " / recorded events $($ids -join ',')"
+                        $nextSample += 150
                     }
                 }
                 Write-Host $info
@@ -134,6 +151,7 @@ try {
         $key.MakeReadOnly()
     } finally { [array]::Clear($bytes,0,$bytes.Length); $rng.Dispose() }
     $disk = & "$PSScriptRoot\stage-guest.ps1" -Target $Target -IsoPath $iso -IsoSha256 $hash -AcceptEvaluationTerms -Root (Join-Path $dir 'os') -AdministratorPassword $key -Payload $payload
+    Remove-Item -LiteralPath $iso -Force
     $credential = [pscredential]::new("$($disk.ComputerName)\$($disk.Username)", $key)
     Show-Phase 'Start an isolated Hyper-V guest on an internal switch'
     $network = New-VMSwitch -SwitchName $tag -SwitchType Internal
@@ -155,7 +173,7 @@ try {
     $before = Invoke-Command -Session $session -ArgumentList $client -ErrorAction Stop -ScriptBlock {
         param($desktop)
         if ($desktop) {
-            & "$env:SystemRoot\System32\powercfg.exe" /change standby-timeout-ac 0
+            & "$env:SystemRoot\System32\powercfg.exe" /change standby-timeout-ac 0 | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Cannot keep the disposable guest awake' }
         }
         $ErrorActionPreference = 'Stop'
@@ -214,6 +232,6 @@ try {
     if ($network) { Remove-VMSwitch -VMSwitch $network -Force }
     $key.Dispose()
     Remove-Item -LiteralPath $dir -Recurse -Force
-    Remove-Item -LiteralPath $iso -Force
+    if (Test-Path -LiteralPath $iso) { Remove-Item -LiteralPath $iso -Force }
     Write-Host 'Removed the evaluation guest and installation media.'
 }
