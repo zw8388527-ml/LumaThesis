@@ -1,15 +1,19 @@
 name: Windows client boot and stability
 on:
-  push:
-    branches: [verify-biber-documents]
-    paths: ['.github/boot/**', '.github/workflows/clients.yml']
+  workflow_dispatch:
+    inputs:
+      accept_evaluation_terms:
+        description: 'I accept the Windows 10 and Windows 11 Enterprise evaluation terms for these disposable VMs'
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   boot:
-    if: github.repository == 'zw8388527-ml/QuillTrace' && github.actor == 'zw8388527-ml'
+    if: github.repository == 'zw8388527-ml/QuillTrace' && github.ref == 'refs/heads/main' && inputs.accept_evaluation_terms
     name: ${{ matrix.target }} reboot and 30-minute stability
     strategy:
       fail-fast: false
