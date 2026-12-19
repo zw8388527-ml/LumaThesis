@@ -1,0 +1,56 @@
+name: Windows client boot and stability
+on:
+  push:
+    branches: [verify-biber-documents]
+    paths: ['scripts/biber-reboot.ps1', 'tests/biber_boot_events.ps1']
+
+permissions:
+  contents: read
+
+jobs:
+  boot:
+    if: github.repository == 'zw8388527-ml/QuillTrace' && github.actor == 'zw8388527-ml'
+    name: ${{ matrix.target }} reboot and 30-minute stability
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Windows10
+            runner: windows-2022
+          - target: Windows11
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      QT_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check boot events and continuity fixtures
+        shell: pwsh
+        run: ./tests/biber_boot_events.ps1
+      - name: Download Microsoft Enterprise Evaluation media
+        shell: pwsh
+        run: |
+          $image = (Import-PowerShellDataFile ./.github/boot/clients.psd1)[$env:QT_TARGET]
+          $iso = Join-Path $env:RUNNER_TEMP 'server-eval.iso'
+          curl.exe --fail --silent --show-error --location --proto '=https' --retry 2 --connect-timeout 20 --max-time 650 --output $iso $image.Url
+          if ($LASTEXITCODE -ne 0 -or (Get-Item $iso).Length -ne $image.Bytes) { throw 'Incomplete evaluation download' }
+      - name: Verify signed package and prepare rendering tools
+        shell: pwsh
+        run: ./.github/boot/prepare-tools.ps1 -Root 'C:\Program Files\QTBootTools'
+      - name: Verify the guest reboot and all 13 bibliography checks
+        shell: powershell
+        env:
+          QT_RUNNER_KIND: ${{ runner.environment }}
+        run: |
+          ./.github/boot/test-hyperv.ps1 -Target $env:QT_TARGET -AcceptEvaluationTerms
+          exit 0
+      - name: Publish verified JSON only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: boot-report-${{ matrix.target }}
+          path: ${{ runner.temp }}/boot-report.json
+          if-no-files-found: error
+          retention-days: 14

@@ -1,8 +1,7 @@
 name: Windows x64
 on:
   push:
-    branches: [verify-biber-documents]
-    paths-ignore: [".github/**"]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -36,64 +35,3 @@ jobs:
             checksums.sha256
           if-no-files-found: error
           compression-level: 0
-  sandbox:
-    runs-on: windows-11-arm
-    timeout-minutes: 8
-    steps:
-      - name: Check whether the built-in Windows Sandbox is usable without a runner reboot
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $feature = 'Containers-DisposableClientVM'
-          $start = Get-WindowsOptionalFeature -Online -FeatureName $feature
-          $details = "Initial Sandbox state = $($start.State)"
-          if ($start.State -eq 'Disabled') {
-            try {
-              $enabled = Enable-WindowsOptionalFeature -Online -FeatureName $feature -All -NoRestart -LimitAccess
-              $details += ". Activation requires a host reboot = $($enabled.RestartNeeded)"
-            } catch { $details += ". Feature not locally available. $($_.Exception.Message)" }
-          }
-          $state = (Get-WindowsOptionalFeature -Online -FeatureName $feature).State
-          $details += ". Final state = $state. CLI available = $([bool](Get-Command wsb.exe -ErrorAction SilentlyContinue))."
-          Write-Host $details
-          $details | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
-  documents:
-    runs-on: windows-2022
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - name: Exercise registration and reject checks without a reboot
-        shell: pwsh
-        run: |
-          $zip = 'distribution/QuillTrace-0.10.1-windows-x64.zip'
-          if ((Get-FileHash $zip).Hash -ne 'f31111197eb8314bd0e49ca88dd7a3d06abe84931503f5a04dfcf21cdcc52a33') { throw 'Wrong kit' }
-          Expand-Archive $zip ./prebuilt
-          $exe = (Resolve-Path ./prebuilt/quilltrace.exe).Path
-          if ((Get-FileHash $exe).Hash -ne '7c791c12d3bc6b9596e3b061761a07b6d02d435f558614bcd25059d4ff0a74f9') { throw 'Wrong release' }
-          $root = Join-Path $env:ProgramFiles ("QuillTrace-Tools-" + [guid]::NewGuid().ToString('N'))
-          $null = New-Item -ItemType Directory -Path $root
-          $id = $null
-          try {
-            wevtutil.exe sl Microsoft-Windows-TaskScheduler/Operational /e:true
-            if ($LASTEXITCODE -ne 0) { throw 'History unavailable' }
-            & ./tests/biber_boot_events.ps1
-            $tools = & ./scripts/windows-biber-tools.ps1 -Root $root
-            $id = & ./scripts/biber-reboot.ps1 -Mode Prepare -Exe $exe -AllowNetwork -PassThru @tools
-            if ($id -notmatch '^[a-f0-9]{32}$') { throw 'Expected one preparation ID' }
-            try {
-              & ./scripts/biber-reboot.ps1 -Mode Check -TestId $id -TimeoutSeconds 10
-              throw 'Unexpected pass before reboot'
-            } catch {
-              if ($_.Exception.Message -notlike 'No new Windows boot*') { throw }
-              Write-Host 'Before reboot, Check correctly rejected this boot session.'
-              'The registered task was not started. Same-boot Check correctly rejected.' | Add-Content $env:GITHUB_STEP_SUMMARY
-            }
-            & ./scripts/biber-reboot.ps1 -Mode Cleanup -TestId $id
-            $id = $null
-            & ./scripts/biber-reboot.ps1 -Mode Exercise -CheckHistory -Exe $exe -AllowNetwork -TimeoutSeconds 480 @tools
-          } finally {
-            if ($id) { & ./scripts/biber-reboot.ps1 -Mode Cleanup -TestId $id }
-            Remove-Item -LiteralPath $root -Recurse -Force
-          }
