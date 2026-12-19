@@ -1,6 +1,18 @@
 # Windows 真实重启验证
 
-## Windows 10 和 Windows 11
+## 0.11.0 签名版
+
+[Windows x64 测试](https://github.com/zw8388527-ml/QuillTrace/actions/runs/50468293777/job/155723292698)覆盖原生构建、安装包、工作台、MCP 和任务计划程序。[三台 Hyper-V 客户机的完整记录](report-0.11.0.json)包含开机时间、轮询时间和两版文档的 SHA-256。每台客户机都由开机事件 118 触发，运行账户均为 LocalService（`S-1-5-19`）。
+
+| 客户机 | 进程 PID | 轮询次数 | 首轮至末轮间隔（秒） | 重新生成 PDF 和 Word（次） | 复用两份文档（次） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Windows 10，19045](https://github.com/zw8388527-ml/QuillTrace/actions/runs/50468293789/job/155723292686) | 4652 | 13 | 1801.13 | 1 | 12 |
+| [Windows 11，26300](https://github.com/zw8388527-ml/QuillTrace/actions/runs/50468293789/job/155723292523) | 4540 | 13 | 1802.15 | 1 | 12 |
+| [Windows Server 2022](https://github.com/zw8388527-ml/QuillTrace/actions/runs/50468293776/job/155723292560) | 4288 | 2 | 30.08 | 1 | 1 |
+
+客户端完成首次桌面初始化后关闭自动登录。重启后无人登录，连续 30 分钟核对同一进程的轮询。Server 采用两轮短测。首轮更新后，两种文档均回读到 2026 年的样例文献。后续各轮书目没有变化，程序复用同一份 PDF 和 Word。
+
+## 0.10.1 的 Windows 10 和 Windows 11 记录
 
 2026 年 12 月 19 日，[两台客户端的重启和连续运行测试](https://github.com/zw8388527-ml/QuillTrace/actions/runs/50437728213)与 [Windows x64 回归](https://github.com/zw8388527-ml/QuillTrace/actions/runs/50440040187/job/155633851588)均通过。客户端使用签名版 0.10.1，运行数据见[客户端验证记录](report-clients-0.10.1.json)。
 
@@ -21,7 +33,7 @@
 4. 测试要求 13 轮都成功。每次等待 150 秒，第一轮和第十三轮完成时间至少相隔 1800 秒。检查器在 12 个等待期内逐次确认同一运行标识、进程 ID、进程所有者 SID 与任务运行状态。任何一次失败、漏轮、替换进程、异常间隔或额外重启都会使测试失败。
 5. 两份作业摘要和 `boot-report-Windows10`、`boot-report-Windows11` 产物提供每轮相对完成时间、开始和结束事件、文档摘要与复用次数。产物仅含 JSON，保留 14 天。控制器退出时清理临时虚拟机、内部交换机、NAT、虚拟磁盘和安装介质。
 
-## Windows Server 2022
+## 0.10.1 的 Windows Server 2022 记录
 
 [0.10.1 签名程序的实测报告](report-0.10.1.json)对应 [Windows Server 2022 作业](https://github.com/zw8388527-ml/QuillTrace/actions/runs/50251296169/job/154987043732)。同一台 Hyper-V 客户机在登记任务之后重启。任务计划程序记录了开机触发事件 118，LocalService（`S-1-5-19`）运行两轮后正常退出。
 
