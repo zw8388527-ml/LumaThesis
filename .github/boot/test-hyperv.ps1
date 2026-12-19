@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 #Requires -RunAsAdministrator
-# Windows PowerShell on a disposable GitHub-hosted runner. No network listener,
-# repository credentials or interactive sign-in is required in the guest.
+# Windows PowerShell on a disposable GitHub-hosted runner. Client setup signs
+# in once before task registration. The measured boot must run unattended.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][switch]$AcceptEvaluationTerms,
@@ -80,6 +80,35 @@ function Assert-GuestEdition {
     }
     if ($build -ne $image.Build) { throw "Expected $Target build $($image.Build), observed $build" }
 }
+function Complete-ClientSetup {
+    Show-Phase 'Complete the first offline desktop sign-in and disable automatic sign-in before task registration'
+    Invoke-Command -Session $session -ArgumentList $disk.ComputerName,$disk.Username -ErrorAction Stop -ScriptBlock {
+        param($machine,$user)
+        $ErrorActionPreference = 'Stop'
+        if ($env:COMPUTERNAME -ne $machine -or $user -ne 'QtTester') { throw 'Unexpected desktop' }
+        $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+        $until = [datetime]::UtcNow.AddMinutes(7)
+        do {
+            $console = (Get-CimInstance Win32_ComputerSystem).UserName
+            $shell = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object SessionId -gt 0)
+            if ($console -eq "$machine\$user" -and $shell.Count -gt 0) { break }
+            if ([datetime]::UtcNow -ge $until) { throw 'The first client desktop did not initialize' }
+            Write-Host 'Waiting for the initial local desktop'
+            Start-Sleep -Seconds 15
+        } while ($true)
+        $null = New-ItemProperty -Path $winlogon -Name AutoAdminLogon -Value '0' -PropertyType String -Force
+        $null = New-ItemProperty -Path $winlogon -Name AutoLogonCount -Value 0 -PropertyType DWord -Force
+        if ((Get-Item $winlogon).GetValueNames() -contains 'DefaultPassword') {
+            Remove-ItemProperty $winlogon -Name DefaultPassword
+        }
+        $policy = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+        $null = New-ItemProperty -Path $policy -Name DisableAutomaticRestartSignOn -Value 1 -PropertyType DWord -Force
+        if ((Get-Item $winlogon).GetValueNames() -contains 'DefaultPassword' -or
+            (Get-ItemPropertyValue $winlogon AutoAdminLogon) -ne '0' -or
+            (Get-ItemPropertyValue $winlogon AutoLogonCount) -ne 0) { throw 'Automatic logon still configured' }
+        Write-Host 'First desktop initialized. Automatic logon disabled for the measured boot.'
+    }
+}
 function Invoke-GuestTest([string]$Mode) {
     Invoke-Command -Session $session -ArgumentList $Mode,$payload,$Target -ErrorAction Stop -ScriptBlock {
         param($phase,$root,$edition)
@@ -132,6 +161,8 @@ function Invoke-GuestTest([string]$Mode) {
                     }
                 }
                 Write-Host $info
+                if ($phase -eq 'Check' -and $elapsed.Elapsed.TotalSeconds -ge 360 -and
+                    -not [IO.File]::Exists($path)) { throw 'No watcher status within six minutes of reconnecting' }
             }
             Write-Host $stdout.Result
             if ($stderr.Result) { Write-Host $stderr.Result }
@@ -170,6 +201,7 @@ try {
     Start-VM -VM $vm
     Show-Phase 'Wait for unattended setup and PowerShell Direct'
     $session = Connect-Guest 0
+    if ($client) { Complete-ClientSetup }
     $before = Invoke-Command -Session $session -ArgumentList $client -ErrorAction Stop -ScriptBlock {
         param($desktop)
         if ($desktop) {
@@ -214,7 +246,7 @@ try {
         -not $r.generated -or -not $r.reused -or $r.before_year -ne 2025 -or $r.after_year -ne 2026 -or
         $r.biber_version -ne '2.17' -or $r.poll_interval_seconds -lt 29 -or
         $r.exe_sha256 -ne (Get-FileHash "$payload\quilltrace.exe").Hash) { throw 'Unexpected boot report' }
-    if ($client -and ($r.os_build -ne $image.Build -or $r.soak_seconds -lt 1800 -or
+    if ($client -and (-not $r.unattended_boot -or $r.os_build -ne $image.Build -or $r.soak_seconds -lt 1800 -or
         $r.watch_seconds -ne 150 -or $r.reuses -ne 12)) { throw 'Unexpected stability report' }
     Write-Host $raw
     [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'boot-report.json'),$raw)

@@ -20,12 +20,28 @@ if ((Get-FileHash -LiteralPath $exe).Hash -ne $digest -or (Test-Path -LiteralPat
 }
 $client = $env:QT_BOOT_TARGET -in 'Windows10','Windows11'
 $cycles = if ($client) { 13 } else { 2 }
+function Assert-UnattendedBoot {
+    if ((Get-CimInstance Win32_ComputerSystem).UserName -or (Get-Process explorer -ErrorAction SilentlyContinue)) {
+        throw 'Unexpected desktop during the measured reboot'
+    }
+    $log = 'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational'
+    if (-not (Get-WinEvent -ListLog $log).IsEnabled) { throw 'Desktop session log disabled' }
+    $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+    $filter = @{ LogName=$log; Id=22; StartTime=$boot }
+    try {
+        if (Get-WinEvent -FilterHashtable $filter -MaxEvents 1 -ErrorAction Stop) {
+            throw 'A desktop shell was started after reboot'
+        }
+    } catch {
+        if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw }
+    }
+}
 if ($Mode -eq 'Prepare') {
     if (Test-Path -LiteralPath $idFile) { throw 'A test was already staged.' }
     $sys = [Environment]::SystemDirectory
     & (Join-Path $sys 'icacls.exe') $PSScriptRoot /grant '*S-1-5-19:(OI)(CI)RX' | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Cannot grant LocalService read and execute access.' }
-    & (Join-Path $sys 'wevtutil.exe') sl Microsoft-Windows-TaskScheduler/Operational /e:true
+    & (Join-Path $sys 'wevtutil.exe') sl Microsoft-Windows-TaskScheduler/Operational /e:true /ms:67108864
     if ($LASTEXITCODE -ne 0) { throw 'Cannot enable task history.' }
 
     # Exercise the guest's own DNS, IPv4 routing and TLS trust before staging.
@@ -52,6 +68,7 @@ if ($Mode -eq 'Prepare') {
     [IO.File]::WriteAllText($idFile, $id)
 } else {
     $id = [IO.File]::ReadAllText($idFile)
+    if ($client) { Assert-UnattendedBoot }
     $timeout = if ($client) { 3300 } else { 600 }
     $json = & $script -Mode Check -TestId $id -TimeoutSeconds $timeout
     $report = $json | ConvertFrom-Json
@@ -64,6 +81,8 @@ if ($Mode -eq 'Prepare') {
         throw 'Invalid boot or document result.'
     }
     if ($client) {
+        Assert-UnattendedBoot
+        $report | Add-Member -NotePropertyName unattended_boot -NotePropertyValue $true
         $os = Get-CimInstance Win32_OperatingSystem
         $report | Add-Member -NotePropertyName os_build -NotePropertyValue ([int]$os.BuildNumber)
         $report | Add-Member -NotePropertyName os_caption -NotePropertyValue $os.Caption

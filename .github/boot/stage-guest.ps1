@@ -141,12 +141,28 @@ function Write-QtAnswerFile([string]$WindowsDir) {
         [Runtime.InteropServices.Marshal]::ZeroFreeGlobalAllocUnicode($ptr)
         [Array]::Clear($buffer, 0, $buffer.Length)
     }
-    # On Windows clients the built-in Administrator is disabled. Create a
-    # single temporary local admin for PowerShell Direct, with no auto-logon.
+    # Complete the first desktop initialization only on disposable clients.
+    # LogonCount=1 alone can allow a second sign-in. Reset it at first logon
+    # and independently disable automatic sign-in before arming the test.
+    $desktopSetup = ''
     $account = "<AdministratorPassword><Value>$encoded</Value><PlainText>false</PlainText></AdministratorPassword>"
     $hideLocal = '<HideLocalAccountScreen>true</HideLocalAccountScreen>'
     if ($client) {
         $hideLocal = ''
+        $desktopSetup = @"
+      <AutoLogon>
+        <Password><Value>$encoded</Value><PlainText>false</PlainText></Password>
+        <Enabled>true</Enabled>
+        <LogonCount>1</LogonCount>
+        <Username>$username</Username>
+      </AutoLogon>
+      <FirstLogonCommands>
+        <SynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <CommandLine>reg.exe add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" /v AutoLogonCount /t REG_DWORD /d 0 /f</CommandLine>
+        </SynchronousCommand>
+      </FirstLogonCommands>
+"@
         $account = @"
         <LocalAccounts>
           <LocalAccount wcm:action="add">
@@ -184,6 +200,7 @@ function Write-QtAnswerFile([string]$WindowsDir) {
       <UserAccounts>
         $account
       </UserAccounts>
+      $desktopSetup
     </component>
   </settings>
 </unattend>
