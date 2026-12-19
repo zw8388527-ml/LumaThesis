@@ -2,7 +2,7 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-Prepare a fresh, disposable Gen2 boot disk for a Windows Server 2022 test VM.
+Prepare a fresh, disposable Gen2 boot disk for an evaluation VM.
 .DESCRIPTION
 Use the English Microsoft evaluation ISO only after accepting the terms.
 The workflow pins its digest and supplies a fresh offline test payload.
@@ -21,12 +21,15 @@ param(
     [Parameter(Mandatory)][string]$Root,
     [Parameter(Mandatory)][Security.SecureString]$AdministratorPassword,
     [Parameter(Mandatory)][switch]$AcceptEvaluationTerms,
+    [ValidateSet('Server2022','Windows10','Windows11')][string]$Target = 'Server2022',
     [Parameter(Mandatory)][string]$Payload
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$ImageIndex = 2 # Standard Evaluation with Desktop Experience
+$client = $Target -ne 'Server2022'
+$ImageIndex = if ($client) { 1 } else { 2 } # Server Standard with Desktop Experience
+$username = if ($client) { 'QtTester' } else { 'Administrator' }
 if (-not $AcceptEvaluationTerms) { throw 'Explicit authorization of the Microsoft evaluation terms is required.' }
 if (-not [Environment]::Is64BitProcess -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
     throw 'Requires native x64 Windows PowerShell or PowerShell 7.'
@@ -71,7 +74,7 @@ if ((Get-DiskImage -ImagePath $iso.FullName).Attached) { throw 'Use a separate, 
 $Root = (New-Item -Path $Root -ItemType Directory).FullName
 $vhdPath = Join-Path $Root 'guest.vhdx'
 $guestName = 'QT-' + [guid]::NewGuid().ToString('N').Substring(0,10)
-$size = 48GB
+$size = if ($client) { 80GB } else { 48GB }
 $mountedIso = $false
 $mountedVhd = $false
 
@@ -125,7 +128,8 @@ function Get-QtGuestVolumePath($Partition) {
 function Write-QtAnswerFile([string]$WindowsDir) {
     # Windows SIM's hidden-value format is reversible. The only copy on disk
     # is inside this disposable guest, never in the source tree or a host file.
-    $suffix = [Text.Encoding]::Unicode.GetBytes('AdministratorPassword')
+    $field = if ($client) { 'Password' } else { 'AdministratorPassword' }
+    $suffix = [Text.Encoding]::Unicode.GetBytes($field)
     $count = 2 * $AdministratorPassword.Length
     $buffer = [byte[]]::new($count + $suffix.Length)
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToGlobalAllocUnicode($AdministratorPassword)
@@ -137,9 +141,41 @@ function Write-QtAnswerFile([string]$WindowsDir) {
         [Runtime.InteropServices.Marshal]::ZeroFreeGlobalAllocUnicode($ptr)
         [Array]::Clear($buffer, 0, $buffer.Length)
     }
+    # Complete the first desktop initialization only on disposable clients.
+    # LogonCount=1 alone can allow a second sign-in. Reset it at first logon
+    # and independently disable automatic sign-in before arming the test.
+    $desktopSetup = ''
+    $account = "<AdministratorPassword><Value>$encoded</Value><PlainText>false</PlainText></AdministratorPassword>"
+    $hideLocal = '<HideLocalAccountScreen>true</HideLocalAccountScreen>'
+    if ($client) {
+        $hideLocal = ''
+        $desktopSetup = @"
+      <AutoLogon>
+        <Password><Value>$encoded</Value><PlainText>false</PlainText></Password>
+        <Enabled>true</Enabled>
+        <LogonCount>1</LogonCount>
+        <Username>$username</Username>
+      </AutoLogon>
+      <FirstLogonCommands>
+        <SynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <CommandLine>reg.exe add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" /v AutoLogonCount /t REG_DWORD /d 0 /f</CommandLine>
+        </SynchronousCommand>
+      </FirstLogonCommands>
+"@
+        $account = @"
+        <LocalAccounts>
+          <LocalAccount wcm:action="add">
+            <Name>$username</Name>
+            <Group>Administrators</Group>
+            <Password><Value>$encoded</Value><PlainText>false</PlainText></Password>
+          </LocalAccount>
+        </LocalAccounts>
+"@
+    }
     $answer = @"
 <?xml version="1.0" encoding="utf-8"?>
-<unattend xmlns="urn:schemas-microsoft-com:unattend">
+<unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
   <settings pass="specialize">
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <ComputerName>$guestName</ComputerName>
@@ -156,14 +192,15 @@ function Write-QtAnswerFile([string]$WindowsDir) {
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <OOBE>
         <HideEULAPage>true</HideEULAPage>
-        <HideLocalAccountScreen>true</HideLocalAccountScreen>
+        $hideLocal
         <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
         <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
         <ProtectYourPC>3</ProtectYourPC>
       </OOBE>
       <UserAccounts>
-        <AdministratorPassword><Value>$encoded</Value><PlainText>false</PlainText></AdministratorPassword>
+        $account
       </UserAccounts>
+      $desktopSetup
     </component>
   </settings>
 </unattend>
@@ -181,11 +218,18 @@ try {
     $wim = [string]$dvd[0].DriveLetter + ':\sources\install.wim'
     $info = Get-WindowsImage -ImagePath $wim -Index $ImageIndex
     Write-Host "Image $($info.ImageName), $($info.EditionId), $($info.Version)"
-    if ($info.EditionId -ne 'ServerStandardEval' -or $info.ImageName -notmatch '2022' -or
+    if ($client) {
+        # WIMs can report the servicing baseline. Check the running build
+        # independently before registration and after the restart.
+        $family = if ($Target -eq 'Windows10') { 'Windows 10' } else { 'Windows 11' }
+        if ($info.EditionId -ne 'EnterpriseEval' -or $info.ImageName -notlike "$family*") {
+            throw "Expected $family Enterprise Evaluation"
+        }
+    } elseif ($info.EditionId -ne 'ServerStandardEval' -or $info.ImageName -notmatch '2022' -or
         [version]$info.Version -lt [version]'10.0.20348.0' -or ([version]$info.Version).Build -ne 20348) {
         throw 'Expected a Windows Server 2022 Standard Evaluation install.wim.'
     }
-    Write-Host "Applying $($info.ImageName) to a disposable 48 GiB boot disk."
+    Write-Host "Applying $($info.ImageName) to a disposable $($size / 1GB) GiB boot disk."
     $priorDisks = @(Get-Disk | ForEach-Object { $_.Number })
     $null = New-VHD -Path $vhdPath -SizeBytes $size -Dynamic
     $newVhd = Mount-VHD -Path $vhdPath -Passthru -NoDriveLetter
@@ -207,7 +251,9 @@ try {
     $apply = Get-QtGuestVolumePath $windows
     $null = Get-QtGuestVolumePath $efi
     Write-Host 'Applying the verified evaluation image.'
-    & $dism /English /Quiet /Apply-Image "/ImageFile:$wim" "/Index:$ImageIndex" "/ApplyDir:$apply" /CheckIntegrity | Out-Host
+    $options = @()
+    if ($client -and $volume.AvailableFreeSpace -lt 40GB) { $options += '/Compact' }
+    & $dism /English /Quiet /Apply-Image "/ImageFile:$wim" "/Index:$ImageIndex" "/ApplyDir:$apply" /CheckIntegrity @options | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "DISM image application failed ($LASTEXITCODE)." }
     $windowsDir = Join-Path (Get-QtGuestVolumePath $windows) 'Windows'
     $esp = Get-QtGuestVolumePath $efi
@@ -235,11 +281,16 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Creating the guest BCD failed ($LASTEXITCODE)" }
     $esp = Get-QtGuestVolumePath $efi
     $source = Join-Path $windowsDir 'Boot\EFI\bootmgfw.efi'
-    $digest = (Get-FileHash -LiteralPath $source).Hash
+    # Accept the legacy and Windows UEFI CA 2023 boot managers only from
+    # this verified image. BCDBoot may select the newer one on recent hosts.
+    $digests = @((Get-FileHash -LiteralPath $source).Hash)
+    $ex = Join-Path $windowsDir 'Boot\EFI_EX\bootmgfw_EX.efi'
+    if ([IO.File]::Exists($ex)) { $digests += (Get-FileHash -LiteralPath $ex).Hash }
     foreach ($file in 'EFI\Microsoft\Boot\bootmgfw.efi','EFI\Boot\bootx64.efi') {
         $path = Join-Path $esp $file
         if (-not [IO.File]::Exists($path)) { [IO.File]::Copy($source, $path) }
-        if ((Get-FileHash -LiteralPath $path).Hash -ne $digest) { throw "Unexpected guest boot file $file" }
+        if ((Get-FileHash -LiteralPath $path).Hash -notin $digests) { throw "Unexpected guest boot file $file" }
+        $source = $path
     }
     if (-not [IO.File]::Exists((Join-Path $bootDir 'BCD'))) { throw 'Missing guest UEFI store' }
     Write-Host 'Copying the isolated tools, cached TeX resources and signed test program.'
@@ -259,5 +310,5 @@ try {
 }
 [pscustomobject]@{
     VhdPath=$vhdPath; Root=$Root; ImageIndex=$ImageIndex; ComputerName=$guestName
-    Username='Administrator'
+    Username=$username
 }

@@ -11,7 +11,7 @@ if ($errors) { throw ($errors | Out-String) }
 $ast.FindAll({
     param($node)
     $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
-        $node.Name -in 'Assert-QtNewBoot','Test-QtTaskHistory'
+        $node.Name -in 'Assert-QtNewBoot','Test-QtTaskHistory','Test-QtFollowUp','Assert-QtReuse','Assert-QtProgress'
 }, $true) | ForEach-Object { . ([scriptblock]::Create($_.Extent.Text)) }
 
 $boot = [datetime]::new(2026,1,2,0,0,0,[DateTimeKind]::Utc)
@@ -80,3 +80,82 @@ foreach ($corrupt in @(
     Assert-Rejected { Test-QtTaskHistory $rows $name $exe $boot $state $true ([guid]::Empty) }
 }
 Write-Host 'Task Scheduler fixtures passed for boot, manual launch, stale runs and invalid histories.'
+
+function New-QtPollFixture([int]$Count, [int]$Seconds) {
+    $history = foreach ($i in 1..$Count) {
+        $build = @{
+            revision='new'; directory='qt-build-test'; pdf='file.pdf'; docx='file.docx'; receipt='runtime.json'
+            pdf_sha256='pdf-hash'; docx_sha256='word-hash'; receipt_sha256='report-hash'
+            status=if ($i -eq 1) { 'generated' } else { 'reused' }
+        }
+        @{
+            revision='new'; previous_revision=if ($i -eq 1) { 'old' } else { 'new' }
+            status=if ($i -eq 1) { 'updated' } else { 'unchanged' }
+            build=$build
+            watch=@{
+                cycle=$i; consecutive_failures=0; finished_at=$boot.AddSeconds($Seconds*($i-1)+90)
+                next_in_seconds=if ($i -lt $Count) { $Seconds } else { $null }
+            }
+        }
+    }
+    $data = @{
+        mode='follow'; running=$false; state='completed'; cycle=$Count; cycles=$Count
+        run_id=[guid]::NewGuid(); pid=727; started_at=$boot.AddSeconds(32)
+        startup=@{scope='boot';account='S-1-5-19'}
+        history=$history; last=$history[-1]; watch_seconds=$Seconds
+    }
+    $data | ConvertTo-Json -Depth 6 | ConvertFrom-Json
+}
+
+$short = New-QtPollFixture 2 30
+if ((Test-QtFollowUp $short).poll_interval_seconds -ne 30) { throw 'Invalid short interval' }
+Assert-QtReuse $short
+Assert-Rejected { Test-QtFollowUp $short $true }
+$long = New-QtPollFixture 13 150
+$timing = Test-QtFollowUp $long $true
+if ($timing.soak_seconds -ne 1800 -or $timing.poll_elapsed_seconds.Count -ne 13 -or
+    $timing.poll_interval_seconds -ne 150) { throw 'Missing soak timing' }
+Assert-QtReuse $long
+foreach ($bad in @(
+    { $run.history[5].watch.cycle = 5 },
+    { $run.history[2].watch.next_in_seconds = 60 },
+    { $run.history[7].watch.consecutive_failures = 1 },
+    { $run.history[-1].watch.next_in_seconds = 150 },
+    { $run.history[-1].watch.finished_at = $boot.AddSeconds(1889.9) },
+    { $run.history[-1].watch.finished_at = $boot.AddSeconds(1980) },
+    { $run.history[5].revision = 'changed' },
+    { $run.history[3].status = 'error' },
+    { $run.history[8].build.status = 'generated' },
+    { $run.history[4].build.docx_sha256 = 'changed' },
+    { $run.last.build.receipt_sha256 = 'changed' },
+    { $run.history = $run.history[1..12] }
+)) {
+    $run = New-QtPollFixture 13 150
+    & $bad
+    Assert-Rejected { Test-QtFollowUp $run $true; Assert-QtReuse $run }
+}
+$sample = @{count_seen=0}
+Assert-QtProgress @{state='inactive'} $sample
+$active = $long | ConvertTo-Json -Depth 6 | ConvertFrom-Json
+$active.running = $true
+$active.state = 'waiting'
+foreach ($i in 1..12) {
+    $active.cycle = $i
+    $active.last = $active.history[$i-1]
+    Assert-QtProgress $active $sample
+    Assert-QtProgress $active $sample
+    if ($i -eq 1) {
+        Assert-Rejected { Assert-QtProgress $long $sample }
+        foreach ($bad in @(
+            { $run.pid++ }, { $run.run_id = [guid]::NewGuid() },
+            { $run.running = $false }, { $run.startup.account = 'S-1-5-18' },
+            { $run.cycle = 3; $run.last = $run.history[2] }
+        )) {
+            $run = $active | ConvertTo-Json -Depth 6 | ConvertFrom-Json
+            & $bad
+            Assert-Rejected { Assert-QtProgress $run $sample }
+        }
+    }
+}
+Assert-QtProgress $long $sample
+Write-Host 'Watcher fixtures passed for two cycles, 30-minute continuity, changed workers and document reuse.'

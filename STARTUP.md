@@ -110,6 +110,8 @@ $tools = @('C:\Tools\TeX', 'C:\Tools\Pandoc', 'C:\Tools\Poppler\bin')
 .\scripts\biber-reboot.ps1 -Mode Prepare -Exe $exe -ToolPath $tools -TectonicCache 'C:\Tools\TeXCache' -AllowNetwork -AllowEngine
 ~~~
 
+如果要做 30 分钟连续运行测试，在上述 `Prepare` 命令末尾追加 `-Soak30Minutes`。这会登记 13 轮检查，每轮结束后等待 150 秒。默认仍为两轮短测。全新部署的 Windows 客户机应先完成首次桌面初始化。在两台尚未完成首次桌面登录的评估机上，我们观察到开机任务停在排队状态（事件 325），没有生成监听记录。
+
 3. 保存输出的 32 位测试 ID。正常重启测试机，不手动运行计划任务。重启后用管理员 PowerShell 在相同源码目录执行下列命令。检查阶段不会启动任务。脚本要求开机时间晚于登记时间，且[任务计划程序事件](https://dahall.github.io/TaskScheduler/html/T_Microsoft_Win32_TaskScheduler_StandardTaskEventId.htm)中的开机触发（118）、任务启动（100）、程序开始与结束（200、201）和任务结束（102）具有相同的实例 ID。手动启动（110）、登录触发、实例混用和重复启动都无法通过开机检查。
 
 ~~~powershell
@@ -117,7 +119,9 @@ $id = '替换为测试 ID'
 .\scripts\biber-reboot.ps1 -Mode Check -TestId $id
 ~~~
 
-4. 检查器会核对 LocalService 身份、任务时间与退出码、两轮更新及复用记录、文件摘要、PDF 和 Word 中的 2026 年文献。需要保留报告时，先复制生成目录。运行下列命令清除该 ID 的测试任务和测试目录，含缓存、报告与样稿。若任务仍在写入，请等待结束再清理。
+连续运行测试请在首轮等待结束前启动 `Check`，让它一直运行到任务完成。检查器每 10 秒采样一次，核对每个等待期内的进程所有者、PID 和运行标识。漏掉等待期会导致验证失败。它自动读取准备阶段的测试模式，长测默认超时为 55 分钟。要验证无人登录的开机行为，可通过 Hyper-V 的 PowerShell Direct 在客户机外发起检查。
+
+4. 检查器会核对 LocalService 身份、任务时间与退出码、各轮更新及复用记录、文件摘要、PDF 和 Word 中的 2026 年文献。需要保留报告时，先复制生成目录。运行下列命令清除该 ID 的测试任务和测试目录，含缓存、报告与样稿。若任务仍在写入，请等待结束再清理。
 
 ~~~powershell
 .\scripts\biber-reboot.ps1 -Mode Cleanup -TestId $id
@@ -140,3 +144,5 @@ wevtutil.exe sl Microsoft-Windows-TaskScheduler/Operational /e:false
 在 Actions 运行摘要中可查看两份程序的任务实例、前后文件摘要和轮询间隔。详细日志在 `Exercise the Windows plugin, Web and MCP` 步骤。常规测试会临时启用历史记录，验证手动启动事件 110 和任务实例，并在结束后清理任务、工作目录及恢复原有日志开关。脚本 `tests/biber_boot_events.ps1` 单独检查错误触发类型、旧记录和混合实例等异常情况。
 
 GitHub 为每个[标准 Windows 作业](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners)分配新的虚拟机。重新运行作业不能证明原系统发生过重启。只有同一台 Windows 在 `Prepare` 后重启并通过 `Check` 才能确认开机触发。
+
+[Hyper-V 重启验证说明](.github/boot/README.md)列出 Windows 10、Windows 11 和 Windows Server 2022 的独立工作流、评估版许可确认方式与报告字段。客户端以第一轮和第十三轮完成时间之差计算连续运行时长，不计入系统安装、重启、任务排队和首次排版的耗时。

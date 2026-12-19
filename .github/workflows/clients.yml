@@ -1,0 +1,60 @@
+name: Windows client boot and stability
+on:
+  workflow_dispatch:
+    inputs:
+      accept_evaluation_terms:
+        description: 'I accept the Windows 10 and Windows 11 Enterprise evaluation terms for these disposable VMs'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  boot:
+    if: github.repository == 'zw8388527-ml/QuillTrace' && github.ref == 'refs/heads/main' && inputs.accept_evaluation_terms
+    name: ${{ matrix.target }} reboot and 30-minute stability
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Windows10
+            runner: windows-2022
+          - target: Windows11
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      QT_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check boot events and continuity fixtures
+        shell: pwsh
+        run: ./tests/biber_boot_events.ps1
+      - name: Download Microsoft Enterprise Evaluation media
+        shell: pwsh
+        run: |
+          $image = (Import-PowerShellDataFile ./.github/boot/clients.psd1)[$env:QT_TARGET]
+          $iso = Join-Path $env:RUNNER_TEMP 'server-eval.iso'
+          curl.exe --fail --silent --show-error --location --proto '=https' --retry 2 --connect-timeout 20 --max-time 1200 --output $iso $image.Url
+          if ($LASTEXITCODE -ne 0 -or (Get-Item $iso).Length -ne $image.Bytes) { throw 'Incomplete evaluation download' }
+      - name: Verify signed package and prepare rendering tools
+        shell: pwsh
+        run: ./.github/boot/prepare-tools.ps1 -Root 'C:\Program Files\QTBootTools'
+      - name: Verify the guest reboot and all 13 bibliography checks
+        shell: powershell
+        env:
+          QT_RUNNER_KIND: ${{ runner.environment }}
+        run: |
+          ./.github/boot/test-hyperv.ps1 -Target $env:QT_TARGET -AcceptEvaluationTerms
+          exit 0
+      - name: Publish verified JSON only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: boot-report-${{ matrix.target }}
+          path: ${{ runner.temp }}/boot-report.json
+          if-no-files-found: error
+          retention-days: 14

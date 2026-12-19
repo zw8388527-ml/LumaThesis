@@ -1,0 +1,54 @@
+{
+  "source": "GitHub Actions job conclusions and live boot log excerpts. The generated per-guest JSON artifacts contain the exact measurements.",
+  "signed_version": "0.10.1",
+  "executable_sha256": "7c791c12d3bc6b9596e3b061761a07b6d02d435f558614bcd25059d4ff0a74f9",
+  "windows_x64": {
+    "job": "https://github.com/zw8388527-ml/QuillTrace/actions/runs/50440040187/job/155633851588",
+    "tested_commit": "9f23718d9f86fca61323e1c09c8ca1c8fa7fd79e",
+    "job_completed_utc": "2026-12-19T04:06:59Z",
+    "steps_passed": 9
+  },
+  "clients": [
+    {
+      "job": "https://github.com/zw8388527-ml/QuillTrace/actions/runs/50437728213/job/155626319718",
+      "tested_commit": "cd57bb62e031cfda78551881d5120998a0e5ff33",
+      "job_completed_utc": "2026-12-19T04:13:42Z",
+      "steps_passed": 9,
+      "guest": "Microsoft Windows 10 Enterprise Evaluation",
+      "build": 19045,
+      "previous_boot_utc": "2026-12-19T03:39:18.239516Z",
+      "boot_utc": "2026-12-19T03:41:59.198038Z",
+      "observed_pid": 4500,
+      "observed_trigger_event": 118,
+      "artifact": "boot-report-Windows10"
+    },
+    {
+      "job": "https://github.com/zw8388527-ml/QuillTrace/actions/runs/50437728213/job/155626319466",
+      "tested_commit": "cd57bb62e031cfda78551881d5120998a0e5ff33",
+      "job_completed_utc": "2026-12-19T04:14:02Z",
+      "steps_passed": 9,
+      "guest": "Microsoft Windows 11 Enterprise Evaluation",
+      "build": 26300,
+      "previous_boot_utc": "2026-12-19T03:38:34.780890Z",
+      "boot_utc": "2026-12-19T03:42:08.980238Z",
+      "observed_pid": 5500,
+      "observed_trigger_event": 118,
+      "artifact": "boot-report-Windows11"
+    }
+  ],
+  "required_assertions_per_guest": {
+    "unattended_boot": true,
+    "account": "S-1-5-19",
+    "minimum_poll_span_seconds": 1800,
+    "poll_wait_seconds": 150,
+    "cycles": 13,
+    "before_year": 2025,
+    "after_year": 2026,
+    "generated": [
+      "PDF",
+      "DOCX"
+    ],
+    "unchanged_reuses": 12,
+    "result": 0
+  }
+}

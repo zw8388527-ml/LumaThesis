@@ -18,12 +18,30 @@ $digest = '7c791c12d3bc6b9596e3b061761a07b6d02d435f558614bcd25059d4ff0a74f9'
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $digest -or (Test-Path -LiteralPath $reportFile)) {
     throw 'Unexpected executable or previous report.'
 }
+$client = $env:QT_BOOT_TARGET -in 'Windows10','Windows11'
+$cycles = if ($client) { 13 } else { 2 }
+function Assert-UnattendedBoot {
+    if ((Get-CimInstance Win32_ComputerSystem).UserName -or (Get-Process explorer -ErrorAction SilentlyContinue)) {
+        throw 'Unexpected desktop during the measured reboot'
+    }
+    $log = 'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational'
+    if (-not (Get-WinEvent -ListLog $log).IsEnabled) { throw 'Desktop session log disabled' }
+    $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+    $filter = @{ LogName=$log; Id=22; StartTime=$boot }
+    try {
+        if (Get-WinEvent -FilterHashtable $filter -MaxEvents 1 -ErrorAction Stop) {
+            throw 'A desktop shell was started after reboot'
+        }
+    } catch {
+        if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw }
+    }
+}
 if ($Mode -eq 'Prepare') {
     if (Test-Path -LiteralPath $idFile) { throw 'A test was already staged.' }
     $sys = [Environment]::SystemDirectory
     & (Join-Path $sys 'icacls.exe') $PSScriptRoot /grant '*S-1-5-19:(OI)(CI)RX' | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Cannot grant LocalService read and execute access.' }
-    & (Join-Path $sys 'wevtutil.exe') sl Microsoft-Windows-TaskScheduler/Operational /e:true
+    & (Join-Path $sys 'wevtutil.exe') sl Microsoft-Windows-TaskScheduler/Operational /e:true /ms:67108864
     if ($LASTEXITCODE -ne 0) { throw 'Cannot enable task history.' }
 
     # Exercise the guest's own DNS, IPv4 routing and TLS trust before staging.
@@ -45,20 +63,30 @@ if ($Mode -eq 'Prepare') {
     }
     Write-Host 'Guest DNS, HTTPS and bibliography digest verified.'
     $options = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'options.json') -Raw | ConvertFrom-Json -AsHashtable
-    $id = & $script -Mode Prepare -Exe $exe -AllowNetwork -PassThru @options
+    $id = & $script -Mode Prepare -Exe $exe -AllowNetwork -PassThru -Soak30Minutes:$client @options
     if ($id -isnot [string] -or $id -cnotmatch '\A[0-9a-f]{32}\z') { throw 'Invalid preparation ID.' }
     [IO.File]::WriteAllText($idFile, $id)
 } else {
     $id = [IO.File]::ReadAllText($idFile)
-    $json = & $script -Mode Check -TestId $id -TimeoutSeconds 600
+    if ($client) { Assert-UnattendedBoot }
+    $timeout = if ($client) { 3300 } else { 600 }
+    $json = & $script -Mode Check -TestId $id -TimeoutSeconds $timeout
     $report = $json | ConvertFrom-Json
     if ($report.test -cne $id -or $report.exe_sha256 -ne $digest -or $report.mode -ne 'Check' -or
         $report.account -ne 'S-1-5-19' -or $report.task_trigger -ne 'boot' -or $report.trigger_event_id -ne 118 -or
-        $report.result -ne 0 -or $report.cycles -ne 2 -or $report.status -ne 'updated' -or
+        $report.result -ne 0 -or $report.cycles -ne $cycles -or $report.status -ne 'updated' -or
         $report.last_status -ne 'unchanged' -or -not $report.rebuilt -or -not $report.generated -or
         -not $report.reused -or $report.before_year -ne 2025 -or $report.after_year -ne 2026 -or
         $report.biber_version -ne '2.17') {
         throw 'Invalid boot or document result.'
+    }
+    if ($client) {
+        Assert-UnattendedBoot
+        $report | Add-Member -NotePropertyName unattended_boot -NotePropertyValue $true
+        $os = Get-CimInstance Win32_OperatingSystem
+        $report | Add-Member -NotePropertyName os_build -NotePropertyValue ([int]$os.BuildNumber)
+        $report | Add-Member -NotePropertyName os_caption -NotePropertyValue $os.Caption
+        $json = $report | ConvertTo-Json -Depth 6
     }
     & $script -Mode Cleanup -TestId $id
     [IO.File]::WriteAllText($reportFile, $json)
