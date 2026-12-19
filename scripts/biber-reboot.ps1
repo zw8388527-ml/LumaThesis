@@ -5,7 +5,8 @@
 Exercise a one-off LocalService task, or stage a real boot test on a disposable
 Windows host. This script never initiates a restart or changes task history settings.
 Prepare and Check require Task Scheduler history. Exercise can verify a manual
-launch with -CheckHistory. See STARTUP.md.
+launch with -CheckHistory. Prepare -Soak30Minutes schedules 13 polls 150 seconds
+apart. Start Check promptly after boot to observe every waiting period.
 #>
 [CmdletBinding()]
 param(
@@ -18,11 +19,13 @@ param(
     [switch]$AllowEngine,
     [switch]$CheckHistory,
     [switch]$PassThru,
-    [ValidateRange(10,1800)][int]$TimeoutSeconds = 600
+    [switch]$Soak30Minutes,
+    [ValidateRange(10,3600)][int]$TimeoutSeconds = 600
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'Requires Windows and the native Task Scheduler.' }
+if ($Soak30Minutes -and $Mode -ne 'Prepare') { throw 'Use -Soak30Minutes only with Prepare.' }
 $stage = $Mode -in 'Prepare','Exercise'
 if ($stage) {
     if (-not $Exe -or $TestId) { throw 'Provide -Exe and omit -TestId when staging a test.' }
@@ -125,22 +128,68 @@ function Get-QtTask {
 function Get-QtWatch {
     Invoke-Qt @('biber-watch','status','--output',$output)
 }
-function Test-QtFollowUp($State) {
-    if ($State.mode -ne 'follow' -or $State.running -or $State.state -ne 'completed' -or
-        $State.cycle -ne 2 -or $State.cycles -ne 2 -or $State.history.Count -ne 2) {
-        throw 'Expected two polls in a single completed follow-up run'
+function Assert-QtProgress($State, [hashtable]$Sample) {
+    # The Rust worker publishes its PID, start time and a random ID per run.
+    # Status additionally checks whether the corresponding lease is held.
+    if ($State.state -eq 'inactive' -and $Sample.count_seen -eq 0) { return }
+    if ($State.startup.account -ne 'S-1-5-19' -or $State.startup.scope -ne 'boot' -or
+        [guid]$State.run_id -eq [guid]::Empty -or $State.pid -le 0) { throw 'Invalid worker identity' }
+    if (-not $Sample.ContainsKey('run_id')) {
+        $Sample.run_id = $State.run_id
+        $Sample.pid = $State.pid
+        $Sample.started = $State.started_at
     }
-    $update, $poll = $State.history
+    if ($Sample.run_id -cne $State.run_id -or $Sample.pid -ne $State.pid -or
+        $Sample.started -ne $State.started_at) { throw 'The watcher was replaced during the test' }
+    if ($State.state -eq 'completed') {
+        if ($Sample.count_seen -ne 12) { throw 'Did not observe all 12 live waiting periods' }
+        return
+    }
+    if (-not $State.running -or $State.state -notin 'starting','checking','waiting') {
+        throw 'The watcher stopped during the test'
+    }
+    if ($State.state -ne 'waiting') { return }
+    if ($State.cycle -lt $Sample.count_seen -or $State.cycle -gt ($Sample.count_seen + 1) -or
+        $State.last.watch.cycle -ne $State.cycle -or $State.last.watch.consecutive_failures -ne 0) {
+        throw 'Missed, failed or out-of-order live poll'
+    }
+    $Sample.count_seen = $State.cycle
+}
+function Test-QtFollowUp($State, [bool]$Soak = $false) {
+    # Keep all polls inside the worker's bounded 16-entry history.
+    $cycles = if ($Soak) { 13 } else { 2 }
+    $seconds = if ($Soak) { 150 } else { 30 }
+    if ($State.mode -ne 'follow' -or $State.running -or $State.state -ne 'completed' -or
+        $State.cycle -ne $cycles -or $State.cycles -ne $cycles -or $State.history.Count -ne $cycles -or
+        $State.watch_seconds -ne $seconds) {
+        throw "Expected $cycles polls in a single completed follow-up run"
+    }
+    $update = $State.history[0]
     if ($update.status -ne 'updated' -or $update.previous_revision -eq $update.revision -or
-        $poll.status -ne 'unchanged' -or $poll.previous_revision -ne $update.revision -or
-        $poll.revision -ne $update.revision -or $State.last.revision -ne $poll.revision -or
-        $State.last.status -ne $poll.status) { throw 'Second poll did not retain the new revision' }
-    $interval = ([datetimeoffset]$poll.watch.finished_at - [datetimeoffset]$update.watch.finished_at).TotalSeconds
-    # Allow one second for wall-clock adjustments. The watcher waits on a monotonic clock.
-    if ($State.watch_seconds -ne 30 -or $update.watch.cycle -ne 1 -or $poll.watch.cycle -ne 2 -or
-        $update.watch.next_in_seconds -ne 30 -or $null -ne $poll.watch.next_in_seconds -or
-        $interval -lt 29) { throw 'Invalid polling schedule' }
-    return [math]::Round($interval, 2)
+        $State.last.revision -ne $update.revision -or $State.last.status -ne 'unchanged' -or
+        $State.last.watch.cycle -ne $cycles) { throw 'Unexpected initial or final revision' }
+    $firstTime = [datetimeoffset]$update.watch.finished_at
+    $previous = $firstTime
+    $elapsed = foreach ($i in 1..$cycles) {
+        $poll = $State.history[$i - 1]
+        $time = [datetimeoffset]$poll.watch.finished_at
+        if ($poll.watch.cycle -ne $i -or $poll.watch.consecutive_failures -ne 0 -or
+            ($i -lt $cycles -and $poll.watch.next_in_seconds -ne $seconds) -or
+            ($i -eq $cycles -and $null -ne $poll.watch.next_in_seconds)) { throw "Invalid schedule at poll $i" }
+        if ($i -gt 1) {
+            $gap = ($time - $previous).TotalSeconds
+            if ($gap -lt ($seconds - 1) -or ($Soak -and $gap -gt ($seconds + 60))) { throw "Invalid interval at poll $i" }
+            if ($poll.status -ne 'unchanged' -or $poll.previous_revision -ne $update.revision -or
+                $poll.revision -ne $update.revision) { throw "Poll $i did not retain the new revision" }
+        }
+        $previous = $time
+        [math]::Round(($time - $firstTime).TotalSeconds, 2)
+    }
+    if ($Soak -and ($previous - $firstTime).TotalSeconds -lt 1800) { throw 'Less than 30 minutes of polls' }
+    return @{
+        poll_interval_seconds=$elapsed[1]; watch_seconds=$seconds; poll_elapsed_seconds=$elapsed
+        soak_seconds=$elapsed[-1]; run_id=$State.run_id; pid=$State.pid
+    }
 }
 function Remove-QtTest {
     $task = Get-QtTask
@@ -241,8 +290,17 @@ function New-QtBaseline {
     return $base.build
 }
 
+function Assert-QtReuse($State) {
+    $build = $State.history[0].build
+    foreach ($entry in ($State.history[1..($State.history.Count-1)] + @($State.last))) {
+        if ($entry.build.status -ne 'reused') { throw 'A follow-up did not reuse the generated pair' }
+        foreach ($key in 'revision','directory','pdf','docx','receipt','pdf_sha256','docx_sha256','receipt_sha256') {
+            if ($entry.build.$key -cne $build.$key) { throw "Follow-up changed $key" }
+        }
+    }
+}
 function Test-QtRebuild($State) {
-    $first, $second = $State.history
+    $first = $State.history[0]
     $build = $first.build
     $base = $metadata.baseline
     if (-not $State.rebuild -or $build.status -ne 'generated' -or $build.revision -ne $first.revision -or
@@ -250,18 +308,14 @@ function Test-QtRebuild($State) {
         $base.pdf_sha256 -eq $build.pdf_sha256 -or $base.docx_sha256 -eq $build.docx_sha256) {
         throw 'Expected fresh PDF and Word documents for the new bibliography'
     }
-    foreach ($poll in $second.build, $State.last.build) {
-        if ($poll.status -ne 'reused') { throw 'Second cycle did not reuse the generated pair' }
-        foreach ($key in 'revision','directory','pdf','docx','receipt','pdf_sha256','docx_sha256','receipt_sha256') {
-            if ($poll.$key -cne $build.$key) { throw "Second cycle changed $key" }
-        }
-    }
+    Assert-QtReuse $State
     $null = Test-QtExports $base 2025 $metadata.prior $metadata.baselineTicks
     $version = Test-QtExports $build 2026 $metadata.updated ([datetimeoffset]$first.watch.finished_at).UtcTicks
     return @{
         baseline_pdf_sha256=$base.pdf_sha256; baseline_docx_sha256=$base.docx_sha256
         pdf_sha256=$build.pdf_sha256; docx_sha256=$build.docx_sha256; receipt_sha256=$build.receipt_sha256
-        biber_version=$version; generated=$true; reused=$true; before_year=2025; after_year=2026
+        biber_version=$version; generated=$true; reused=$true; reuses=($State.history.Count-1)
+        before_year=2025; after_year=2026
     }
 }
 
@@ -290,12 +344,13 @@ if ($stage) {
         $source = Join-Path $paper 'runtime.tex'
         [IO.File]::WriteAllText($source,$text)
         $import = Invoke-Qt @('biber-import',$source,'--output',$output,'--pins',$pins)
-        $options = @($source,'--pins',$pins,'--user','LocalService','--watch-seconds','30') + $taskArgs
-        $options += if ($AllowNetwork) { @('--cycles','2') } else { @('--cycles','1') }
+        $seconds = if ($Soak30Minutes) { '150' } else { '30' }
+        $cycles = if ($Soak30Minutes) { '13' } elseif ($AllowNetwork) { '2' } else { '1' }
+        $options = @($source,'--pins',$pins,'--user','LocalService','--watch-seconds',$seconds,'--cycles',$cycles) + $taskArgs
         if ($AllowNetwork) { $options += @('--allow-network','--follow-updates') }
         $metadata = @{
             id=$TestId; bootTicks=(Get-BootTime).Ticks; createdTicks=[datetime]::UtcNow.Ticks
-            prepared=($Mode -eq 'Prepare')
+            prepared=($Mode -eq 'Prepare'); soak=[bool]$Soak30Minutes
             exeHash=(Get-FileHash -LiteralPath $app).Hash; initial=$import.output_sha256
             network=[bool]$AllowNetwork; rebuild=[bool]$AllowEngine; updated=$hash
         }
@@ -338,7 +393,7 @@ if ($stage) {
         throw $cause
     }
     if ($Mode -eq 'Prepare') {
-        Write-Host "Ready. Restart the test host manually. Then run with -Mode Check -TestId $TestId"
+        Write-Host "Ready. Restart the test host manually. Then run promptly with -Mode Check -TestId $TestId"
         if ($PassThru) { $TestId }
         return
     }
@@ -365,11 +420,26 @@ try {
         Assert-QtNewBoot $metadata $boot
         $earliest = $boot.Ticks
     }
+    $soak = $Mode -eq 'Check' -and $null -ne $metadata.PSObject.Properties['soak'] -and $metadata.soak
+    if ($soak -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 3300 }
+    $sample = @{ count_seen=0 }
     $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
     do {
-        Start-Sleep -Seconds 2
+        if ($soak) { Start-Sleep -Seconds 10 } else { Start-Sleep -Seconds 2 }
         $state = Get-QtWatch
         $native = $folder.GetTask($task.label)
+        if ($soak) {
+            $seen = $sample.count_seen
+            Assert-QtProgress $state $sample
+            if ($sample.count_seen -gt $seen) {
+                $worker = Get-CimInstance Win32_Process -Filter "ProcessId = $($state.pid)"
+                $owner = Invoke-CimMethod -InputObject $worker -MethodName GetOwnerSid
+                if ($owner.ReturnValue -ne 0 -or $owner.Sid -ne 'S-1-5-19' -or $native.State -ne 4) {
+                    throw 'Missing a running LocalService task'
+                }
+                Write-Host "Observed poll $($state.cycle) of 13 from LocalService PID $($state.pid)"
+            }
+        }
         if ($native.State -notin 2,4 -and $native.LastRunTime.ToUniversalTime().Ticks -ge ($earliest - 20000000)) {
             if ($native.LastTaskResult -ne 0) { throw "Scheduler exit $($native.LastTaskResult), watch $($state | ConvertTo-Json -Depth 6 -Compress)" }
             if (-not $state.running -and $state.state -eq 'completed') { break }
@@ -384,9 +454,10 @@ try {
     $expected = if ($metadata.network) { 'updated' } else { 'verified' }
     if ($first.status -ne $expected -or $first.previous_revision -ne $metadata.initial -or
         $first.revision -ne (Get-FileHash -LiteralPath $output).Hash) { throw 'Unexpected bibliography transition' }
-    $interval = $null
+    if ($soak -and [math]::Abs(((Get-BootTime) - $boot).TotalSeconds) -gt 2) { throw 'Boot changed during test' }
+    $timing = @{ poll_interval_seconds=$null }
     if ($metadata.network) {
-        $interval = Test-QtFollowUp $state
+        $timing = Test-QtFollowUp $state $soak
         $bibPath = Join-Path $paper "qt-bib-$($metadata.updated).bib"
         if ((Get-FileHash -LiteralPath $bibPath).Hash -ne $metadata.updated -or
             -not (Get-Content -LiteralPath $output -Raw).Contains("qt-bib-$($metadata.updated).bib")) {
@@ -396,7 +467,8 @@ try {
     $report = @{ test=$TestId; mode=$Mode; boot=$boot; task=$task.label; result=$native.LastTaskResult;
         status=$first.status; rebuilt=$metadata.rebuild; started=$state.started_at
         account=$state.startup.account; exe_sha256=$metadata.exeHash; cycles=$state.cycle
-        last_status=$state.last.status; poll_interval_seconds=$interval; revision=$first.revision }
+        last_status=$state.last.status; revision=$first.revision }
+    $report += $timing
     if ($metadata.rebuild) { $report += Test-QtRebuild $state }
     if ($needHistory) {
         $since = [datetime]::new($earliest,[DateTimeKind]::Utc)
