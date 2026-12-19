@@ -99,7 +99,7 @@ impl<'a> Run<'a> {
             .context("expected a public artifact")?
             .replace('-', "_");
         ensure!(
-            r["contract"] == "paperspine5.artifact-receipt"
+            wire::kernel_contract(r) == Some("artifact-receipt")
                 && r["schema_version"] == "1.0"
                 && r["receipt_id"] == row["receipt_id"]
                 && r["artifact_id"] == id
@@ -183,8 +183,8 @@ impl<'a> Run<'a> {
         let doc = self.document(pointer)?;
         ensure!(
             matches!(
-                doc["contract"].as_str(),
-                Some("paperspine5.local-file-byte-evidence" | "paperspine5.local-package-archive")
+                wire::kernel_contract(&doc),
+                Some("local-file-byte-evidence" | "local-package-archive")
             ),
             "invalid historical file descriptor"
         );

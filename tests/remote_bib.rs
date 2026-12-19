@@ -97,7 +97,7 @@ Text \cite{{key}}.
             .arg("--legacy-root")
             .arg(root)
             .args([
-                "paperspine5_manuscript_status",
+                "quilltrace5_manuscript_status",
                 "--arguments",
                 r#"{"job_path":"integration_job.json"}"#,
             ])

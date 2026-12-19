@@ -133,26 +133,26 @@ fn catalog(reviewer: bool) -> Vec<Value> {
         if let Some(defs) = defs {
             schema["$defs"] = defs;
         }
-        add(&mut tools, &format!("paperspine_{op}"), desc, schema, false);
+        add(&mut tools, &format!("quilltrace_{op}"), desc, schema, false);
     }
     for (name, desc, input) in [
         (
-            "paperspine_get_task",
+            "quilltrace_get_task",
             "Read the current task including workspace_root.",
             task.clone(),
         ),
         (
-            "paperspine_list_tasks",
+            "quilltrace_list_tasks",
             "List tasks in the configured profile.",
             blank.clone(),
         ),
         (
-            "paperspine_list_task_events",
+            "quilltrace_list_task_events",
             "List ordered events after a sequence number.",
             object(json!({"task_id":id,"after_sequence":number}), &["task_id"]),
         ),
         (
-            "paperspine_wait_for_task_change",
+            "quilltrace_wait_for_task_change",
             "Wait for a newer version. Check the actual decision before continuing.",
             object(
                 json!({"task_id":id,"after_version":number,"timeout_seconds":{"type":"number","minimum":1,"maximum":50,"default":30}}),
@@ -160,7 +160,7 @@ fn catalog(reviewer: bool) -> Vec<Value> {
             ),
         ),
         (
-            "paperspine_recover_operation",
+            "quilltrace_recover_operation",
             "Look up an atomic operation by its command ID. Replay missing commands unchanged.",
             object(
                 json!({"task_id":id,"operation_id":id,"expected_version":number}),
@@ -168,7 +168,7 @@ fn catalog(reviewer: bool) -> Vec<Value> {
             ),
         ),
         (
-            "paperspine_check_delivery",
+            "quilltrace_check_delivery",
             "Check candidate ZIP contents without publishing.",
             object(
                 json!({"request":object(json!({"task_id":id,"package_path":string,"required_formats":DEFS["prepareDelivery"]["properties"]["required_formats"]}),&["task_id","package_path","required_formats"])}),
@@ -176,37 +176,37 @@ fn catalog(reviewer: bool) -> Vec<Value> {
             ),
         ),
         (
-            "paperspine_get_runner_snapshot",
+            "quilltrace_get_runner_snapshot",
             "Read the active issue and revision.",
             task.clone(),
         ),
         (
-            "paperspine5_health",
+            "quilltrace5_health",
             "Report the local service version.",
             blank.clone(),
         ),
         (
-            "paperspine5_get_task",
+            "quilltrace5_get_task",
             "Read the task projection.",
             task.clone(),
         ),
         (
-            "paperspine5_list_tasks",
+            "quilltrace5_list_tasks",
             "List tasks by status.",
             object(json!({"status":string}), &[]),
         ),
         (
-            "paperspine5_runner_snapshot",
+            "quilltrace5_runner_snapshot",
             "Inspect the local workflow.",
             task.clone(),
         ),
         (
-            "paperspine5_readiness",
+            "quilltrace5_readiness",
             "Read local delivery readiness.",
             object(json!({"task_id":id,"revision":number}), &["task_id"]),
         ),
         (
-            "paperspine5_list_artifacts",
+            "quilltrace5_list_artifacts",
             "List verified objects.",
             object(
                 json!({"task_id":id,"revision":number,"artifact_type":string}),
@@ -214,7 +214,7 @@ fn catalog(reviewer: bool) -> Vec<Value> {
             ),
         ),
         (
-            "paperspine5_workspace_status",
+            "quilltrace5_workspace_status",
             "Check local Web status.",
             blank.clone(),
         ),
@@ -227,21 +227,21 @@ fn catalog(reviewer: bool) -> Vec<Value> {
     );
     add(
         &mut tools,
-        "paperspine_import_legacy_task",
+        "quilltrace_import_legacy_task",
         "Import an explicit legacy job snapshot.",
         object(json!({"request":import}), &["request"]),
         false,
     );
     add(
         &mut tools,
-        "paperspine5_import_legacy_task",
+        "quilltrace5_import_legacy_task",
         "Import a read-only job snapshot.",
         import,
         false,
     );
     add(
         &mut tools,
-        "paperspine5_create_task",
+        "quilltrace5_create_task",
         "Open a task with local material roots.",
         object(
             json!({"materials_roots":root,"command_id":id,"title":string,"task_id":id,"host":string}),
@@ -251,14 +251,14 @@ fn catalog(reviewer: bool) -> Vec<Value> {
     );
     add(
         &mut tools,
-        "paperspine5_open_product_workspace",
+        "quilltrace5_open_product_workspace",
         "Start or open the local Web workbench.",
         object(json!({"task_id":id}), &[]),
         false,
     );
     add(
         &mut tools,
-        "paperspine5_stop_workspace",
+        "quilltrace5_stop_workspace",
         "Stop this profile's local Web workbench.",
         object(json!({"close_kernel":{"type":"boolean"}}), &[]),
         false,
@@ -290,7 +290,7 @@ fn catalog(reviewer: bool) -> Vec<Value> {
         let input = object(props, &required);
         add(
             &mut tools,
-            &format!("paperspine_runner_{new}"),
+            &format!("quilltrace_runner_{new}"),
             &format!("Local workflow {new}. Use the latest revision and issue."),
             object(json!({"request":input}), &["request"]),
             false,
@@ -298,7 +298,7 @@ fn catalog(reviewer: bool) -> Vec<Value> {
         if new != "confirm_contribution" {
             add(
                 &mut tools,
-                &format!("paperspine5_runner_{old}"),
+                &format!("quilltrace5_runner_{old}"),
                 &format!("Local workflow {old}."),
                 input,
                 false,
@@ -315,7 +315,7 @@ fn catalog(reviewer: bool) -> Vec<Value> {
     );
     add(
         &mut tools,
-        "paperspine_apply_delegation",
+        "quilltrace_apply_delegation",
         "Resolve an allowed local decision with a current, explicit Web grant. Author confirmations excluded.",
         object(json!({"request":apply}), &["request"]),
         false,
@@ -331,14 +331,14 @@ fn catalog(reviewer: bool) -> Vec<Value> {
     );
     add(
         &mut tools,
-        "paperspine_generate_figures",
+        "quilltrace_generate_figures",
         "Draw and rank local figure candidates in a new paper subdirectory. Does not approve or alter the manuscript.",
         object(json!({"request":generate}), &["request"]),
         false,
     );
     add(
         &mut tools,
-        "paperspine_rank_figures",
+        "quilltrace_rank_figures",
         "Recompute the ranking and check source bindings for a task figure job.",
         object(
             json!({"task_id":id,"job_id":job_id}),
@@ -348,7 +348,7 @@ fn catalog(reviewer: bool) -> Vec<Value> {
     );
     add(
         &mut tools,
-        "paperspine_audit_journal",
+        "quilltrace_audit_journal",
         "Check journal rules against task files. Use workspace-relative paths under paper/.",
         object(
             json!({"task_id":id,"profile":string,"manuscript":string,"phase":{"enum":["writing","final"],"default":"writing"},"plan":string,"rendered_pdf":string}),
@@ -366,14 +366,14 @@ fn catalog(reviewer: bool) -> Vec<Value> {
     );
     add(
         &mut tools,
-        "paperspine_layout_journal",
+        "quilltrace_layout_journal",
         "Apply a local journal template to a TeX source under paper/. Creates a separate draft and receipt without running TeX.",
         object(json!({"request":layout_request}), &["request"]),
         false,
     );
     add(
         &mut tools,
-        "paperspine_check_journal_layout",
+        "quilltrace_check_journal_layout",
         "Check journal layout rules and optionally match a layout receipt. All paths are relative to the task workspace under paper/.",
         object(
             json!({"task_id":id,"layout":string,"manuscript":string,"receipt":string}),
@@ -385,11 +385,11 @@ fn catalog(reviewer: bool) -> Vec<Value> {
     tools.extend(legacy_api::tools());
     for tool in &mut tools {
         if let Some(name) = tool["name"].as_str().map(str::to_owned)
-            && name.starts_with("paperspine5_")
+            && name.starts_with("quilltrace5_")
         {
             let props = &mut tool["inputSchema"]["properties"];
             props["user_data_root"] = json!({"type":"string","description":"Must match the current profile. Omit in normal use."});
-            if name.starts_with("paperspine5_runner_") {
+            if name.starts_with("quilltrace5_runner_") {
                 props["actor"] = json!({"type":"object","required":["actor_id","surface"],"properties":{"actor_id":id,"surface":string},"description":"Compatibility metadata only, ignored for authorization."});
             }
         }
@@ -410,7 +410,7 @@ pub(super) fn runner_alias(op: &str) -> Option<&'static str> {
 
 fn resource(s: &Service, uri: &str) -> Result<Value> {
     let (id, k) = uri
-        .strip_prefix("paperspine://tasks/")
+        .strip_prefix("quilltrace://tasks/")
         .and_then(|v| v.split_once('/'))
         .context("invalid URI")?;
     let t = task(&s.db()?, identifier(id)?)?;
@@ -479,7 +479,7 @@ fn respond(s: &Service, msg: Value, initialized: &mut bool) -> Option<Value> {
         "tools/list" => json!({"tools":tools(s.reviewer.is_some())}),
         "resources/list" => json!({"resources":[]}),
         "resources/templates/list" => {
-            json!({"resourceTemplates":RESOURCES.iter().map(|k|json!({"name":k,"uriTemplate":format!("paperspine://tasks/{{task_id}}/{k}"),"mimeType":"application/json"})).collect::<Vec<_>>()})
+            json!({"resourceTemplates":RESOURCES.iter().map(|k|json!({"name":k,"uriTemplate":format!("quilltrace://tasks/{{task_id}}/{k}"),"mimeType":"application/json"})).collect::<Vec<_>>()})
         }
         "resources/read" => match resource(s, p["uri"].as_str().unwrap_or_default()) {
             Ok(v) => v,
@@ -552,7 +552,7 @@ pub(super) fn stdio(s: &Service) -> Result<()> {
             };
             if ready
                 && msg["method"] == "tools/call"
-                && msg["params"]["name"] == "paperspine_wait_for_task_change"
+                && msg["params"]["name"] == "quilltrace_wait_for_task_change"
                 && msg.get("id").is_some()
             {
                 while let Some(i) = waits.iter().position(|job| job.is_finished()) {

@@ -257,7 +257,7 @@ fn writes_decisions_replay_feedback_and_event_cursor() {
         .args(["host", "--profile-root"])
         .arg(b.profile.path())
         .args([
-            "paperspine_get_task",
+            "quilltrace_get_task",
             "--arguments",
             r#"{"task_id":"demo"}"#,
         ])

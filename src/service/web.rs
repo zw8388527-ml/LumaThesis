@@ -105,7 +105,7 @@ pub(super) fn control(s: &Service, stop: bool) -> Result<Value> {
 
 pub(super) fn open_task(s: &Service, id: &str) -> Result<Value> {
     super::identifier(id)?;
-    s.call("paperspine_get_task", json!({"task_id":id}), false)?;
+    s.call("quilltrace_get_task", json!({"task_id":id}), false)?;
     start(s, false)?;
     let mut result = contact(s, &format!("open/{}", encode(id)))?;
     ensure!(result["running"] == true, "Web stopped during startup");
@@ -488,7 +488,7 @@ impl Site<'_> {
         }
         if route == ["recovery"] {
             return Ok(data(self.service.call(
-                "paperspine_recover_operation",
+                "quilltrace_recover_operation",
                 body,
                 true,
             )?));
@@ -518,7 +518,7 @@ impl Site<'_> {
                 _ => return Ok(error(404, "not_found", "unknown runner operation")),
             };
             let result = self.service.call(
-                &format!("paperspine_runner_{op}"),
+                &format!("quilltrace_runner_{op}"),
                 json!({"request":body}),
                 true,
             )?;
@@ -535,7 +535,7 @@ impl Site<'_> {
                 Some(v) => v.clone(),
                 None => self
                     .service
-                    .call("paperspine_get_task", json!({"task_id":id}), true)?["task_version"]
+                    .call("quilltrace_get_task", json!({"task_id":id}), true)?["task_version"]
                     .clone(),
             };
             body = json!({"task_id":id,"schema_version":"1.1",
@@ -587,7 +587,7 @@ impl Site<'_> {
         };
         let v = self
             .service
-            .call(&format!("paperspine_{name}"), json!({"request":body}), true)?;
+            .call(&format!("quilltrace_{name}"), json!({"request":body}), true)?;
         if name == "check_delivery" || v.get("projection").is_some() {
             return Ok(data(v));
         }
@@ -600,7 +600,7 @@ impl Site<'_> {
     fn get(&self, req: &Request, parts: &[&str], query: &str) -> Result<ResponseBox> {
         let s = self.service;
         let (id, tail) = match parts {
-            ["tasks"] => return Ok(data(s.call("paperspine_list_tasks", json!({}), true)?)),
+            ["tasks"] => return Ok(data(s.call("quilltrace_list_tasks", json!({}), true)?)),
             ["session"] => {
                 return Ok(data(
                     json!({"status":"PASS","product":{"name":"QuillTrace","build_id":env!("CARGO_PKG_VERSION")},"security":{"loopback":true,"origin_required_for_writes":true,"cache":"no-store"}}),
@@ -608,7 +608,7 @@ impl Site<'_> {
             }
             ["capabilities"] => {
                 return Ok(data(json!({
-                    "contract":"paperspine.capabilities","protocol_version":"1.0","schema_versions":["1.0","1.1"],
+                    "contract":"quilltrace.capabilities","protocol_version":"1.0","schema_versions":["1.0","1.1"],
                     "commands":["OpenTask","AuthorizeMaterials","SaveConfiguration","CommitMilestone","BindEvidence","RequestDecision","ResolveDecision","PublishArtifact","SubmitReview","ResolveFinding","RequestRevision","PrepareDelivery"],
                     "resources":["tasks","agent","agent/history","commands","delegation","local-package","figure-references","events","artifacts","decisions","materials","configuration","figure-files","host-handoff","readiness","runner","delivery/manifest","skill-files"],
                     "event_types": ["task.opened","task.resumed","materials.authorized","configuration.saved","milestone.committed","evidence.bound","decision.requested","decision.resolved","artifact.published","review.submitted","finding.resolved","revision.requested","delivery.ready","runner.inventory","runner.resumed","runner.configured","runner.contribution_bound","runner.candidate_registered","runner.mapping_registered","runner.stage_recorded"],
@@ -634,14 +634,14 @@ impl Site<'_> {
             }
             ["runner"] => {
                 return Ok(data(s.call(
-                    "paperspine_get_runner_snapshot",
+                    "quilltrace_get_runner_snapshot",
                     json!({"task_id":id}),
                     true,
                 )?));
             }
             _ => (),
         }
-        let task = s.call("paperspine_get_task", json!({"task_id":id}), true)?;
+        let task = s.call("quilltrace_get_task", json!({"task_id":id}), true)?;
         let mut result = json!({"task_id":id,"task_version":task["task_version"]});
         match tail {
             [] => return Ok(data(task)),
@@ -837,7 +837,7 @@ impl Site<'_> {
             .parse::<u64>()?;
         let cursor = header(req, "Last-Event-ID");
         let mut page = self.service.call(
-            "paperspine_list_task_events",
+            "quilltrace_list_task_events",
             json!({"task_id":id,
             "after_sequence":if cursor.is_some(){0}else{after}}),
             true,

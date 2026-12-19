@@ -42,7 +42,7 @@ impl Dimension {
 }
 fn chain(root: &Path, strict: bool, rewrite: bool) -> Value {
     let mut required = vec![
-        "paper_spine_config.json",
+        "quilltrace_config.json",
         "research_dossier.md",
         "exemplar_learning_dossier.md",
         "citation_support_bank.md",
@@ -64,7 +64,9 @@ fn chain(root: &Path, strict: bool, rewrite: bool) -> Value {
     }
     let mut d = Dimension::new("Artifact Chain", "ART");
     for (i, path) in required.iter().enumerate() {
-        if !root.join(path).is_file() {
+        if !root.join(path).is_file()
+            && !(*path == "quilltrace_config.json" && crate::compat::config_path(root).is_file())
+        {
             d.issue(
                 i + 1,
                 "BLOCKER",

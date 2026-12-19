@@ -1,6 +1,10 @@
 # 迁移旧版 SQLite 任务
 
-`quilltrace migrate` 将 PaperSpine 产品库中的任务和可验证的成果复制到独立的 QuillTrace 配置目录。命令在本机运行，无需 Python，也不联网。默认只预演。迁移前请关闭旧版工作台、代理和其他写入程序，保留旧配置目录与任务文件。两套产品库各有事务边界，同时写入时无法建立跨库的共同时间点。
+`quilltrace migrate` 将旧版产品库中的任务和可验证的成果复制到独立的 QuillTrace 配置目录。命令在本机运行，无需 Python，也不联网。默认只预演。迁移前请关闭旧版工作台、代理和其他写入程序，保留旧配置目录与任务文件。两套产品库各有事务边界，同时写入时无法建立跨库的共同时间点。
+
+## 已有的 QuillTrace 工作台
+
+0.10.x 的用户可以直接打开原来的 QuillTrace 配置目录。程序在读取时兼容旧协议标识和已保存的命令摘要，保留用户题名、文件位置和论文原文。旧式文件任务也能识别先前的配置文件名。保存新配置时使用 `quilltrace_config.json` 和 `quilltrace_config.md`，若新旧配置同时存在则优先读取新版。请勿对已有的 QuillTrace 工作目录重复执行旧库导入。
 
 ## 预演与导入
 
@@ -9,7 +13,7 @@
 ```sh
 quilltrace migrate --source-root old-profile --profile-root quilltrace-profile
 quilltrace migrate --source-root old-profile --profile-root quilltrace-profile --apply
-quilltrace host --profile-root quilltrace-profile paperspine_list_tasks
+quilltrace host --profile-root quilltrace-profile quilltrace_list_tasks --arguments '{}'
 quilltrace web --profile-root quilltrace-profile --open
 ```
 
@@ -27,11 +31,11 @@ quilltrace migrate --source-root old-user --domain-database old-data/domain/even
 
 ## 支持的数据布局
 
-依据 [ProductKernel](https://github.com/WUBING2023/PaperSpine/blob/fc38fab29c0f744c601fa41a07bd665c8ca8b4be/paperspine5/core/03_%E8%81%94%E5%90%88%E5%BC%80%E5%8F%91/src/paperspine_figure_integration/product_kernel.py) 和 [P1 事件库](https://github.com/WUBING2023/PaperSpine/blob/fc38fab29c0f744c601fa41a07bd665c8ca8b4be/paperspine5/core/03_%E8%81%94%E5%90%88%E5%BC%80%E5%8F%91/src/paperspine_figure_integration/p1_application.py) 的公开结构实现，与 V6 Windows 插件 6.0.0-beta.2 的建表语句对照。
+程序识别旧版产品注册库与 P1 事件库，按记录结构和版本判断能否导入。
 
 | 数据 | 识别与处理 |
 | --- | --- |
-| 产品内核 | 需要 `registry/product-kernel.sqlite3`，产品为 `paperspine5`，读写版本兼容 1.2。自动查找源目录本身及其 `user`、`data/tasks`、`tasks`、`data` 子目录。 |
+| 产品内核 | 需要 `registry/product-kernel.sqlite3`，读写版本兼容 1.2。自动查找源目录本身及其 `user`、`data/tasks`、`tasks`、`data` 子目录。 |
 | 事件库 | 识别 `registry/application.sqlite3`、`domain-events.sqlite3` 或 `domain/events.sqlite3`，支持事件格式 1.0、1.1。多个匹配库需明确选择。没有事件库时仅使用内核事件、状态及可校验的成果。 |
 | 历史记录 | 核对连续事件序号、任务版本、命令归属、投影和成果记录。若投影缺失，则按已支持的事件类型重建历史，重建的成果保守地标为历史版本。保留旧内核的独立修订号和事件摘要。QuillTrace 在原事件流末尾追加一次 `task.migrated`，后续写入使用新版本号。 |
 | 实际文件 | 在原用户数据根目录的 `tasks/<task_id>/runs/<active_run_id>/` 下定位文件。注册路径可来自另一台 Windows 电脑，实际读取限定在本地对应运行目录。拒绝越界、链接与大于 128 MiB 的单个文件。校验公开成果的收据、大小、SHA-256 和媒体类型，再将原始文件字节存入 QuillTrace。 |

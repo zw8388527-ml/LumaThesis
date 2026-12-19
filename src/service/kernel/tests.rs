@@ -5,9 +5,9 @@ use clap::Parser;
 use tempfile::TempDir;
 
 const TASK: &str = "trial";
-const HOST: &str = "paperspine5_runner_answer_host_materialized_stage";
-const RENEW: &str = "paperspine5_runner_renew_delegated_grant";
-const REVISION: &str = "paperspine5_runner_request_revision";
+const HOST: &str = "quilltrace5_runner_answer_host_materialized_stage";
+const RENEW: &str = "quilltrace5_runner_renew_delegated_grant";
+const REVISION: &str = "quilltrace5_runner_request_revision";
 
 fn service(dir: &Path, reviewer: bool) -> Result<Service> {
     let mut args = vec![
@@ -36,12 +36,12 @@ fn bootstrap() -> Result<(TempDir, Service, Value)> {
     )?;
     let s = service(&dir.path().join("workspace"), false)?;
     let task = s.invoke(
-        "paperspine5_create_task",
+        "quilltrace5_create_task",
         json!({"command_id":"open","task_id":TASK,
         "title":"Paired observations","materials_roots":[materials]}),
     )?;
     let task = s.invoke(
-        "paperspine5_runner_bootstrap",
+        "quilltrace5_runner_bootstrap",
         json!({"command_id":"bootstrap",
         "task_id":TASK,"expected_revision":task["revision"]}),
     )?;
@@ -61,10 +61,10 @@ fn revision(s: &Service, t: &Value, id: &str, scope: &str) -> Result<Value> {
         json!({"scope":scope,"feedback":"Recheck the paired data."}),
     );
     assert!(
-        s.call("paperspine_request_revision", args.clone(), false)
+        s.call("quilltrace_request_revision", args.clone(), false)
             .is_err()
     );
-    s.call("paperspine_request_revision", args, true)
+    s.call("quilltrace_request_revision", args, true)
 }
 
 fn refused(result: Result<Value>, part: &str) {
@@ -76,11 +76,50 @@ fn refused(result: Result<Value>, part: &str) {
 }
 
 #[test]
+fn prior_envelope_retries_keep_the_original_digest() -> Result<()> {
+    let (_dir, s, t) = bootstrap()?;
+    let previous = &*crate::compat::PRIOR_NAMESPACE;
+    let mut args = json!({"task_id":TASK,"envelope":{
+        "task_id":TASK,"contract":format!("{previous}5.command-envelope"),"schema_version":"1.0",
+        "command_id":"prior-title","command_type":"task.rename",
+        "expected_revision":t["revision"],"payload":{"title":"Field notes"}}});
+    let req = json!({"task_id":TASK,"command_id":"prior-title","expected_version":t["revision"],
+        "payload":args["envelope"]["payload"],"envelope_hash":hash(serde_json::to_vec(&args["envelope"])?)});
+    let prior = hash(serde_json::to_vec(&(
+        format!("{previous}_rename"),
+        false,
+        req,
+    ))?);
+    let first = s.invoke("quilltrace5_command", args.clone())?;
+    assert_eq!(
+        s.db()?.execute(
+            "UPDATE commands SET digest=?1 WHERE task=?2 AND id='prior-title'",
+            params![prior, TASK],
+        )?,
+        1
+    );
+    let retry = s.invoke("quilltrace5_command", args.clone())?;
+    assert_eq!(retry["replayed"], true);
+    assert_eq!(retry["revision"], first["revision"]);
+    args["envelope"]["payload"]["title"] = json!("Other");
+    refused(
+        s.invoke("quilltrace5_command", args.clone()),
+        "idempotency_conflict",
+    );
+    args["envelope"]["contract"] = json!("unknown.command-envelope");
+    refused(
+        s.invoke("quilltrace5_command", args),
+        "unsupported envelope",
+    );
+    Ok(())
+}
+
+#[test]
 fn envelopes_bind_task_actor_version_and_command_id() -> Result<()> {
     let (_dir, s, t) = bootstrap()?;
     let command = |id: &str, kind: &str, t: &Value, p: Value| {
         json!({"task_id":TASK,"envelope":{
-        "task_id":TASK,"contract":"paperspine5.command-envelope","schema_version":"1.0",
+        "task_id":TASK,"contract":"quilltrace5.command-envelope","schema_version":"1.0",
         "command_id":id,"command_type":kind,"expected_revision":t["revision"],"payload":p}})
     };
     let rename = command("name", "task.rename", &t, json!({"title":"New title"}));
@@ -95,27 +134,27 @@ fn envelopes_bind_task_actor_version_and_command_id() -> Result<()> {
         let mut invalid = rename.clone();
         invalid["envelope"][k] = v;
         assert!(
-            s.invoke("paperspine5_command", invalid).is_err(),
+            s.invoke("quilltrace5_command", invalid).is_err(),
             "accepted {k}"
         );
     }
-    let result = s.invoke("paperspine5_command", rename.clone())?;
+    let result = s.invoke("quilltrace5_command", rename.clone())?;
     assert_eq!(result["status"], "PASS");
     assert_eq!(result["task"]["title"], "New title");
     assert_eq!(
-        s.invoke("paperspine5_command", rename.clone())?["replayed"],
+        s.invoke("quilltrace5_command", rename.clone())?["replayed"],
         true
     );
     let mut altered = rename;
     altered["envelope"]["payload"]["title"] = json!("Changed");
     refused(
-        s.invoke("paperspine5_command", altered),
+        s.invoke("quilltrace5_command", altered),
         "idempotency_conflict",
     );
     let p = json!({"status":"blocked"});
     assert!(
         s.invoke(
-            "paperspine5_command",
+            "quilltrace5_command",
             command(
                 "status",
                 "task.set_status",
@@ -127,13 +166,13 @@ fn envelopes_bind_task_actor_version_and_command_id() -> Result<()> {
     );
     refused(
         s.invoke(
-            "paperspine5_command",
+            "quilltrace5_command",
             command("status", "task.set_status", &t, p.clone()),
         ),
         "version_conflict",
     );
     let result = s.invoke(
-        "paperspine5_command",
+        "quilltrace5_command",
         command("status", "task.set_status", &result, p),
     )?;
     assert_eq!(result["task"]["status"], "blocked");
@@ -146,8 +185,8 @@ fn envelopes_bind_task_actor_version_and_command_id() -> Result<()> {
         "network_policy":{"allow_network":false,"allow_external_upload":upload},"output_language":"zh"}}),
         )
     };
-    assert!(s.invoke("paperspine5_command", configure(true)).is_err());
-    let configured = s.invoke("paperspine5_command", configure(false))?;
+    assert!(s.invoke("quilltrace5_command", configure(true)).is_err());
+    let configured = s.invoke("quilltrace5_command", configure(false))?;
     assert_eq!(configured["task"]["configuration_origin"], "agent");
     assert_eq!(configured["task"]["configuration"]["output_language"], "zh");
     assert_eq!(configured["task"]["external_action_authorized"], false);
@@ -159,9 +198,9 @@ fn grants_are_separate_from_mcp_and_bound_to_the_authorized_inputs() -> Result<(
     let (dir, s, t) = bootstrap()?;
     let grant = json!({"minutes":45,"explicit_user_grant":true,"decision_classes":["figure_omit"]});
     let args = request(&t, "grant", grant.clone());
-    assert!(s.invoke("paperspine_local_grant", args.clone()).is_err());
+    assert!(s.invoke("quilltrace_local_grant", args.clone()).is_err());
     refused(
-        s.call("paperspine_local_grant", args.clone(), false),
+        s.call("quilltrace_local_grant", args.clone(), false),
         "Web user",
     );
     for (key, bad) in [
@@ -175,14 +214,14 @@ fn grants_are_separate_from_mcp_and_bound_to_the_authorized_inputs() -> Result<(
         invalid[key] = bad;
         assert!(
             s.call(
-                "paperspine_local_grant",
+                "quilltrace_local_grant",
                 request(&t, "grant", invalid),
                 true
             )
             .is_err()
         );
     }
-    let t = s.call("paperspine_local_grant", args, true)?;
+    let t = s.call("quilltrace_local_grant", args, true)?;
     let original = &t["local_grant"];
     assert_eq!(original["external_action_authorized"], false);
     check_grant(&t, "figure_omit")?;
@@ -199,8 +238,8 @@ fn grants_are_separate_from_mcp_and_bound_to_the_authorized_inputs() -> Result<(
             "privacy":{"allow_external_processing":false},"budget":{}}});
     let mut forged = answer.clone();
     forged["answer"]["interaction"]["grant"]["grant_id"] = json!("forged");
-    assert!(s.invoke("paperspine5_runner_answer_issue", forged).is_err());
-    let accepted = s.invoke("paperspine5_runner_answer_issue", answer)?;
+    assert!(s.invoke("quilltrace5_runner_answer_issue", forged).is_err());
+    let accepted = s.invoke("quilltrace5_runner_answer_issue", answer)?;
     assert_eq!(accepted["runner_stage"], "awaiting_research");
     let source = dir.path().join("original/pairs.csv");
     fs::write(&source, "changed")?;
@@ -208,10 +247,10 @@ fn grants_are_separate_from_mcp_and_bound_to_the_authorized_inputs() -> Result<(
     fs::write(&source, include_bytes!("../../../examples/pairs.csv"))?;
     let args = request(&accepted, "revoke", json!({}));
     assert!(
-        s.call("paperspine_revoke_grant", args.clone(), false)
+        s.call("quilltrace_revoke_grant", args.clone(), false)
             .is_err()
     );
-    let revoked = s.call("paperspine_revoke_grant", args, true)?;
+    let revoked = s.call("quilltrace_revoke_grant", args, true)?;
     assert!(revoked["local_grant"].is_null());
     assert_eq!(
         revoked["grant_history"][0]["grant_id"],
@@ -222,7 +261,7 @@ fn grants_are_separate_from_mcp_and_bound_to_the_authorized_inputs() -> Result<(
     // Advance the fixture's expiration, keeping the actual renewal command and
     // transaction under test independent of wall-clock sleeps.
     let mut expired = s.call(
-        "paperspine_local_grant",
+        "quilltrace_local_grant",
         request(&revoked, "replacement", grant),
         true,
     )?;
@@ -249,7 +288,7 @@ fn first_web_feedback_can_resume_without_an_explicit_bootstrap() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let s = service(dir.path(), false)?;
     let opened = s.invoke(
-        "paperspine_open_task",
+        "quilltrace_open_task",
         json!({"request":{
         "command_id":"open","task_id":TASK,"expected_version":0,"payload":{"mode":"open"}}}),
     )?;
@@ -257,7 +296,7 @@ fn first_web_feedback_can_resume_without_an_explicit_bootstrap() -> Result<()> {
     assert_eq!(task["inventory"], json!([]));
     assert_eq!(task["material_snapshot_sha256"], hash(b"[]"));
     let resumed = s.invoke(
-        "paperspine5_runner_resume",
+        "quilltrace5_runner_resume",
         json!({
         "command_id":"resume","task_id":TASK,"expected_revision":task["revision"]}),
     )?;
@@ -343,12 +382,12 @@ fn host_answer(t: &Value, id: &str) -> Result<Value> {
     };
     let mut req = json!({"task_id":TASK,"expected_revision":t["revision"],"command_id":id,
         "issue_id":issue["issue_id"],"resume_token":issue["resume_token"],"review":null,
-        "answer":{"contract":"paperspine5.academic-stage-answer","schema_version":"1.0","answer_id":id,
+        "answer":{"contract":"quilltrace5.academic-stage-answer","schema_version":"1.0","answer_id":id,
             "issue_id":issue["issue_id"],"task_id":TASK,"stage":stage,"expected_revision":t["revision"],
             "external_action_authorized":false,"payload":payload}});
     if stage != "awaiting_package" {
         req["subject"] = review_subject(t, &payload)?;
-        req["review"] = json!({"contract":"paperspine5.web-agent-independent-review","schema_version":"1.0",
+        req["review"] = json!({"contract":"quilltrace5.web-agent-independent-review","schema_version":"1.0",
             "task_id":TASK,"revision":t["revision"],"issue_id":issue["issue_id"],"stage":stage,"decision":"pass",
             "summary":"Compared fixture content and the frozen hashes.","objections":[],"external_action_authorized":false});
     }
@@ -475,11 +514,11 @@ fn reviewer_objections_require_another_canonical_round() -> Result<()> {
 #[test]
 fn delegated_selection_never_records_user_consent() -> Result<()> {
     let (_dir, s, t) = bootstrap()?;
-    let t=s.call("paperspine_local_grant",request(&t,"grant",json!({"explicit_user_grant":true,"minutes":15,"decision_classes":["motivation_selection","contribution_selection"]})),true)?;
+    let t=s.call("quilltrace_local_grant",request(&t,"grant",json!({"explicit_user_grant":true,"minutes":15,"decision_classes":["motivation_selection","contribution_selection"]})),true)?;
     let g = &t["local_grant"]["grant_id"];
     let ask = |v: &Value, kind: &str| {
         s.invoke(
-            "paperspine_request_decision",
+            "quilltrace_request_decision",
             request(
                 v,
                 kind,
@@ -499,7 +538,7 @@ fn delegated_selection_never_records_user_consent() -> Result<()> {
         )
     };
     let choice = action(&t, "motivation");
-    let t = s.invoke("paperspine_apply_delegation", choice)?;
+    let t = s.invoke("quilltrace_apply_delegation", choice)?;
     assert_eq!(
         t["decisions"][0]["resolution"]["origin"],
         "delegated_local_test"
@@ -508,7 +547,7 @@ fn delegated_selection_never_records_user_consent() -> Result<()> {
     let mut invalid = action(&t, "author_fact");
     invalid["request"]["command_id"] = json!("author");
     refused(
-        s.invoke("paperspine_apply_delegation", invalid),
+        s.invoke("quilltrace_apply_delegation", invalid),
         "user-only",
     );
     Ok(())

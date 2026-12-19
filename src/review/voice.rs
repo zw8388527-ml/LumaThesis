@@ -11,7 +11,7 @@ pub struct Voice {
     #[arg(long)]
     profile: Option<PathBuf>,
 }
-// Phrase lists follow PaperSpine's English and Chinese heuristics.
+// English and Chinese markers for optional language review.
 const NEGATION_EN: &[&str] = &[
     "not", "no", "never", "neither", "without", "lack", "lacks", "failed", "fails",
 ];
@@ -650,12 +650,12 @@ impl Voice {
         for err in errors {
             issue(&mut hard, "invalid_receipt", &err);
         }
-        let contract = "paperspine.author-voice-restoration";
+        let contract = "quilltrace.author-voice-restoration";
         for (data, name) in [
             (&request, contract),
-            (&profile, "paperspine.author-voice-profile"),
+            (&profile, "quilltrace.author-voice-profile"),
         ] {
-            if data["contract"] != name || data["schema_version"] != "1.0" {
+            if !crate::compat::marker(&data["contract"], name) || data["schema_version"] != "1.0" {
                 issue(
                     &mut hard,
                     "contract_version",

@@ -117,7 +117,7 @@ quilltrace figmirror rank composite
 
 `panel_manifest.json` 中的 `bbox` 是组合 SVG 的实际坐标，另含每块的来源摘要、图型、检查计数、文字与像素指标和独立导出的 SHA-256。`figure_spec.json` 保留分面配置、数据行、节点边和布线路径。`check` 与 `rank` 会校验独立面板文件。任一面板质量检查失败或文件被替换，该候选不能进入通过名单。
 
-MCP 直接使用相同的 `config`。确保所有输入均在任务工作区内，并按实际位置修改 `source_data`。旧版 `figure_requests.json` 还须保留交接要求的图级科学字段和每块的 `question`、`role`、`evidence_anchor`、`intended_reading`。通过 `paperspine5_advance` 生成并送审后，可在决策的 `panel_decisions` 中引用对应的 `panel_id`。候选文件的生成不会替代 Web 确认。
+MCP 直接使用相同的 `config`。确保所有输入均在任务工作区内，并按实际位置修改 `source_data`。旧版 `figure_requests.json` 还须保留交接要求的图级科学字段和每块的 `question`、`role`、`evidence_anchor`、`intended_reading`。通过 `quilltrace5_advance` 生成并送审后，可在决策的 `panel_decisions` 中引用对应的 `panel_id`。候选文件的生成不会替代 Web 确认。
 
 ## 读懂分数
 
@@ -142,7 +142,7 @@ MCP 直接使用相同的 `config`。确保所有输入均在任务工作区内�
 
 ## MCP 与旧版审批
 
-任务工作区内先放置数据文件，例如 `paper/pairs.csv`。调用 `paperspine_generate_figures` 时，将下面示例里的任务标识和版本号换成 `paperspine_get_task` 返回的当前值。
+任务工作区内先放置数据文件，例如 `paper/pairs.csv`。调用 `quilltrace_generate_figures` 时，将下面示例里的任务标识和版本号换成 `quilltrace_get_task` 返回的当前值。
 
 ```json
 {
@@ -166,6 +166,6 @@ MCP 直接使用相同的 `config`。确保所有输入均在任务工作区内�
 }
 ```
 
-返回的 `last_figure_job` 指向 `paper/figure-candidates/job-plot`。使用 `paperspine_rank_figures` 和参数 `{"task_id":"draft","job_id":"plot"}` 可以只读复查。要请求采用某张图，请使用任务的图形决策流程，并附上候选目录中的 PNG 供审阅。
+返回的 `last_figure_job` 指向 `paper/figure-candidates/job-plot`。使用 `quilltrace_rank_figures` 和参数 `{"task_id":"draft","job_id":"plot"}` 可以只读复查。要请求采用某张图，请使用任务的图形决策流程，并附上候选目录中的 PNG 供审阅。
 
-旧版 `paperspine5_advance` 在完成 `figure_requests.json` 交接后尝试自动制图，跳过保留和省略的图。准备好候选会进入 `awaiting_review`。`paperspine5_record_decision` 会重新核对生成清单、原始数据和实际导出，再向同一配置目录下的 Web 工作台提出审批。用户确认后重放相同请求，才会写入选图结果并组装正文资源。源数据或文件发生变化时需重新生成和送审。
+旧版 `quilltrace5_advance` 在完成 `figure_requests.json` 交接后尝试自动制图，跳过保留和省略的图。准备好候选会进入 `awaiting_review`。`quilltrace5_record_decision` 会重新核对生成清单、原始数据和实际导出，再向同一配置目录下的 Web 工作台提出审批。用户确认后重放相同请求，才会写入选图结果并组装正文资源。源数据或文件发生变化时需重新生成和送审。

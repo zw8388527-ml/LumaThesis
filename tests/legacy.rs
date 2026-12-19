@@ -190,7 +190,7 @@ fn grouped_citations_language_and_strict_depth() {
     ] {
         put(d, file, "present");
     }
-    put(d, "paper_spine_config.json", r#"{"workflow":"build_new"}"#);
+    put(d, "quilltrace_config.json", r#"{"workflow":"build_new"}"#);
     put(
         d,
         "final_paper/main.tex",
@@ -200,7 +200,7 @@ fn grouped_citations_language_and_strict_depth() {
     assert_eq!(run(d, "integrity-audit", &["."], 0)["blocked"], false);
     put(
         d,
-        "paper_spine_config.json",
+        "quilltrace_config.json",
         r#"{"workflow":"build_new","review_policy":"strict"}"#,
     );
     put(
@@ -225,7 +225,7 @@ fn chinese_translation_coverage_density_structure_and_manifest() {
     let d = t.path();
     put(
         d,
-        "paper_spine_config.json",
+        "quilltrace_config.json",
         r#"{"word_output":false,"translation_package":"zh"}"#,
     );
     let registry: Value = serde_json::from_str(include_str!("../src/artifacts.json")).unwrap();
@@ -307,7 +307,7 @@ fn dispatch_writes_a_plan_and_checks_independence() {
     let d = t.path();
     put(
         d,
-        "paper_spine_config.json",
+        "quilltrace_config.json",
         r#"{"review_policy":"strict","reviewer_persona":{"methods":"Test assumptions."}}"#,
     );
     put(

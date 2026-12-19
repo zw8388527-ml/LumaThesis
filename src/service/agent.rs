@@ -190,7 +190,7 @@ fn expire(db: &Connection, id: &str) -> Result<()> {
     Ok(())
 }
 fn public(job: &Value, state: &str, t: &Value, enabled: bool) -> Value {
-    let mut out = json!({"contract":"paperspine5.web-agent-status","schema_version":"1.0","task_id":t["task_id"],"task_revision":t["revision"],
+    let mut out = json!({"contract":"quilltrace5.web-agent-status","schema_version":"1.0","task_id":t["task_id"],"task_revision":t["revision"],
         "status":state,"configured":enabled,"external_action_authorized":false,"stale":job["revision"].is_number()&&job["revision"]!=t["revision"]});
     for key in [
         "job_id",
@@ -359,7 +359,7 @@ fn start(s: &Service, id: &str, message: Option<&str>, expected: Option<&Value>)
     );
     allowed(&t, &cfg)?;
     if t["runner_stage"].is_null() {
-        t=s.call("paperspine_runner_bootstrap",json!({"request":{"task_id":id,"command_id":format!("agent-init-{}",t["revision"]),"expected_revision":t["revision"]}}),false)?;
+        t=s.call("quilltrace_runner_bootstrap",json!({"request":{"task_id":id,"command_id":format!("agent-init-{}",t["revision"]),"expected_revision":t["revision"]}}),false)?;
     }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     expire(&tx, id)?;
@@ -641,7 +641,7 @@ fn run(s: &Service, job: &mut Value) -> Result<&'static str> {
             }
             reviewer = Some(format!("reviewer-{review_id}"));
         }
-        let answer = json!({"contract":"paperspine5.academic-stage-answer","schema_version":"1.0","answer_id":uuid(),
+        let answer = json!({"contract":"quilltrace5.academic-stage-answer","schema_version":"1.0","answer_id":uuid(),
             "task_id":job["task_id"],"expected_revision":job["revision"],"issue_id":job["issue_id"],"stage":stage,"payload":payload,"external_action_authorized":false});
         let mut req = json!({"scheduler_job":job["job_id"],"task_id":job["task_id"],"expected_revision":job["revision"],"command_id":format!("agent-{}-{n}",field(job,"job_id")?),
             "issue_id":job["issue_id"],"resume_token":t["issues"][0]["resume_token"],"answer":answer});
@@ -657,13 +657,13 @@ fn run(s: &Service, job: &mut Value) -> Result<&'static str> {
                 legacy_root: None,
             };
             t = reviewed.call(
-                "paperspine_runner_answer_host_materialized_stage",
+                "quilltrace_runner_answer_host_materialized_stage",
                 json!({"request":req}),
                 false,
             )?;
         } else {
             t = s.call(
-                "paperspine_runner_academic_answer",
+                "quilltrace_runner_academic_answer",
                 json!({"request":req}),
                 false,
             )?;

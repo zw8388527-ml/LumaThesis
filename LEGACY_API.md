@@ -1,6 +1,6 @@
 # 旧版 1.0 文件任务
 
-已有 `integration_job.json` 且需要继续维护原目录时，可以使用本页的十二个 `paperspine5_` 工具。它们以 Rust 实现，对应旧式文件任务。1.1 的 Product Kernel 投影和数据库迁移使用独立入口。
+已有 `integration_job.json` 且需要继续维护原目录时，可以使用本页的十二个 `quilltrace5_` 工具。它们以 Rust 实现，对应旧式文件任务。1.1 的 Product Kernel 投影和数据库迁移使用独立入口。
 
 ## 启动和查看
 
@@ -13,7 +13,7 @@ quilltrace mcp --profile-root ./profile --legacy-root ./old-project
 CLI 也可以调用同一接口。下例从标准输入读取参数，不会执行任务声明的 Python 脚本。
 
 ```sh
-quilltrace host --profile-root ./profile --legacy-root ./old-project paperspine5_status <<'JSON'
+quilltrace host --profile-root ./profile --legacy-root ./old-project quilltrace5_status <<'JSON'
 {"job_path":"integration_job.json","host":"codex"}
 JSON
 ```
@@ -35,12 +35,12 @@ JSON
 
 ## 工具
 
-所有工具都需要 `job_path`。表中省略共同前缀 `paperspine5_`。
+所有工具都需要 `job_path`。表中省略共同前缀 `quilltrace5_`。
 
 | 工具 | 其他参数 | 作用 |
 | --- | --- | --- |
 | `status` | 可选 `host` | 查看配置、当前阶段、下一步、问题、稿件和交付摘要 |
-| `save_configuration` | `configuration` | 在进入图件流程前校验旧版字段，写入 `paper_spine_config.json` 和 Markdown |
+| `save_configuration` | `configuration` | 在进入图件流程前校验旧版字段，写入 `quilltrace_config.json` 和 Markdown |
 | `advance` | 无 | 检查交接材料、图件候选、正文交接和五项就绪结果。修复缺失文件后可重试 |
 | `record_signal` | `signal` | 记录信号。宿主 `continue` 可继续推进，涉及用户确认的信号需要 Web 批准 |
 | `record_decision` | `decision` | 校验所有图件及面板选择，批准后保存并装配文件 |

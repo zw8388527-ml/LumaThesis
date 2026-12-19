@@ -1,6 +1,6 @@
 # 旧版论文目录检查
 
-这些命令直接读取 [上游旧版脚本](https://github.com/WUBING2023/PaperSpine/tree/fc38fab29c0f744c601fa41a07bd665c8ca8b4be/src/scripts) 使用的文件结构，全部以 Rust 实现。现有目录不必先运行 `init`。命令名同时接受连字符和下划线。退出码 0 表示命令完成且没有触发本项阻断条件，1 表示检查未通过，2 表示参数、文件读取或执行出错。生成审稿提纲成功、审稿记录结构合规和稿件通过审阅分别是不同的结论。
+这些命令直接读取旧版项目目录，全部以 Rust 实现。现有目录不必先运行 `init`。命令名同时接受连字符和下划线。退出码 0 表示命令完成且没有触发本项阻断条件，1 表示检查未通过，2 表示参数、文件读取或执行出错。生成审稿提纲成功、审稿记录结构合规和稿件通过审阅分别是不同的结论。
 
 ## 在仓库中试用
 
@@ -11,13 +11,13 @@ quilltrace structured-review demo --manuscript examples/mini_paper.tex --write
 quilltrace structured-review demo --manuscript examples/mini_paper.tex --dispatch
 ```
 
-第一个命令按文档和章节汇总词数、句长、段落、引用、高频词和连接词。可一次传多个文件或目录，支持 TXT、Markdown 和 TeX。词数采用原版以拉丁字母和数字为主的规则，不适合估算中文稿件字数。章节检查只统计正文中带编号的一级章节。短章节及超过 6 节默认仅给出建议，加入 `--enforce` 才会因超出上限返回 1。
+第一个命令按文档和章节汇总词数、句长、段落、引用、高频词和连接词。可一次传多个文件或目录，支持 TXT、Markdown 和 TeX。词数主要统计拉丁字母和数字，不适合估算中文稿件字数。章节检查只统计正文中带编号的一级章节。短章节及超过 6 节默认仅给出建议，加入 `--enforce` 才会因超出上限返回 1。
 
 ## 独立审稿
 
 上述例子生成 `demo/structured_review.md`、`demo/review_plan.json` 和 `demo/review_prompts/`。这些操作会更新同名文件，已有正式审阅结果时请先保留副本。计划记录稿件 SHA-256 和所选角色，提示文件按方法、贡献、表达三类分别组织，并根据计划提供文献和基线等额外审阅任务。实际审稿由宿主或审阅者独立完成，`--dispatch` 本身只准备文件。
 
-`paper_spine_config.json` 中的 `review_policy` 默认为 `balanced`。生成的提纲带有 `PENDING_EDITORIAL_REVIEW` 标记。在审稿人完成阅读和判断后，正文需要明确状态和至少 200 个字符的 `## Editor synthesis` 或 `## 编辑综合判断`。声明通过却保留大修建议或未解决阻断的记录会被拒绝。严格模式 `strict` 要求三位审阅者的独立部分、编辑综合意见及证据状态。可在 `reviewer_persona` 中设置统一的审阅风格，或通过 `methods`、`contribution`、`clarity` 分别指定。
+`quilltrace_config.json` 中的 `review_policy` 默认为 `balanced`。生成的提纲带有 `PENDING_EDITORIAL_REVIEW` 标记。在审稿人完成阅读和判断后，正文需要明确状态和至少 200 个字符的 `## Editor synthesis` 或 `## 编辑综合判断`。声明通过却保留大修建议或未解决阻断的记录会被拒绝。严格模式 `strict` 要求三位审阅者的独立部分、编辑综合意见及证据状态。可在 `reviewer_persona` 中设置统一的审阅风格，或通过 `methods`、`contribution`、`clarity` 分别指定。
 
 ```sh
 quilltrace structured-review demo --validate demo/structured_review.md
@@ -64,7 +64,7 @@ quilltrace supplement-evidence-index paper_rewriting_output/index.json --write-r
 
 ## 兼容边界
 
-保留主要命令参数、核心诊断标识与 JSON 字段。报告措辞、提示模板以及 Markdown、TeX 和自然语言的启发式解析可能与上游不同。对空定位串、无法读取的中文 Word 文档、缺少数据行的严格写作表和库存哈希不一致采取更保守的判断。上述检查无法代替科研结论验证、译文语义对照或投稿授权。
+保留主要命令参数、核心诊断标识与 JSON 字段。Markdown、TeX 与自然语言按启发式规则解析。对空定位串、无法读取的中文 Word 文档、缺少数据行的严格写作表和库存哈希不一致采取更保守的判断。上述检查无法代替科研结论验证、译文语义对照或投稿授权。
 
 ## 中文引文诊断
 

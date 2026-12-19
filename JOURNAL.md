@@ -19,7 +19,7 @@ quilltrace publication-cycle assemble profile.json plan.json local-bundle --json
 
 ### 目标资料
 
-`profile.json` 使用上游 1.0 版目标资料格式。[集成测试](tests/journal.rs) 中的 `profile()` 和 `initialize()` 包含完整可运行样本，使用虚构期刊。
+`profile.json` 使用本地 1.0 版目标资料格式。[集成测试](tests/journal.rs) 中的 `profile()` 和 `initialize()` 包含完整可运行样本，使用虚构期刊。
 
 - `target` 记录名称、稿件类型和调研日期。`sources` 记录唯一编号、权威级别、HTTP(S) 地址和核查日期，至少一项标记为 `official`。
 - `format`、五个 `five_part_preferences` 部分和所有 `package_requirements` 均须填写有效的 `source_ids`。每项材料需给出适用条件、允许扩展名和复用策略。
@@ -30,7 +30,7 @@ quilltrace publication-cycle assemble profile.json plan.json local-bundle --json
 
 支持 UTF-8 的 TeX、Markdown 与纯文本。TeX 识别带星号、可选参数和嵌套花括号的命令，以及摘要命令、环境与摘要章节。正文统计剔除摘要、图表环境及内嵌参考文献。请把 BibTeX 文件列入 `compliance_inputs.bibliography_paths`。检查器静态展开主文件目录内的 \input、\include 和 \subfile，按实际引用次数统计，并记录每个子文件的 SHA-256。子文件路径以主文件目录为准，可以使用可静态求值的本地路径宏。不能使用上级目录、无法解析的动态文件名或循环引用。合计读取的 TeX 文本限 32 MiB，最多展开 4096 次、嵌套 32 层。上传 TeX 源稿时，子文件需列为经审核的材料并保留相对路径，打包器不会擅自添加文件。宏执行、图片资源完整性与真实排版请在[工程构建](TEX.md)中另行核对。
 
-英文单词数使用 Unicode 单词边界，连续中文可能只计一个词。中文篇幅宜使用 `character_count`。Markdown 的表格数沿用上游按竖线行数折半估算的约定。章节识别依赖标题标记。Word 支持打包时提取可见文字并排查占位符，字数规则仍需可分析的源稿。页数检查使用 PATH 中的 Poppler `pdfinfo`。缺少工具、缺少 PDF 或 PDF 无法解析时，强制页数规则会阻止通过。
+英文单词数使用 Unicode 单词边界，连续中文可能只计一个词。中文篇幅宜使用 `character_count`。Markdown 的表格数按竖线行数折半估算的约定。章节识别依赖标题标记。Word 支持打包时提取可见文字并排查占位符，字数规则仍需可分析的源稿。页数检查使用 PATH 中的 Poppler `pdfinfo`。缺少工具、缺少 PDF 或 PDF 无法解析时，强制页数规则会阻止通过。
 
 ### 投稿计划
 
@@ -52,9 +52,9 @@ quilltrace publication-cycle transfer-plan original.json destination.json transf
 
 ## 集成方式
 
-- `publication-cycle describe` 输出本地 JSON 接口。使用 `publication-cycle invoke request.json` 调用上游 1.0 版 `paperspine.publication-cycle.invoke-request`。支持 `profile_check`、`assemble`、`rebuttal_check`、`rebuttal_render`、`transfer_plan`，返回输入及产物回执。嵌套合同只能使用相同或更小的项目范围。
-- 只读 MCP 工具 `paperspine_audit_journal` 接收任务标识和 `paper/` 下的资料、稿件及可选计划、PDF 路径，使用 `phase` 切换写作预检和正式检查。
-- 旧任务的 `paperspine5_publication_cycle` 继续使用原有就绪条件和 Web 确认流程。打包需要已确认的当前稿件，源稿哈希须匹配。所有接口都保持 `external_action_authorized=false`。
+- `publication-cycle describe` 输出本地 JSON 接口。使用 `publication-cycle invoke request.json` 调用本地 1.0 版 `quilltrace.publication-cycle.invoke-request`。支持 `profile_check`、`assemble`、`rebuttal_check`、`rebuttal_render`、`transfer_plan`，返回输入及产物回执。嵌套合同只能使用相同或更小的项目范围。
+- 只读 MCP 工具 `quilltrace_audit_journal` 接收任务标识和 `paper/` 下的资料、稿件及可选计划、PDF 路径，使用 `phase` 切换写作预检和正式检查。
+- 旧任务的 `quilltrace5_publication_cycle` 继续使用原有就绪条件和 Web 确认流程。打包需要已确认的当前稿件，源稿哈希须匹配。所有接口都保持 `external_action_authorized=false`。
 
 
 
@@ -109,4 +109,4 @@ pdffonts checked-ieee/main.pdf
 
 本次样稿使用 Tectonic 0.17.0，实际加载 IEEEtran 1.8b、elsarticle 3.3、acmart 1.83 和 article 1.4n。四个示例均完成 PDF 编译和文本回读，ACM 示例表格在第二页。用 `cargo test --locked --test layout_rendering -- --include-ignored` 可运行 IEEE、Elsevier 的实际编译测试，另需 Poppler 的 pdffonts 与 pdftotext。
 
-通过 MCP 操作时，`paperspine_layout_journal` 在任务的 `paper/journal-layouts/` 下生成独立草稿，`paperspine_check_journal_layout` 可携带 `receipt` 复查。输入的配置与主稿均须位于该任务 `paper/` 下。
+通过 MCP 操作时，`quilltrace_layout_journal` 在任务的 `paper/journal-layouts/` 下生成独立草稿，`quilltrace_check_journal_layout` 可携带 `receipt` 复查。输入的配置与主稿均须位于该任务 `paper/` 下。

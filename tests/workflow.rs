@@ -193,9 +193,9 @@ fn install_rollback_and_modified_files() {
     skill("update", 0);
     skill("rollback", 0);
     skill("uninstall", 0);
-    assert!(!d.join("host/paper-spine").exists());
+    assert!(!d.join("host/quilltrace").exists());
     skill("rollback", 0);
-    let file = d.join("host/paper-spine/SKILL.md");
+    let file = d.join("host/quilltrace/SKILL.md");
     fs::write(&file, "manual edits").unwrap();
     skill("verify", 2);
     skill("uninstall", 2);
@@ -235,7 +235,7 @@ fn artifact_policy_and_pdf_consistency() {
     let d = temp.path();
     write(
         d,
-        "paper_spine_config.json",
+        "quilltrace_config.json",
         &json!({"workflow":"build_from_materials","scene":"journal","word_output":false}),
     );
     fs::create_dir(d.join("final_paper")).unwrap();

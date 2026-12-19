@@ -1,7 +1,7 @@
 //! JSON envelope for scripts that already issue publication-cycle requests.
 use super::*;
-const REQUEST: &str = "paperspine.publication-cycle.invoke-request";
-const RESULT: &str = "paperspine.publication-cycle.result";
+const REQUEST: &str = "quilltrace.publication-cycle.invoke-request";
+const RESULT: &str = "quilltrace.publication-cycle.result";
 
 fn mode(op: &str) -> &'static str {
     match op {
@@ -22,7 +22,7 @@ pub(super) fn describe() -> Value {
         "required_outputs":if directory(id){vec!["directory"]}else{vec![]},
         "success_outcome":outcome,"success_stage":stage})
     });
-    json!({"contract":"paperspine.publication-cycle.interface","interface_version":"1.0",
+    json!({"contract":"quilltrace.publication-cycle.interface","interface_version":"1.0",
         "request_contract":REQUEST,"result_contract":RESULT,"operations":operations,
         "transport":{"cli":"quilltrace publication-cycle invoke <request.json>","describe_cli":"quilltrace publication-cycle describe"},
         "completion_rules":{"canonical_paper_complete_is_not_bundle_ready":true,"target_profile_requires_complete_official_rule_coverage":true,
@@ -49,7 +49,7 @@ fn execute(
 ) -> Result<Audit> {
     let r = &req.value;
     ensure!(
-        r["contract"] == REQUEST && r["interface_version"] == "1.0",
+        crate::compat::marker(&r["contract"], REQUEST) && r["interface_version"] == "1.0",
         "expected {REQUEST} version 1.0"
     );
     ensure!(!keys.is_empty(), "unknown operation");
@@ -155,7 +155,7 @@ pub(super) fn invoke(path: &Path) -> Value {
             "resolve_blocking_findings_and_reinvoke",
         ),
         "profile_check" => (
-            "paperspine_main_flow",
+            "quilltrace_main_flow",
             "apply_target_format_and_five_part_preferences_then_prepare_package_plan",
         ),
         "assemble" => (
@@ -164,11 +164,11 @@ pub(super) fn invoke(path: &Path) -> Value {
         ),
         "rebuttal_check" => ("publication_cycle", "render_rebuttal_materials"),
         "rebuttal_render" => (
-            "paperspine_main_flow",
+            "quilltrace_main_flow",
             "assemble_revision_delivery_bundle_then_request_external_resubmission_authorization",
         ),
         _ => (
-            "paperspine_main_flow",
+            "quilltrace_main_flow",
             "rebuild_destination_format_five_part_narrative_and_full_delivery_package",
         ),
     };

@@ -12,9 +12,9 @@ if (-not $IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or
     throw 'Use a new QTBootTools directory on the QuillTrace Windows runner.'
 }
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
-$package = Join-Path $repo 'distribution/QuillTrace-0.10.1-windows-x64.zip'
-if ((Get-FileHash -LiteralPath $package).Hash -ne 'f31111197eb8314bd0e49ca88dd7a3d06abe84931503f5a04dfcf21cdcc52a33') {
-    throw 'Unexpected QuillTrace 0.10.1 package.'
+$package = Join-Path $repo 'distribution/QuillTrace-0.11.0-windows-x64.zip'
+if ((Get-FileHash -LiteralPath $package).Hash -ne 'e4cab4b13565d79df395e1613bfc6b1a73f3a67d5921a385711de1497de46d96') {
+    throw 'Unexpected QuillTrace 0.11.0 package.'
 }
 $null = New-Item -ItemType Directory -Path $Root
 $exe = Join-Path $Root 'quilltrace.exe'
@@ -24,8 +24,8 @@ try {
 } finally {
     $archive.Dispose()
 }
-if ((Get-FileHash -LiteralPath $exe).Hash -ne '7c791c12d3bc6b9596e3b061761a07b6d02d435f558614bcd25059d4ff0a74f9') {
-    throw 'Unexpected QuillTrace 0.10.1 executable.'
+if ((Get-FileHash -LiteralPath $exe).Hash -ne '55b0e5eb822dacdd93f5ad7d291dcfc624d45e6b77841075ce79623711118337') {
+    throw 'Unexpected QuillTrace 0.11.0 executable.'
 }
 $options = & (Join-Path $repo 'scripts/windows-biber-tools.ps1') -Root $Root
 if ($options.ToolPath.Count -ne 4 -or -not $options.AllowEngine) { throw 'Missing tools.' }
@@ -55,4 +55,4 @@ if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $zip).Hash -ne '5f89f5186
 Remove-Item -LiteralPath $zip -Force
 & "$Root\pwsh\pwsh.exe" -NoProfile -NonInteractive -Version
 if ($LASTEXITCODE -ne 0) { throw 'Portable PowerShell failed on the host.' }
-Write-Host 'Staged the pinned QuillTrace 0.10.1 executable, tools, TeX cache and PowerShell.'
+Write-Host 'Staged the pinned QuillTrace 0.11.0 executable, tools, TeX cache and PowerShell.'

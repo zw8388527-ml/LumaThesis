@@ -83,10 +83,10 @@ fn repeated_dois_do_not_inflate_coverage() {
 fn frozen_figure_plan_detects_backfilled_changes() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    let mut authority = json!({"authority_kind":"paperspine_master","principal_id":"sample","session_id":"fixture","run_id":"r","attestation_input_id":"a"});
+    let mut authority = json!({"authority_kind":"quilltrace_master","principal_id":"sample","session_id":"fixture","run_id":"r","attestation_input_id":"a"});
     authority["provenance_sha256"] = json!(sha(&format!("{authority}\n")));
     let mut plan = json!({
-        "contract":"paperspine5.figure-reference-plan","schema_version":"1.0","authority_table_version":"paper-spine/references/figure-reference-mapping.md#1.0",
+        "contract":"quilltrace5.figure-reference-plan","schema_version":"1.0","authority_table_version":"quilltrace/references/figure-reference-mapping.md#1.0",
         "mapping_authority":authority,"external_action_authorized":false,
         "figure":{"figure_id":"f1","panel_ids":["A"]},
         "scientific_story":{"question":"What changed?","claim_boundary":"Local","intended_conclusion":"Specific to this sample","hero_panel_id":"A"},
@@ -127,13 +127,13 @@ fn no_op_requires_confirmed_matching_bytes() {
     write(
         root,
         "author_voice_profile.json",
-        &json!({"contract":"paperspine.author-voice-profile","schema_version":"1.0","status":"unavailable","unavailable_reason":"No authorized samples","output_language":"zh-CN"}),
+        &json!({"contract":"quilltrace.author-voice-profile","schema_version":"1.0","status":"unavailable","unavailable_reason":"No authorized samples","output_language":"zh-CN"}),
     );
     write(
         root,
         "author_voice_revision.json",
         &json!({
-            "contract":"paperspine.author-voice-restoration","schema_version":"1.0","mode":"no_op",
+            "contract":"quilltrace.author-voice-restoration","schema_version":"1.0","mode":"no_op",
             "output_language":"zh-CN","original":{"path":"paper.tex","sha256":digest},"revised":{"path":"revision.tex","sha256":digest},
             "authority_files":[{"path":"evidence.md","sha256":sha("42%"),"purpose":"Sample measurement"}],
             "semantic_audit":{"status":"pass","original_sha256":digest,"revised_sha256":digest,"audit_method":"deterministic_identity","unsupported_new_claims":0,"claim_strength_drift":0,"causal_direction_changes":0,"negation_changes":0,"modality_uncertainty_changes":0,"citation_meaning_changes":0},
@@ -266,7 +266,7 @@ fn empty_contribution_and_advisory_style_report() {
     assert!(r["findings"].to_string().contains("placeholder"));
     assert_eq!(r["missing_sections"].as_array().unwrap().len(), 3);
     fs::write(
-        root.join("paper_spine_config.json"),
+        root.join("quilltrace_config.json"),
         r#"{"output_language":"zh"}"#,
     )
     .unwrap();

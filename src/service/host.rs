@@ -27,7 +27,7 @@ pub struct Host {
     local: bool,
     #[arg(long)]
     stage: Option<String>,
-    /// Exact skill path, e.g. paper-spine/references/research.md.
+    /// Exact skill path, e.g. quilltrace/references/research.md.
     #[arg(long)]
     resource: Vec<String>,
     #[arg(long)]
@@ -74,7 +74,7 @@ impl Host {
             "snapshot" => task(&s.db()?, id()?)?,
             "wait" => loop {
                 let after = self.after_version.context("expected --after-version")?;
-                let reply=s.invoke("paperspine_wait_for_task_change",json!({"task_id":id()?,"after_version":after,"timeout_seconds":self.wait_seconds}))?;
+                let reply=s.invoke("quilltrace_wait_for_task_change",json!({"task_id":id()?,"after_version":after,"timeout_seconds":self.wait_seconds}))?;
                 if self.once || reply["changed"] == true {
                     break reply;
                 }
@@ -130,7 +130,7 @@ impl Host {
         };
         let mut files = self.resource.clone();
         if files.is_empty() {
-            files.push(format!("paper-spine/references/{resource}.md"));
+            files.push(format!("quilltrace/references/{resource}.md"));
         }
         ensure!(
             self.start_line >= 1 && self.max_lines > 0 && self.max_chars > 0,
@@ -144,7 +144,7 @@ impl Host {
         for name in files {
             let (_, text) = crate::skills::FILES
                 .iter()
-                .find(|(path, _)| *path == name || path.strip_prefix("paper-spine/") == Some(&name))
+                .find(|(path, _)| *path == name || path.strip_prefix("quilltrace/") == Some(&name))
                 .context("unknown bundled resource")?;
             let digest = hash(text);
             ensure!(

@@ -67,8 +67,8 @@ function Test-QuillTraceMcp($Server, [string]$ExpectedUrl) {
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"quilltrace-smoke","version":"1"}}}'
             '{"jsonrpc":"2.0","method":"notifications/initialized"}'
             '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
-            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"paperspine5_health","arguments":{}}}'
-            '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"paperspine5_workspace_status","arguments":{}}}'
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"quilltrace5_health","arguments":{}}}'
+            '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"quilltrace5_workspace_status","arguments":{}}}'
         )
         foreach ($frame in $frames) { $child.StandardInput.WriteLine($frame) }
         $child.StandardInput.Close()
@@ -80,7 +80,7 @@ function Test-QuillTraceMcp($Server, [string]$ExpectedUrl) {
             $responses[[int]$reply.id] = $reply.result
         }
         if ($responses.Count -ne 4 -or -not $responses[1].protocolVersion -or
-            'paperspine5_health' -notin $responses[2].tools.name -or
+            'quilltrace5_health' -notin $responses[2].tools.name -or
             $responses[3].isError -or $responses[3].structuredContent.status -ne 'PASS' -or
             $responses[4].isError -or $responses[4].structuredContent.url -ne $ExpectedUrl) {
             throw 'Failed MCP handshake, tool listing, health or shared Web profile check'
@@ -163,7 +163,7 @@ try {
             $receipt = Invoke-QuillTraceJson $releaseExe @('plugin','check',(Join-Path $releaseDir 'edition.json'))
             if ($receipt.version -ne $version) { throw 'Wrong shipped version' }
             $tools = Invoke-QuillTraceJson $releaseExe @('host','--profile-root',(Join-Path $dir 'ChannelProfile'),'tools')
-            if (@($tools.tools.name | Where-Object { $_ -like 'paperspine5_*' }).Count -lt 34) { throw 'Missing legacy tool' }
+            if (@($tools.tools.name | Where-Object { $_ -like 'quilltrace5_*' }).Count -lt 34) { throw 'Missing legacy tool' }
             Write-Host "Channel release $version launched and validated."
             if ($testScheduler) {
                 $releaseRevision = Test-QtScheduledUpdate $releaseExe "signed release $version" $engineOptions

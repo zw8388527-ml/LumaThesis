@@ -93,7 +93,7 @@ pub(super) fn tools() -> Vec<Value> {
             props[key]=json!({"type":"object"});
             required.push(key);
         }
-        json!({"name":format!("paperspine5_{op}"),"description":desc,
+        json!({"name":format!("quilltrace5_{op}"),"description":desc,
             "inputSchema":{"type":"object","additionalProperties":false,"properties":props,"required":required},
             "annotations":{"readOnlyHint":read,"destructiveHint":matches!(op,"save_manuscript_revision"|"restore_manuscript_revision"),"openWorldHint":false}})
     }).collect()
@@ -306,7 +306,9 @@ impl Job {
             path.extension().and_then(|v| v.to_str()) == Some("json"),
             "expected job JSON"
         );
-        let job = json_file(&scope, &path)?;
+        let mut job = json_file(&scope, &path)?;
+        let digest = hash(serde_json::to_vec(&job)?);
+        crate::compat::job_metadata(&mut job);
         runner::validate(include_str!("integration-job.schema.json"), &job)?;
         ensure!(
             job["schema_version"] == "1.0" && job.get("core_root").is_none(),
@@ -332,7 +334,6 @@ impl Job {
             Some(p) => scoped(&root, p)?,
             None => out.join("final_paper"),
         };
-        let digest = hash(serde_json::to_vec(&job)?);
         let state_path = path.with_file_name("integration_state.json");
         ensure!(state_path != path, "invalid job name");
         Ok(Self {
@@ -423,6 +424,20 @@ impl Job {
             }
             ensure!(t[k].is_array(), "invalid state list");
         }
+        for event in t["events"].as_array_mut().unwrap() {
+            for key in ["type", "event_type"] {
+                for kind in [
+                    "quilltrace.configuration.saved",
+                    "quilltrace.final_audit_confirmed",
+                    "quilltrace5.needs_user_input",
+                ] {
+                    if crate::compat::marker(&event[key], kind) {
+                        event[key] = json!(kind);
+                        break;
+                    }
+                }
+            }
+        }
         if t["context"].is_null() {
             t["context"] = json!({});
         }
@@ -461,7 +476,7 @@ impl Job {
             "legacy-{}",
             &hash(format!("{}:{}", self.path.display(), self.digest))[..24]
         );
-        s.call("paperspine_open_task",json!({"request":{"task_id":name,"command_id":"legacy-initial","expected_version":0,
+        s.call("quilltrace_open_task",json!({"request":{"task_id":name,"command_id":"legacy-initial","expected_version":0,
             "payload":{"mode":"open","title":format!("旧版任务 · {}",field(&self.job,"job_id")?),
             "description":"此任务收集旧版文件操作的确认。核对请求内容与文件后选择，返回宿主原样重试该操作。"}}}),false)
     }
@@ -511,7 +526,7 @@ impl Job {
             }
         } else {
             let version = &task["task_version"];
-            s.call("paperspine_request_decision",json!({"request":{"task_id":task_id,"command_id":id,"expected_version":version,
+            s.call("quilltrace_request_decision",json!({"request":{"task_id":task_id,"command_id":id,"expected_version":version,
                 "payload":{"decision_id":id,"decision_type":"author_fact","task_version":version,"prompt":message,"allowed_decisions":options,
                 "scope_refs":[task_id],"requested_by_command_id":id,"expires_at":null}}}),false)?;
         }

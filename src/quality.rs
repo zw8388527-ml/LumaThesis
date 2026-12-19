@@ -10,7 +10,7 @@ use std::{
 
 #[derive(clap::Subcommand)]
 pub enum Commands {
-    /// Audit a legacy paper_rewriting_output tree using V6 artifact rules.
+    /// Audit a manuscript folder and its required evidence, exports and translations.
     #[command(alias = "artifact_check")]
     ArtifactCheck(Artifact),
     /// Check a revision against original text and exact exemplar and evidence passages.
@@ -50,7 +50,7 @@ impl Artifact {
     fn run(self) -> Result<bool> {
         let root = &self.output_dir;
         let cfg = config(root)?;
-        let rules: Value = serde_json::from_str(include_str!("artifacts.json"))?;
+        let rules = crate::legacy::artifacts();
         let tier = self
             .tier
             .as_deref()
@@ -91,66 +91,51 @@ impl Artifact {
         };
         let word = cfg["word_output"] != false
             && !matches!(string(&cfg["word_output"]), "none" | "false" | "no" | "0");
-        let mut keys = vec![
-            "COMMON",
-            if build { "BUILD" } else { "REWRITE" },
-            "FINAL_LATEX",
+        let mut sets = vec![
+            "project",
+            "research",
+            "decisions",
+            "manuscript",
+            "tex",
+            if build { "new" } else { "revision" },
         ];
+        if strict {
+            sets.push("strict");
+        }
         if journal {
-            keys.push("EVIDENCE_BEARING");
+            sets.push("results");
+        }
+        if check_voice {
+            sets.push("voice");
         }
         if self.pdf_policy == "always" || self.pdf_policy == "auto" && engine.is_some() {
-            keys.push("FINAL_PDF");
+            sets.push("pdf");
         }
         if self.word_policy == "always"
             || self.word_policy == "auto" && (word || root.join("final_paper/paper.docx").exists())
         {
             if !zh {
-                keys.push("FINAL_WORD");
+                sets.push("word");
             }
             if zh || translate {
-                keys.push("FINAL_CHINESE_WORD");
+                sets.push("word_zh");
             }
         }
-        if translate {
-            keys.extend([
-                "TRANSLATION_COMMON",
-                if build {
-                    "TRANSLATION_BUILD"
-                } else {
-                    "TRANSLATION_REWRITE"
-                },
-            ]);
-            if journal {
-                keys.push("TRANSLATION_EVIDENCE_BEARING");
-            }
-        }
-        let mut required: Vec<&str> = keys
-            .iter()
-            .flat_map(|k| rules[*k].as_array().unwrap())
-            .map(string)
-            .filter(|x| {
-                strict
-                    || ![
-                        "writing_rationale_matrix",
-                        "reviewer_audit",
-                        "evidence_review",
-                    ]
-                    .iter()
-                    .any(|w| x.contains(w))
-            })
+        let mut required: Vec<&str> = sets
+            .into_iter()
+            .flat_map(|set| &rules.sets[set])
+            .map(String::as_str)
             .collect();
-        if check_voice {
-            required.extend([
-                "author_voice_profile.json",
-                "author_voice_revision.json",
-                "author_voice_receipt.json",
-                "author_voice_report.md",
-            ]);
+        if translate {
+            required.extend(rules.translated(build, journal).filter(|file| {
+                strict
+                    || !file.ends_with("/writing_rationale_matrix.zh.md")
+                        && !file.ends_with("/reviewer_audit.zh.md")
+            }));
         }
         let (mut missing, mut issues, mut warnings) = (Vec::new(), Vec::new(), Vec::new());
         for &rel in &required {
-            let Ok(path) = within(root, rel) else {
+            let Ok(path) = within(root, &crate::legacy::input_name(root, rel)) else {
                 missing.push(rel);
                 continue;
             };
@@ -167,9 +152,10 @@ impl Artifact {
                     issues.push(format!("{rel} has damaged or missing text"));
                 }
                 if tier == "pro"
-                    && rules["SHALLOW_PRO_LIMITS"][rel]
-                        .as_u64()
-                        .is_some_and(|n| text.chars().count() < n as usize)
+                    && rules
+                        .min_chars
+                        .get(rel)
+                        .is_some_and(|&n| text.chars().count() < n)
                 {
                     warnings.push(format!("check depth of {rel}"));
                 }
@@ -195,18 +181,22 @@ impl Artifact {
                 }
             }
         }
-        for pair in rules["DOWNSTREAM_UPSTREAM_PAIRS"].as_array().unwrap() {
-            let (down, up) = (string(&pair[0]), string(&pair[1]));
-            if !strict && matches!(up, "writing_rationale_matrix.md" | "evidence_review.json") {
-                continue;
-            }
-            if root.join(down).is_file() && !root.join(up).is_file() {
-                issues.push(format!("{down} is missing prerequisite {up}"));
+        for (output, sources) in rules
+            .prerequisites
+            .iter()
+            .chain(rules.strict_prerequisites.iter().filter(|_| strict))
+        {
+            if root.join(output).is_file() {
+                for source in sources {
+                    if !root.join(source).is_file() {
+                        issues.push(format!("{output} is missing prerequisite {source}"));
+                    }
+                }
             }
         }
-        for f in rules["BULK_GENERATOR_NAMES"].as_array().unwrap() {
-            if root.join(string(f)).exists() {
-                warnings.push(format!("check generated artifacts from {f}"));
+        for marker in &rules.generator_markers {
+            if root.join(marker).exists() {
+                warnings.push(format!("check generated artifacts from {marker}"));
             }
         }
         let master = root.join("final_paper/main.pdf");

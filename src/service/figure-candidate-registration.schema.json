@@ -1,9 +1,32 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://paperspine5.local/contracts/figure-candidate-registration.schema.json",
-  "title": "PaperSpine5 staged figure candidate registration",
-  "description": "Public input for registering one current-J7 image candidate. The caller stages bytes only under runner/.staging/figure-candidates; ProductRunner derives the canonical artifact identity, destination, receipt, authority and metadata.",
+  "title": "QuillTrace candidate file",
+  "description": "Register one image for a specific revision of a drawing plan. The host checks the file size and digest before importing it.",
   "type": "object",
+  "properties": {
+    "contract": {"const": "quilltrace5.figure-candidate-registration"},
+    "schema_version": {"const": "1.0"},
+    "figure_id": {"$ref": "#/$defs/key"},
+    "candidate_id": {"$ref": "#/$defs/key"},
+    "reference_plan": {
+      "type": "object",
+      "properties": {
+        "artifact_id": {"$ref": "#/$defs/key"},
+        "revision_id": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "string", "pattern": "^[0-9]+$"}]},
+        "sha256": {"$ref": "#/$defs/hash"}
+      },
+      "additionalProperties": false,
+      "required": ["artifact_id", "revision_id", "sha256"]
+    },
+    "staged_relative_path": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^runner/\\.staging/figure-candidates/.+\\.(png|jpeg|jpg|svg)$"
+    },
+    "sha256": {"$ref": "#/$defs/hash"},
+    "size_bytes": {"type": "integer", "minimum": 1, "maximum": 67108864},
+    "external_action_authorized": {"const": false}
+  },
   "additionalProperties": false,
   "required": [
     "contract",
@@ -16,29 +39,8 @@
     "size_bytes",
     "external_action_authorized"
   ],
-  "properties": {
-    "contract": {"const": "paperspine5.figure-candidate-registration"},
-    "schema_version": {"const": "1.0"},
-    "figure_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
-    "candidate_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
-    "reference_plan": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["artifact_id", "sha256", "revision_id"],
-      "properties": {
-        "artifact_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
-        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "revision_id": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "string", "pattern": "^[0-9]+$"}]}
-      }
-    },
-    "staged_relative_path": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 512,
-      "pattern": "^runner/\\.staging/figure-candidates/.+\\.(?:png|jpg|jpeg|svg)$"
-    },
-    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-    "size_bytes": {"type": "integer", "minimum": 1, "maximum": 67108864},
-    "external_action_authorized": {"const": false}
+  "$defs": {
+    "key": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"},
+    "hash": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$"}
   }
 }

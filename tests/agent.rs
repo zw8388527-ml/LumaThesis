@@ -42,7 +42,7 @@ fn research() -> Value {
         "counterevidence":"The preceding calibration attempt failed."
     });
     json!({
-        "contract":"paperspine5.runtime-research-bundle","schema_version":"1.0",
+        "contract":"quilltrace5.runtime-research-bundle","schema_version":"1.0",
         "as_of_date":"2026-01-01","network_status":"offline","external_action_authorized":false,
         "direction":{"statement":"Pilot data","questions":["Which observations?"],"boundaries":["Pilot only"]},
         "target":{"status":"unknown"},
@@ -63,7 +63,7 @@ fn contribution(ctx: &Value) -> Value {
     assert_eq!(prior["challenger"]["status"], "pass");
     assert!(ctx["user_message"].is_null() && ctx["prior_question"].is_null());
     json!({
-        "contract":"paperspine5.contribution-candidate-preparation","schema_version":"1.0",
+        "contract":"quilltrace5.contribution-candidate-preparation","schema_version":"1.0",
         "authority_bindings":{"direction_authority":sha(prior["direction"].to_string()),
             "target_authority":sha(prior["target"].to_string()),
             "materials.source-ledger":ctx["material_snapshot_sha256"]},
@@ -110,14 +110,14 @@ fn graph(ctx: &Value) -> Value {
         "complete" => {}
         mode => panic!("unexpected graph fixture {mode}"),
     }
-    json!({"contract":"paperspine5.claim-evidence-argument-graph","schema_version":"1.0",
+    json!({"contract":"quilltrace5.claim-evidence-argument-graph","schema_version":"1.0",
         "nodes":nodes,"edges":edges,"external_action_authorized":false})
 }
 
 fn producer(ctx: &Value) -> Value {
     assert_eq!(ctx["role"], "producer");
     let mut result = json!({
-        "contract":"paperspine5.web-agent-result","schema_version":"1.0",
+        "contract":"quilltrace5.web-agent-result","schema_version":"1.0",
         "task_id":ctx["task_id"],"revision":ctx["revision"],"issue_id":ctx["issue_id"],"stage":ctx["stage"],
         "status":"submit_stage","summary":"Prepared","question":null,"stage_payload_json":null,
         "external_action_authorized":false
@@ -196,7 +196,7 @@ fn reviewer(ctx: &Value) -> Value {
     assert!(p.get("challenger").is_none());
     let block = ctx["task_id"] == "denied";
     json!({
-        "contract":"paperspine5.web-agent-independent-review","schema_version":"1.0",
+        "contract":"quilltrace5.web-agent-independent-review","schema_version":"1.0",
         "task_id":ctx["task_id"],"revision":ctx["revision"],"issue_id":ctx["issue_id"],"stage":ctx["stage"],
         "decision":if block {"block"} else {"pass"},"summary":"Checked pilot evidence",
         "objections":if block {vec!["Insufficient observations"]} else {vec![]},

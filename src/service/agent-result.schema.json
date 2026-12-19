@@ -1,71 +1,39 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QuillTrace stage response",
+  "description": "Report work for the current issue and revision. An adapter cannot authorize external actions.",
   "type": "object",
-  "additionalProperties": false,
-  "required": [
-    "contract",
-    "schema_version",
-    "task_id",
-    "revision",
-    "issue_id",
-    "stage",
-    "status",
-    "summary",
-    "question",
-    "stage_payload_json",
-    "external_action_authorized"
-  ],
   "properties": {
-    "contract": {
-      "type": "string",
-      "const": "paperspine5.web-agent-result"
-    },
-    "schema_version": {
-      "type": "string",
-      "const": "1.0"
-    },
-    "task_id": {
-      "type": "string",
-      "minLength": 1
-    },
-    "revision": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "issue_id": {
-      "type": "string",
-      "minLength": 1
-    },
-    "stage": {
-      "type": "string",
-      "minLength": 1
-    },
-    "status": {
-      "type": "string",
-      "enum": [
-        "submit_stage",
-        "awaiting_user",
-        "blocked"
-      ]
-    },
-    "summary": {
-      "type": "string"
-    },
+    "task_id": {"type": "string", "minLength": 1},
+    "stage": {"type": "string", "minLength": 1},
+    "issue_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0},
+    "summary": {"type": "string"},
+    "contract": {"type": "string", "const": "quilltrace5.web-agent-result"},
+    "schema_version": {"type": "string", "const": "1.0"},
+    "external_action_authorized": {"type": "boolean", "const": false},
+    "status": {"enum": ["submit_stage", "awaiting_user", "blocked"], "type": "string"},
     "question": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": ["string", "null"],
+      "description": "When awaiting_user, ask the user one specific question. Otherwise return null."
     },
     "stage_payload_json": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "external_action_authorized": {
-      "type": "boolean",
-      "const": false
+      "type": ["string", "null"],
+      "description": "Supply a single serialized JSON object for submit_stage and null for every other status."
     }
-  }
+  },
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "stage",
+    "issue_id",
+    "revision",
+    "summary",
+    "contract",
+    "schema_version",
+    "external_action_authorized",
+    "status",
+    "question",
+    "stage_payload_json"
+  ]
 }

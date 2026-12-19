@@ -1,97 +1,103 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://paperspine.local/contracts/integration-job.schema.json",
-  "title": "PaperSpine × PaperFigure integration job",
+  "title": "QuillTrace project files and output preferences",
+  "description": "Describe a local manuscript and its figures. Paths are checked against the selected project before use.",
   "type": "object",
-  "additionalProperties": false,
-  "required": ["schema_version", "job_id", "project_root", "paper", "figure"],
   "properties": {
-    "schema_version": {"enum": ["1.0", "1.1"]},
-    "job_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+    "job_id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"},
+    "project_root": {"$ref": "#/$defs/path"},
+    "core_root": {"$ref": "#/$defs/path"},
     "host": {"enum": ["codex", "claude-code", "dsh", "standalone-skill"]},
-    "project_root": {"type": "string", "minLength": 1},
-    "core_root": {"type": "string", "minLength": 1},
-    "paper": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["output_dir"],
-      "properties": {
-        "output_dir": {"type": "string", "minLength": 1},
-        "progress_script": {"type": "string", "minLength": 1},
-        "figure_requests": {"type": "string", "minLength": 1},
-        "required_artifacts": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
-      }
-    },
-    "figure": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["job_dir"],
-      "properties": {
-        "job_dir": {"type": "string", "minLength": 1},
-        "figmirror_cli": {"type": "string", "minLength": 1},
-        "candidate_count": {"enum": [2, 3]},
-        "review_mode": {"enum": ["auto", "manual"]},
-        "review_points": {"enum": ["final_only", "blueprint_and_final"]},
-        "preferred_format": {"enum": ["pdf", "svg", "png"]},
-        "fallback_formats": {"type": "array", "items": {"enum": ["pdf", "svg", "png"]}, "uniqueItems": true},
-        "quality_profile": {"enum": ["prototype", "publication"]},
-        "require_candidate_lineage": {"type": "boolean"},
-        "auto_accept": {"type": "object"}
-      }
-    },
-    "assembly": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "final_paper_dir": {"type": "string", "minLength": 1},
-        "main_tex": {"type": "string", "minLength": 1},
-        "inject_tex_markers": {"type": "boolean"},
-        "require_tex_markers": {"type": "boolean"}
-      }
-    },
-    "manuscript": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "source_file": {"type": "string", "minLength": 1},
-        "pdf_file": {"type": "string", "minLength": 1},
-        "word_file": {"type": "string", "minLength": 1},
-        "revision_dir": {"type": "string", "minLength": 1},
-        "pdf_engine": {"enum": ["auto", "latexmk", "xelatex", "pdflatex", "tectonic"]},
-        "word_engine": {"enum": ["auto", "pandoc"]},
-        "require_pdf": {"type": "boolean"},
-        "require_word": {"type": "boolean"},
-        "receipt_groups": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "profile": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-            "length": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-            "visual": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-            "five_dimension": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
-          }
-        }
-      }
-    },
+    "schema_version": {"enum": ["1.0", "1.1"]},
+    "paper": {"$ref": "#/$defs/inputs"},
+    "figure": {"$ref": "#/$defs/drawing"},
+    "assembly": {"$ref": "#/$defs/assembly"},
+    "manuscript": {"$ref": "#/$defs/exports"},
     "publication": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
-        "script": {"type": "string", "minLength": 1},
-        "invocation_dir": {"type": "string", "minLength": 1},
-        "enabled": {"type": "boolean"}
-      }
+        "enabled": {"type": "boolean"},
+        "script": {"$ref": "#/$defs/path"},
+        "invocation_dir": {"$ref": "#/$defs/path"}
+      },
+      "additionalProperties": false
     },
     "workflow": {
       "type": "object",
-      "additionalProperties": false,
-      "properties": {"allow_auto_selection": {"type": "boolean"}}
+      "properties": {"allow_auto_selection": {"type": "boolean"}},
+      "additionalProperties": false
     }
   },
-  "allOf": [
-    {
-      "if": {"properties": {"schema_version": {"const": "1.1"}}, "required": ["schema_version"]},
-      "then": {"required": ["core_root"]}
-    }
-  ]
+  "additionalProperties": false,
+  "required": ["job_id", "project_root", "schema_version", "paper", "figure"],
+  "oneOf": [
+    {"properties": {"schema_version": {"const": "1.0"}}},
+    {"required": ["core_root"], "properties": {"schema_version": {"const": "1.1"}}}
+  ],
+  "$defs": {
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "output_dir": {"$ref": "#/$defs/path"},
+        "progress_script": {"$ref": "#/$defs/path"},
+        "figure_requests": {"$ref": "#/$defs/path"},
+        "required_artifacts": {"type": "array", "items": {"$ref": "#/$defs/path"}, "minItems": 1, "uniqueItems": true}
+      },
+      "additionalProperties": false,
+      "required": ["output_dir"]
+    },
+    "drawing": {
+      "type": "object",
+      "properties": {
+        "job_dir": {"$ref": "#/$defs/path"},
+        "preferred_format": {"$ref": "#/$defs/graphic"},
+        "fallback_formats": {"type": "array", "items": {"$ref": "#/$defs/graphic"}, "uniqueItems": true},
+        "figmirror_cli": {"$ref": "#/$defs/path"},
+        "candidate_count": {"enum": [2, 3]},
+        "review_mode": {"enum": ["manual", "auto"]},
+        "review_points": {"enum": ["final_only", "blueprint_and_final"]},
+        "quality_profile": {"enum": ["publication", "prototype"]},
+        "require_candidate_lineage": {"type": "boolean"},
+        "auto_accept": {"type": "object"}
+      },
+      "additionalProperties": false,
+      "required": ["job_dir"]
+    },
+    "assembly": {
+      "type": "object",
+      "properties": {
+        "final_paper_dir": {"$ref": "#/$defs/path"},
+        "main_tex": {"$ref": "#/$defs/path"},
+        "inject_tex_markers": {"type": "boolean"},
+        "require_tex_markers": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "exports": {
+      "type": "object",
+      "properties": {
+        "source_file": {"$ref": "#/$defs/path"},
+        "pdf_file": {"$ref": "#/$defs/path"},
+        "word_file": {"$ref": "#/$defs/path"},
+        "revision_dir": {"$ref": "#/$defs/path"},
+        "require_pdf": {"type": "boolean"},
+        "require_word": {"type": "boolean"},
+        "pdf_engine": {"enum": ["auto", "tectonic", "pdflatex", "xelatex", "latexmk"]},
+        "word_engine": {"enum": ["auto", "pandoc"]},
+        "receipt_groups": {
+          "type": "object",
+          "properties": {
+            "visual": {"type": "array", "items": {"$ref": "#/$defs/path"}, "minItems": 1},
+            "length": {"type": "array", "items": {"$ref": "#/$defs/path"}, "minItems": 1},
+            "profile": {"type": "array", "items": {"$ref": "#/$defs/path"}, "minItems": 1},
+            "five_dimension": {"type": "array", "items": {"$ref": "#/$defs/path"}, "minItems": 1}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "path": {"type": "string", "minLength": 1},
+    "graphic": {"enum": ["png", "svg", "pdf"]}
+  }
 }

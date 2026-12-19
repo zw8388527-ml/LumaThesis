@@ -12,7 +12,7 @@ use std::{
 };
 use walkdir::WalkDir;
 
-const CONTRACT: &str = "paperspine.execution-receipt";
+const CONTRACT: &str = "quilltrace.execution-receipt";
 const SCHEMA: &str = "1.0";
 
 #[derive(clap::Args)]
@@ -140,7 +140,9 @@ impl Receipt {
             Err(e) => return vec![format!("receipt is unreadable: {e}")],
         };
         let mut findings = vec![];
-        if receipt["contract"] != CONTRACT || receipt["schema_version"] != SCHEMA {
+        if !crate::compat::marker(&receipt["contract"], CONTRACT)
+            || receipt["schema_version"] != SCHEMA
+        {
             findings.push("receipt contract or schema version differs".into())
         }
         if receipt["operation"] != self.operation.trim() {

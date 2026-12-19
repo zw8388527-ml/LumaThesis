@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0",
+  "selection_policy": "risk-based",
+  "automatic_mutation": false,
+  "personas": [
+    {
+      "persona_id": "editor",
+      "role": "editor",
+      "activation": "always",
+      "question": "Does the strongest evidence support the headline?",
+      "job": "Decide which unresolved point could change the editorial decision. Return a prioritized queue with owners and specific retests.",
+      "cost_class": "medium"
+    },
+    {
+      "persona_id": "methods",
+      "role": "methods",
+      "activation": "strict",
+      "question": "What numerical or design choice could reverse the conclusion?",
+      "job": "Reconstruct one analysis from its raw unit to the stated estimate. Examine exclusions, dependence, alternative explanations and uncertainty.",
+      "cost_class": "medium"
+    },
+    {
+      "persona_id": "contribution",
+      "role": "contribution",
+      "activation": "strict",
+      "question": "What would a reader gain beyond the prior result?",
+      "job": "Compare each novelty statement with its closest comparator under matched conditions. Offer a narrower statement where needed.",
+      "cost_class": "medium"
+    },
+    {
+      "persona_id": "clarity",
+      "role": "clarity",
+      "activation": "strict",
+      "question": "Could a reader independently recover the main comparison?",
+      "job": "Read the abstract and a key exhibit without the main text. Record missing definitions, incompatible units or an ambiguity that changes the reading.",
+      "cost_class": "medium"
+    },
+    {
+      "persona_id": "literature",
+      "role": "literature",
+      "activation": "open_literature",
+      "question": "Which admissible study most directly challenges the framing?",
+      "job": "Search primary publications with both supporting and disconfirming queries. Keep the retrieval record and indicate access depth.",
+      "cost_class": "high"
+    },
+    {
+      "persona_id": "historian",
+      "role": "historian",
+      "activation": "historical_context",
+      "question": "Which link in the chronology rests on a secondary source?",
+      "job": "Trace the central concept backwards via citations to the earliest inspected primary account. Separate first description, validation and adoption.",
+      "cost_class": "medium"
+    },
+    {
+      "persona_id": "baseline_scout",
+      "role": "baseline_scout",
+      "activation": "baseline_trigger",
+      "question": "Could a different evaluation protocol explain the apparent gap?",
+      "job": "Check task versions, partitions, metrics and resource allowances across competing approaches. Identify the fairest feasible benchmark.",
+      "cost_class": "high"
+    },
+    {
+      "persona_id": "fact_checker",
+      "role": "fact_checker",
+      "activation": "claim_trigger",
+      "question": "What precise counterexample would invalidate this sentence?",
+      "job": "Test the words defining scope, chronology, superiority and causality. Attach source coordinates to every proposed correction.",
+      "cost_class": "medium"
+    },
+    {
+      "persona_id": "critic",
+      "role": "critic",
+      "activation": "cross_lane_findings",
+      "question": "Does a change for one concern introduce a new contradiction?",
+      "job": "Connect concerns that share a measurement, assumption or figure. Preserve separate reports where fixes differ.",
+      "cost_class": "medium"
+    },
+    {
+      "persona_id": "judge",
+      "role": "judge",
+      "activation": "review_conflict",
+      "question": "Which additional observation would resolve the dispute?",
+      "job": "State the disputed proposition, test both interpretations against the same material and record whatever uncertainty survives.",
+      "cost_class": "medium"
+    }
+  ]
+}

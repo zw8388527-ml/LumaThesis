@@ -86,7 +86,7 @@ fn history(db: &Connection, id: &str) -> Result<(Value, Vec<Value>, bool)> {
         let event = parse(r.get(3)?)?;
         let seq = events.len() as u64 + 1;
         ensure!(
-            event["contract"] == "paperspine.domain-event"
+            wire::event_contract(&event)
                 && matches!(event["schema_version"].as_str(), Some("1.0" | "1.1"))
                 && event["event_id"] == r.get::<_, String>(0)?
                 && event["task_id"] == id
@@ -566,11 +566,14 @@ pub(super) fn build(src: &Sources, id: &str, skip: bool) -> Result<Plan> {
         "duplicate migration command"
     );
     records(&mut t,"events")?.push(json!({"task_id":id,"event_id":uuid(),"event_type":"task.migrated","sequence":version,"task_version":version,"command_id":cmd,"created_at":now,"surface":"migration"}));
-    t["migration"] = json!({"source":"paperspine5","kernel_schema":"1.2","kernel_revision":k["revision"],
+    t["migration"] = json!({"source":"legacy_sqlite","kernel_schema":"1.2","kernel_revision":k["revision"],
         "kernel_events":kernel_events,"pending_operations":pending,"domain_version":events.len(),"projection_rebuilt":rebuilt,"original_stage":stage,
         "original_status":proj.get("status").unwrap_or(&k["status"]),"original_updated_at":k["updated_at"],
         "import_version":version,"fingerprint":fingerprint,"skipped":skipped,
         "reauthorization_required":true,"reviews_require_reconfirmation":true});
+    // Previous releases recorded fingerprints over the source metadata.
+    // Preserve those preimages so an unchanged import remains idempotent.
+    normalize_task(&mut t);
     Ok(Plan {
         data: t,
         files,

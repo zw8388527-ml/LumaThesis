@@ -169,7 +169,7 @@ impl Report {
 pub(super) fn run(opt: Options) -> Result<bool> {
     ensure!(opt.min <= opt.max, "--min exceeds --max");
     let root = &opt.output_dir;
-    let cfg = if root.join("paper_spine_config.json").is_file() {
+    let cfg = if crate::compat::config_path(root).is_file() {
         config(root)?
     } else {
         config(root.parent().unwrap_or(root))?

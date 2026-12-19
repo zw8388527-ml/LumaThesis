@@ -452,7 +452,7 @@ fn page_limit_requires_real_rendered_pdf() {
 fn invocation_binds_inputs_and_rejects_out_of_project_files() {
     let (dir, p, _) = initialize();
     let root = dir.path();
-    let request = json!({"contract":"paperspine.publication-cycle.invoke-request","interface_version":"1.0",
+    let request = json!({"contract":"quilltrace.publication-cycle.invoke-request","interface_version":"1.0",
         "project_root":".","operation":"assemble","inputs":{"profile":"profile.json","plan":"plan.json"},"outputs":{"directory":"upload-set"}});
     fs::write(root.join("invoke.json"), request.to_string()).unwrap();
     let result = run(root, &["invoke", "invoke.json"], true);

@@ -6,7 +6,7 @@ fn invoke(home: &Path, op: &str, args: Value) -> Result<Value, String> {
     let out = Command::new(env!("CARGO_BIN_EXE_quilltrace"))
         .args(["host", "--profile-root"])
         .arg(home)
-        .arg(format!("paperspine_{op}"))
+        .arg(format!("quilltrace_{op}"))
         .arg("--arguments")
         .arg(args.to_string())
         .output()

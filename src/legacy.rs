@@ -147,6 +147,90 @@ fn rows(raw: &str) -> Vec<Vec<&str>> {
         .map(|l| l.trim_matches('|').split('|').map(str::trim).collect())
         .collect()
 }
-fn artifacts() -> Value {
-    serde_json::from_str(include_str!("artifacts.json")).expect("embedded artifacts")
+/// One catalog drives both the manuscript and the translation checks.
+#[derive(serde::Deserialize)]
+pub(crate) struct OutputRules {
+    pub(crate) sets: BTreeMap<String, Vec<String>>,
+    pub(crate) prerequisites: BTreeMap<String, Vec<String>>,
+    pub(crate) strict_prerequisites: BTreeMap<String, Vec<String>>,
+    pub(crate) min_chars: BTreeMap<String, usize>,
+    pub(crate) generator_markers: Vec<String>,
+    #[serde(flatten)]
+    translations: BTreeMap<String, Vec<String>>,
+}
+
+pub(crate) fn artifacts() -> &'static OutputRules {
+    static RULES: std::sync::LazyLock<OutputRules> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("artifacts.json")).expect("embedded output catalog")
+    });
+    &RULES
+}
+
+impl OutputRules {
+    pub(crate) fn translated(&self, build: bool, with_results: bool) -> impl Iterator<Item = &str> {
+        let section = if build {
+            "TRANSLATION_BUILD"
+        } else {
+            "TRANSLATION_REWRITE"
+        };
+        self.translations["TRANSLATION_COMMON"]
+            .iter()
+            .chain(&self.translations[section])
+            .chain(
+                self.translations["TRANSLATION_EVIDENCE_BEARING"]
+                    .iter()
+                    .filter(move |_| with_results),
+            )
+            .map(String::as_str)
+    }
+}
+
+/// Resolve renamed settings only on input. Keep reports on the current vocabulary.
+pub(crate) fn input_name<'a>(root: &Path, requested: &'a str) -> std::borrow::Cow<'a, str> {
+    let suffix = match requested {
+        "quilltrace_config.json" => "json",
+        "quilltrace_config.md" => "md",
+        "translation_zh/quilltrace_config.zh.md" => "zh.md",
+        _ => return requested.into(),
+    };
+    let current = root.join(requested);
+    if current.exists() || current.is_symlink() {
+        return requested.into();
+    }
+    let path = Path::new(&crate::compat::prior_config()).with_extension(suffix);
+    if let Some(file) = path.file_name().and_then(|name| name.to_str()) {
+        let alt = if suffix == "zh.md" {
+            format!("translation_zh/{file}")
+        } else {
+            file.into()
+        };
+        if !root.join(&alt).is_symlink() && crate::within(root, &alt).is_ok() {
+            return alt.into();
+        }
+    }
+    requested.into()
+}
+
+#[cfg(test)]
+#[test]
+fn mixed_version_configuration_names_resolve_independently() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let prior = crate::compat::prior_config();
+    let md = prior.replace(".json", ".md");
+    let translated = format!("translation_zh/{}", prior.replace(".json", ".zh.md"));
+    fs::create_dir(root.join("translation_zh")).unwrap();
+    for file in ["quilltrace_config.json", &md, &translated] {
+        fs::write(root.join(file), "local").unwrap();
+    }
+    assert_eq!(input_name(root, "quilltrace_config.md"), md);
+    assert_eq!(
+        input_name(root, "translation_zh/quilltrace_config.zh.md"),
+        translated
+    );
+    fs::write(root.join("quilltrace_config.md"), "new file").unwrap();
+    assert_eq!(
+        input_name(root, "quilltrace_config.md"),
+        "quilltrace_config.md"
+    );
 }

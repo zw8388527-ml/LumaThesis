@@ -1,6 +1,7 @@
 //! A single native process for local paper tasks and check commands.
 mod aanda;
 mod bib_watch;
+mod compat;
 mod documents;
 mod evidence;
 mod figmirror;
@@ -110,7 +111,7 @@ fn save_json(path: &Path, value: &impl serde::Serialize) -> Result<()> {
     save(path, serde_json::to_string_pretty(value)? + "\n")
 }
 fn config(root: &Path) -> Result<Value> {
-    let path = root.join("paper_spine_config.json");
+    let path = compat::config_path(root);
     if path.exists() {
         load(&path)
     } else {

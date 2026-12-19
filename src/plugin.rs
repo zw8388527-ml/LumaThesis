@@ -31,26 +31,26 @@ const NAME: &str = if cfg!(windows) {
     "quilltrace"
 };
 const WEB_SKILL: &str = r#"---
-name: paper-spine-web
+name: quilltrace-web
 description: Open or resume the local QuillTrace workbench for paper tasks, user choices, previews and feedback.
 ---
 
 # QuillTrace workbench
 
-Use `paperspine5_open_product_workspace` to launch Web and open the local browser.
-Check the service with `paperspine5_workspace_status`. When the user requests a
-stop, save the current work and call `paperspine5_stop_workspace`. If the MCP
+Use `quilltrace5_open_product_workspace` to launch Web and open the local browser.
+Check the service with `quilltrace5_workspace_status`. When the user requests a
+stop, save the current work and call `quilltrace5_stop_workspace`. If the MCP
 connection is unavailable, read `installation.json` next to this skill and run
 `<executable> web --profile-root <profile_root> --open` in a separate process.
 Keep the Web URL private.
 
 Use the QuillTrace MCP tools with this same profile. Read an existing task using
-`paperspine_get_task` and reuse its task ID. Use `paperspine_open_task` for a new
+`quilltrace_get_task` and reuse its task ID. Use `quilltrace_open_task` for a new
 paper. Read the tools' actual argument schemas before writing. Retain the command
 ID when retrying the same request and refresh the task version after each change.
-Use the sibling paper-spine skill and its stage skills to carry out the research,
+Use the sibling quilltrace skill and its stage skills to carry out the research,
 writing, figure work, review and delivery. Only register work actually performed.
-Publish existing files from the task workspace. Use `paperspine_request_decision`
+Publish existing files from the task workspace. Use `quilltrace_request_decision`
 for reserved choices. Leave confirmation to the user in the workbench and read
 the resulting task before continuing. Local delivery grants no publication rights.
 "#;
@@ -294,7 +294,7 @@ impl Release {
                     "developerName":"QuillTrace contributors","brandColor":"#175D58",
                     "shortDescription":"Local paper tasks, decisions and evidence checks",
                     "capabilities":["Interactive","Local files","Write"],
-                    "defaultPrompt":["Use $quilltrace:paper-spine-web to open my paper task."]}
+                    "defaultPrompt":["Use $quilltrace:quilltrace-web to open my paper task."]}
             }),
         )?;
         save_json(
@@ -309,7 +309,7 @@ impl Release {
             save(&skills.join(name), text)?;
         }
         save(&plugin.join("LICENSE"), include_bytes!("../LICENSE"))?;
-        let web = skills.join("paper-spine-web");
+        let web = skills.join("quilltrace-web");
         save(&web.join("SKILL.md"), WEB_SKILL)?;
         save_json(
             &web.join("installation.json"),
@@ -621,7 +621,7 @@ mod tests {
             load(&plugin.join(".codex-plugin/plugin.json"))?["mcpServers"],
             "./.mcp.json"
         );
-        let web = load(&plugin.join("skills/paper-spine-web/installation.json"))?;
+        let web = load(&plugin.join("skills/quilltrace-web/installation.json"))?;
         assert_eq!(web["profile_root"], json!(profile));
         assert_eq!(web["executable"], first["executable"]);
         let mcp = load(&plugin.join(".mcp.json"))?;
@@ -676,7 +676,7 @@ mod tests {
         release.id = "../elsewhere".into();
         assert!(release.verify(&dest).is_err());
         let web = Path::new(first["marketplace"].as_str().unwrap())
-            .join("plugins/quilltrace/skills/paper-spine-web/SKILL.md");
+            .join("plugins/quilltrace/skills/quilltrace-web/SKILL.md");
         fs::write(&web, b"user edit")?;
         assert!(
             change(

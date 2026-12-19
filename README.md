@@ -2,12 +2,14 @@
 
 用 Rust 在本地整理研究材料、分析配对数据、绘制可编辑图表、追踪审稿证据，并导出 Word 与 LaTeX 稿件。可按单篇目录工作，也可用 MCP 和 Web 在同一个本机配置目录内管理多篇论文。
 
-**QuillTrace is an independent Rust implementation of the PaperSpine V6 Skills Pack workflow.** It combines a local CLI, six agent skills, a shared SQLite-backed MCP and Web service, and a native Windows x64 plugin. The research agent or author supplies scientific judgment, writing and independent review.
+**QuillTrace is a local research workspace built in Rust.** Use the CLI, Web workspace, MCP service or Windows plugin to connect research notes, figures and reviews to a manuscript.
 
-## 0.10.1
+## 0.11.0
 
-[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.10.1-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
+[下载 Windows x64 插件](https://github.com/zw8388527-ml/QuillTrace/raw/main/distribution/QuillTrace-0.11.0-windows-x64.zip) · [更新频道与 SHA-256](distribution/channel.json) · [双签名验证](SIGNING.md) · [兼容性说明](COMPATIBILITY.md)
 
+- 新的科研技能覆盖研究设计、写作、制图、独立审阅和交付。已有受管安装可用 `quilltrace skills update 目录` 迁移。请先备份并检查本地修改。
+- MCP 工具采用 `quilltrace_` 和 `quilltrace5_` 前缀，资源使用 `quilltrace://`。请按照 [MCP 接口](MCP.md) 更新自定义脚本。已有工作台使用原配置目录，[旧版数据库](MIGRATION.md)支持离线预演、备份和导入。
 - Windows 便携版为缺少默认配置的 Tectonic 单独准备 Fontconfig 配置和临时字体缓存。自动更新书目后，后台任务会验证生成的 PDF 和 Word，书目不变时复用已验证的文档。
 - [TeX 运行时条件](RUNTIME_TEX.md)可处理最多 512 层的受控递归，按工程内显式授权的文件解析动态路径，并支持部分本地类、宏包及 xparse 参数。用[深层递归样稿](examples/runtime-tex/deep.tex)复核原稿和冻结稿的 PDF 摘要。
 - [A&A 9.4 模板](AANDA.md)新增 `aanda-build`，检查常规论文和长作者名单的实际分页、单位与附录顺序。类文件需由作者自行提供。
@@ -61,7 +63,7 @@ quilltrace publication-cycle layout-check examples/journal/ieee.json ieee-draft/
 ```sh
 quilltrace web --profile-root ./profile --open
 # 在另一个终端查看工具或连接 MCP
-quilltrace host tools --profile-root ./profile --tool paperspine_open_task
+quilltrace host tools --profile-root ./profile --tool quilltrace_open_task
 quilltrace mcp --profile-root ./profile
 ```
 
@@ -112,11 +114,11 @@ quilltrace serve demo
 | 证据审阅 | `evidence-grounded-review`、`results-validation-check`、`citation-bank-check` | 稿件哈希、审稿人角色、原文坐标、查证记录和未决问题 |
 | 交付 | `manuscript-export`、`word-guard`、`latex-guard`、`publication-surface-check`、`deliver` | 导出结构、引用链接、内部批注、交付清单 |
 
-输入 `quilltrace <命令> --help` 查看参数。多数上游检查命令也接受原脚本名去掉 `.py` 的下划线写法。常用退出码为 0 表示命令完成，1 表示检查失败或等待超时，2 表示执行或参数错误，3 表示执行凭据不匹配。诊断命令的成功不表示论文已通过同行评审。详见 [兼容性与输入说明](COMPATIBILITY.md)。
+输入 `quilltrace <命令> --help` 查看参数。多数检查命令同时接受连字符和下划线。常用退出码为 0 表示命令完成，1 表示检查失败或等待超时，2 表示执行或参数错误，3 表示执行凭据不匹配。诊断命令的成功不表示论文已通过同行评审。详见 [兼容性与输入说明](COMPATIBILITY.md)。
 
 ## 安装科研技能
 
-二进制内嵌六个技能，沿用 `paper-spine` 和各阶段的技能名。先安装到空目录试用。实际使用时将下面的 `demo-skills` 换成宿主支持的技能目录，避免与同名安装冲突。
+QuillTrace 0.11 内嵌六个可离线安装的科研技能。先安装到空目录试用。实际使用时将下面的 `demo-skills` 换成宿主支持的技能目录，避免与同名安装冲突。
 
 ```sh
 quilltrace skills list
@@ -124,10 +126,21 @@ quilltrace skills install demo-skills
 quilltrace skills verify demo-skills
 ```
 
-宿主可调用 `$paper-spine` 完成整体流程，也可单独调用 `$paper-spine-study`、`$paper-spine-followwriting`、`$paper-spine-figures`、`$paper-spine-review` 或 `$paper-spine-deliver`。智能体负责阅读真实文献和写作。命令行不自动生成研究结论。安装新版二进制后可执行 `skills update`。同一目录也支持 `skills rollback` 和 `skills uninstall`。文件已被手动修改时会保留现场。
+| 技能 | 适用任务 | 交付内容 |
+| --- | --- | --- |
+| [$quilltrace](skills/quilltrace/SKILL.md) | 新论文、整体返修、跨阶段接续 | 当前版本、待确认事项与下一步 |
+| [$quilltrace-study](skills/quilltrace-study/SKILL.md) | 研究设计与证据整理 | 可复核的分析记录、结论与局限 |
+| [$quilltrace-writing](skills/quilltrace-writing/SKILL.md) | 起草和改写 | 可编辑稿件及论据定位 |
+| [$quilltrace-figures](skills/quilltrace-figures/SKILL.md) | 数据图、示意图与多面板排版 | 源数据对应关系、图件和图注 |
+| [$quilltrace-review](skills/quilltrace-review/SKILL.md) | 独立审阅、查证和返修 | 带位置、证据和处理状态的意见 |
+| [$quilltrace-deliver](skills/quilltrace-deliver/SKILL.md) | 投稿前检查与导出 | 经回读的稿件、附件和交付清单 |
 
-## 依赖与来源
+智能体或作者负责实际阅读文献、判断证据与撰写正文。命令行不会自动编造研究结论或提交论文。
+
+**从旧版升级**时，请用新程序对已有受管目录先执行 `quilltrace skills verify 目录`，再执行 `quilltrace skills update 目录`。关闭正在使用这些技能的会话，更新后重新加载。安装器会核对旧收据，遇到手工改动、缺失文件或同名目录时保留现场。可用 `quilltrace skills rollback 目录` 恢复上一版，或用 `quilltrace skills uninstall 目录` 卸载受管技能。Windows 插件的技能随[插件升级](WINDOWS.md)，无需重复安装。
+
+## 依赖与许可
 
 基础功能在本地执行。按需安装 LibreOffice 或 TeX 引擎生成 PDF，安装 Poppler 提取文本并做版面诊断，使用 Pandoc 处理 CSL、模板与复杂输入。引文核验默认离线，显式启用 `--online` 时由 curl 向 Crossref 发送待核验的 DOI 或题名。只对适合公开检索的元数据启用联网。
 
-本项目基于 [WUBING2023/PaperSpine](https://github.com/WUBING2023/PaperSpine/tree/fc38fab29c0f744c601fa41a07bd665c8ca8b4be) 和 [V6.0.0-beta.2 Skills Pack](https://github.com/WUBING2023/PaperSpine/releases/tag/v6.0.0-beta.2) 独立改写。沿用并调整了技能文本、Web 插件的 JSON 协议定义、数据规则、测试样例和可选 Pandoc Lua 过滤器。原作者版权及许可见 [MIT License](LICENSE)。本仓库独立维护，未包含上游旧版运行环境、官网和发布基础设施。
+发布物附带 [MIT 许可证](LICENSE)。原始材料、任务记录和稿件默认保存在本机。

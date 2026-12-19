@@ -131,7 +131,9 @@ fn task(db: &Connection, id: &str) -> Result<Value> {
         .query_row("SELECT data FROM tasks WHERE id=?1", [id], |r| r.get(0))
         .optional()?
         .context("not_found: unknown task")?;
-    Ok(serde_json::from_str(&data)?)
+    let mut t = serde_json::from_str(&data)?;
+    migration::normalize_task(&mut t);
+    Ok(t)
 }
 fn merge(object: &mut Value, patch: &Value) {
     if let (Some(dst), Some(src)) = (object.as_object_mut(), patch.as_object()) {
@@ -220,7 +222,7 @@ impl Service {
     }
     fn call(&self, name: &str, args: Value, web: bool) -> Result<Value> {
         ensure!(args.is_object(), "object expected");
-        if let Some(old) = name.strip_prefix("paperspine5_") {
+        if let Some(old) = name.strip_prefix("quilltrace5_") {
             // Treat legacy transport hints as metadata, never as session credentials.
             let mut args = args;
             if let Some(root) = args.get("user_data_root") {
@@ -242,7 +244,7 @@ impl Service {
             return self.compat(old, args);
         }
         reject_identity(&args)?;
-        let op = name.strip_prefix("paperspine_").context("unknown tool")?;
+        let op = name.strip_prefix("quilltrace_").context("unknown tool")?;
         let mut imported;
         let mut req = args.get("request").unwrap_or(&args);
         if op == "import_legacy_task" && req.get("payload").is_none() {
@@ -380,7 +382,7 @@ impl Service {
             .optional()?;
         if let Some((digest, version)) = prev {
             ensure!(
-                digest == fingerprint,
+                digest == fingerprint || migration::matches_prior_command(&digest, op, web, req)?,
                 "idempotency_conflict: command_id already used"
             );
             let mut t = task(&tx, id)?;
@@ -561,13 +563,14 @@ impl Service {
                         && path.metadata()?.len() < 8_388_608,
                     "expected a local integration-job JSON"
                 );
-                let job = crate::load(path)?;
+                let mut job = crate::load(path)?;
+                crate::compat::job_metadata(&mut job);
                 runner::validate(include_str!("service/integration-job.schema.json"), &job)?;
                 ensure!(
                     job.is_object()
                         && (job["job_id"].is_string()
                             || job["task_id"].is_string()
-                            || job["contract"] == "paperspine.integration-job"),
+                            || job["contract"] == "quilltrace.integration-job"),
                     "invalid legacy job"
                 );
                 t["legacy_job_sha256"] = json!(crate::sha(path)?);

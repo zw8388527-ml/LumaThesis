@@ -1,215 +1,78 @@
 {
-  "COMMON": [
-    "paper_spine_config.json",
-    "paper_spine_config.md",
-    "source_map.md",
-    "reference_materials/source_index.md",
-    "research_dossier.md",
-    "exemplar_learning_dossier.md",
-    "style_profile.md",
-    "sota_gap_map.md",
-    "contribution_options_after_research.md",
-    "motivation_options_after_research.md",
-    "citation_support_bank.md",
-    "confirmed_contribution.md",
-    "confirmed_motivation.md",
-    "section_blueprints.md",
-    "writing_rationale_matrix.md",
-    "structured_review.md",
-    "evidence_review.json",
-    "evidence_review_check.md",
-    "reviewer_audit.md"
-  ],
-  "EVIDENCE_BEARING": [
-    "results_validation.md"
-  ],
-  "REWRITE": [
-    "original_logic_map.md",
-    "evidence_bank.md",
-    "rewrite_matrix.md",
-    "logic_transfer_audit.md"
-  ],
-  "BUILD": [
-    "source_inventory.md",
-    "evidence_bank.md",
-    "figure_asset_map.md",
-    "claim_register.md"
-  ],
-  "FINAL_LATEX": [
-    "latex_report.md",
-    "final_artifact_manifest.md",
-    "final_paper/main.tex"
-  ],
-  "FINAL_PDF": [
-    "final_paper/paper.pdf"
-  ],
-  "FINAL_WORD": [
-    "final_paper/paper.docx",
-    "word_report.md"
-  ],
-  "FINAL_CHINESE_WORD": [
-    "final_paper/paper.zh.docx",
-    "word_report.zh.md"
-  ],
+  "sets": {
+    "project": [
+      "quilltrace_config.json", "quilltrace_config.md",
+      "source_map.md", "reference_materials/source_index.md"
+    ],
+    "research": [
+      "research_dossier.md", "sota_gap_map.md", "citation_support_bank.md",
+      "exemplar_learning_dossier.md", "style_profile.md"
+    ],
+    "decisions": [
+      "contribution_options_after_research.md", "confirmed_contribution.md",
+      "motivation_options_after_research.md", "confirmed_motivation.md"
+    ],
+    "manuscript": ["section_blueprints.md", "structured_review.md", "evidence_bank.md"],
+    "strict": ["writing_rationale_matrix.md", "evidence_review.json", "evidence_review_check.md", "reviewer_audit.md"],
+    "results": ["results_validation.md"],
+    "new": ["source_inventory.md", "claim_register.md", "figure_asset_map.md"],
+    "revision": ["original_logic_map.md", "rewrite_matrix.md", "logic_transfer_audit.md"],
+    "voice": ["author_voice_profile.json", "author_voice_revision.json", "author_voice_receipt.json", "author_voice_report.md"],
+    "tex": ["final_paper/main.tex", "latex_report.md", "final_artifact_manifest.md"],
+    "pdf": ["final_paper/paper.pdf"],
+    "word": ["final_paper/paper.docx", "word_report.md"],
+    "word_zh": ["final_paper/paper.zh.docx", "word_report.zh.md"]
+  },
+  "prerequisites": {
+    "confirmed_motivation.md": ["motivation_options_after_research.md"],
+    "confirmed_contribution.md": ["contribution_options_after_research.md"],
+    "section_blueprints.md": ["confirmed_motivation.md", "confirmed_contribution.md"],
+    "logic_transfer_audit.md": ["original_logic_map.md", "rewrite_matrix.md"],
+    "results_validation.md": ["confirmed_contribution.md"],
+    "citation_quality_audit.md": ["citation_support_bank.md"],
+    "reviewer_audit.md": ["structured_review.md"],
+    "final_paper/main.tex": ["section_blueprints.md"],
+    "final_paper/paper.docx": ["final_paper/main.tex"],
+    "final_paper/paper.pdf": ["final_paper/main.tex"],
+    "latex_report.md": ["final_paper/main.tex"],
+    "word_report.md": ["final_paper/paper.docx"],
+    "final_artifact_manifest.md": ["final_paper/main.tex"]
+  },
+  "strict_prerequisites": {
+    "rewrite_matrix.md": ["writing_rationale_matrix.md"],
+    "evidence_review_check.md": ["evidence_review.json"],
+    "reviewer_audit.md": ["evidence_review.json"],
+    "final_paper/main.tex": ["writing_rationale_matrix.md"]
+  },
+  "min_chars": {
+    "style_profile.md": 1500,
+    "research_dossier.md": 2500,
+    "sota_gap_map.md": 1500,
+    "exemplar_learning_dossier.md": 2000
+  },
+  "generator_markers": ["mock_artifacts.py", "quick_generate.py", "generate_artifacts.py"],
   "TRANSLATION_COMMON": [
-    "translation_zh/manifest.md",
-    "translation_zh/translation_coverage.md",
-    "translation_zh/paper_spine_config.zh.md",
-    "translation_zh/source_map.zh.md",
-    "translation_zh/reference_materials/source_index.zh.md",
-    "translation_zh/research_dossier.zh.md",
-    "translation_zh/exemplar_learning_dossier.zh.md",
-    "translation_zh/style_profile.zh.md",
-    "translation_zh/sota_gap_map.zh.md",
-    "translation_zh/contribution_options_after_research.zh.md",
-    "translation_zh/motivation_options_after_research.zh.md",
+    "translation_zh/manifest.md", "translation_zh/translation_coverage.md",
+    "translation_zh/quilltrace_config.zh.md",
+    "translation_zh/source_map.zh.md", "translation_zh/reference_materials/source_index.zh.md",
+    "translation_zh/research_dossier.zh.md", "translation_zh/sota_gap_map.zh.md",
     "translation_zh/citation_support_bank.zh.md",
-    "translation_zh/confirmed_contribution.zh.md",
-    "translation_zh/confirmed_motivation.zh.md",
-    "translation_zh/section_blueprints.zh.md",
-    "translation_zh/writing_rationale_matrix.zh.md",
-    "translation_zh/structured_review.zh.md",
-    "translation_zh/reviewer_audit.zh.md",
-    "translation_zh/final_structure.zh.md",
-    "translation_zh/final_paper.zh.md",
-    "translation_zh/full_paper_translation.zh.md",
-    "translation_zh/latex_report.zh.md",
-    "translation_zh/final_artifact_manifest.zh.md",
-    "translation_zh/artifact_check.zh.md"
-  ],
-  "TRANSLATION_EVIDENCE_BEARING": [
-    "translation_zh/results_validation.zh.md"
-  ],
-  "TRANSLATION_REWRITE": [
-    "translation_zh/original_logic_map.zh.md",
-    "translation_zh/rewrite_matrix.zh.md",
-    "translation_zh/logic_transfer_audit.zh.md"
+    "translation_zh/exemplar_learning_dossier.zh.md", "translation_zh/style_profile.zh.md",
+    "translation_zh/contribution_options_after_research.zh.md", "translation_zh/confirmed_contribution.zh.md",
+    "translation_zh/motivation_options_after_research.zh.md", "translation_zh/confirmed_motivation.zh.md",
+    "translation_zh/section_blueprints.zh.md", "translation_zh/writing_rationale_matrix.zh.md",
+    "translation_zh/structured_review.zh.md", "translation_zh/reviewer_audit.zh.md",
+    "translation_zh/final_structure.zh.md", "translation_zh/final_paper.zh.md",
+    "translation_zh/full_paper_translation.zh.md", "translation_zh/latex_report.zh.md",
+    "translation_zh/artifact_check.zh.md", "translation_zh/final_artifact_manifest.zh.md"
   ],
   "TRANSLATION_BUILD": [
-    "translation_zh/source_inventory.zh.md",
-    "translation_zh/evidence_bank.zh.md",
-    "translation_zh/figure_asset_map.zh.md",
-    "translation_zh/claim_register.zh.md"
+    "translation_zh/source_inventory.zh.md", "translation_zh/claim_register.zh.md",
+    "translation_zh/evidence_bank.zh.md", "translation_zh/figure_asset_map.zh.md"
   ],
-  "SHALLOW_PRO_LIMITS": {
-    "research_dossier.md": 2500,
-    "exemplar_learning_dossier.md": 2000,
-    "style_profile.md": 1500,
-    "sota_gap_map.md": 1500
-  },
-  "BULK_GENERATOR_NAMES": [
-    "generate_artifacts.py",
-    "quick_generate.py",
-    "mock_artifacts.py"
+  "TRANSLATION_REWRITE": [
+    "translation_zh/original_logic_map.zh.md", "translation_zh/rewrite_matrix.zh.md",
+    "translation_zh/logic_transfer_audit.zh.md"
   ],
-  "DOWNSTREAM_UPSTREAM_PAIRS": [
-    [
-      "final_paper/main.tex",
-      "writing_rationale_matrix.md"
-    ],
-    [
-      "final_paper/main.tex",
-      "section_blueprints.md"
-    ],
-    [
-      "final_paper/paper.docx",
-      "final_paper/main.tex"
-    ],
-    [
-      "final_paper/paper.pdf",
-      "final_paper/main.tex"
-    ],
-    [
-      "word_report.md",
-      "final_paper/paper.docx"
-    ],
-    [
-      "latex_report.md",
-      "final_paper/main.tex"
-    ],
-    [
-      "final_artifact_manifest.md",
-      "final_paper/main.tex"
-    ],
-    [
-      "confirmed_contribution.md",
-      "contribution_options_after_research.md"
-    ],
-    [
-      "confirmed_motivation.md",
-      "motivation_options_after_research.md"
-    ],
-    [
-      "section_blueprints.md",
-      "confirmed_contribution.md"
-    ],
-    [
-      "section_blueprints.md",
-      "confirmed_motivation.md"
-    ],
-    [
-      "results_validation.md",
-      "confirmed_contribution.md"
-    ],
-    [
-      "reviewer_audit.md",
-      "structured_review.md"
-    ],
-    [
-      "evidence_review_check.md",
-      "evidence_review.json"
-    ],
-    [
-      "reviewer_audit.md",
-      "evidence_review.json"
-    ],
-    [
-      "citation_quality_audit.md",
-      "citation_support_bank.md"
-    ],
-    [
-      "rewrite_matrix.md",
-      "writing_rationale_matrix.md"
-    ],
-    [
-      "logic_transfer_audit.md",
-      "original_logic_map.md"
-    ],
-    [
-      "logic_transfer_audit.md",
-      "rewrite_matrix.md"
-    ]
-  ],
-  "TRANSLATION_SOURCE_BY_TARGET": {
-    "translation_zh/paper_spine_config.zh.md": "paper_spine_config.md",
-    "translation_zh/source_map.zh.md": "source_map.md",
-    "translation_zh/reference_materials/source_index.zh.md": "reference_materials/source_index.md",
-    "translation_zh/research_dossier.zh.md": "research_dossier.md",
-    "translation_zh/exemplar_learning_dossier.zh.md": "exemplar_learning_dossier.md",
-    "translation_zh/style_profile.zh.md": "style_profile.md",
-    "translation_zh/sota_gap_map.zh.md": "sota_gap_map.md",
-    "translation_zh/contribution_options_after_research.zh.md": "contribution_options_after_research.md",
-    "translation_zh/motivation_options_after_research.zh.md": "motivation_options_after_research.md",
-    "translation_zh/citation_support_bank.zh.md": "citation_support_bank.md",
-    "translation_zh/confirmed_contribution.zh.md": "confirmed_contribution.md",
-    "translation_zh/confirmed_motivation.zh.md": "confirmed_motivation.md",
-    "translation_zh/section_blueprints.zh.md": "section_blueprints.md",
-    "translation_zh/writing_rationale_matrix.zh.md": "writing_rationale_matrix.md",
-    "translation_zh/results_validation.zh.md": "results_validation.md",
-    "translation_zh/structured_review.zh.md": "structured_review.md",
-    "translation_zh/reviewer_audit.zh.md": "reviewer_audit.md",
-    "translation_zh/final_structure.zh.md": "final_structure.md",
-    "translation_zh/final_paper.zh.md": "final_paper.md",
-    "translation_zh/full_paper_translation.zh.md": "final_paper/main.tex",
-    "translation_zh/latex_report.zh.md": "latex_report.md",
-    "translation_zh/final_artifact_manifest.zh.md": "final_artifact_manifest.md",
-    "translation_zh/artifact_check.zh.md": "artifact_check.md",
-    "translation_zh/original_logic_map.zh.md": "original_logic_map.md",
-    "translation_zh/rewrite_matrix.zh.md": "rewrite_matrix.md",
-    "translation_zh/logic_transfer_audit.zh.md": "logic_transfer_audit.md",
-    "translation_zh/source_inventory.zh.md": "source_inventory.md",
-    "translation_zh/evidence_bank.zh.md": "evidence_bank.md",
-    "translation_zh/figure_asset_map.zh.md": "figure_asset_map.md",
-    "translation_zh/claim_register.zh.md": "claim_register.md"
-  }
+  "TRANSLATION_EVIDENCE_BEARING": ["translation_zh/results_validation.zh.md"]
 }

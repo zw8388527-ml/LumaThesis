@@ -114,29 +114,16 @@ pub(super) fn run(args: Directory) -> Result<bool> {
     ensure!(root.is_dir(), "output directory not found");
     let cfg = config(root)?;
     let dir = root.join("translation_zh");
-    let mut groups = vec!["TRANSLATION_COMMON"];
-    if matches!(
+    let with_results = matches!(
         string(&cfg["scene"]).trim().to_lowercase().as_str(),
         "journal" | "conference" | "competition"
-    ) {
-        groups.push("TRANSLATION_EVIDENCE_BEARING");
-    }
-    groups.push(
-        if cfg["workflow"].as_str().unwrap_or("rewrite_existing") == "rewrite_existing" {
-            "TRANSLATION_REWRITE"
-        } else {
-            "TRANSLATION_BUILD"
-        },
     );
+    let build = cfg["workflow"].as_str().unwrap_or("rewrite_existing") != "rewrite_existing";
     let registry = artifacts();
-    let required = groups
-        .iter()
-        .flat_map(|g| list(&registry[*g]))
-        .map(string)
-        .collect::<Vec<_>>();
+    let required = registry.translated(build, with_results).collect::<Vec<_>>();
     let mut f = Findings::default();
     for path in &required {
-        if !root.join(path).is_file() {
+        if !root.join(input_name(root, path).as_ref()).is_file() {
             f.add(
                 &format!("FILE-{:03}", f.0.len() + 1),
                 "BLOCKER",
@@ -149,19 +136,12 @@ pub(super) fn run(args: Directory) -> Result<bool> {
         f.add("FILE-000", "INFO", "All required translations present", "");
     }
     let (mut structure, mut density, mut tables) = (0, 0, 0);
-    for name in registry
-        .as_object()
-        .unwrap()
-        .iter()
-        .filter(|(k, _)| k.starts_with("TRANSLATION_"))
-        .flat_map(|(_, a)| list(a))
-        .map(string)
-    {
+    for name in registry.translations.values().flatten() {
         let Some(short) = name.strip_prefix("translation_zh/") else {
             continue;
         };
-        let before = root.join(short.replace(".zh.md", ".md"));
-        let after = root.join(name);
+        let before = root.join(input_name(root, &short.replace(".zh.md", ".md")).as_ref());
+        let after = root.join(input_name(root, name).as_ref());
         if !before.is_file() || !after.is_file() {
             continue;
         }
@@ -208,7 +188,10 @@ pub(super) fn run(args: Directory) -> Result<bool> {
         let m = text(&manifest)?;
         let missing = required
             .iter()
-            .filter(|v| !m.contains(v.rsplit('/').next().unwrap()))
+            .filter(|v| {
+                let stored = input_name(root, v);
+                !m.contains(stored.rsplit('/').next().unwrap())
+            })
             .count();
         let gaps = re("(?i)missing|partial|not translated|缺失|未翻译|部分翻译").is_match(&m);
         if missing > 0 {

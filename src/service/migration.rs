@@ -1,4 +1,4 @@
-//! Offline, opt-in migration of the two PaperSpine product databases.
+//! Offline, opt-in migration of legacy kernel and event databases.
 //! Never open a source file through SQLite. WAL locks and shared-memory files
 //! belong to the private scratch copies, including during a dry run.
 use super::*;
@@ -6,6 +6,8 @@ use rusqlite::{MAIN_DB, OpenFlags};
 use std::collections::{BTreeMap, BTreeSet};
 mod history;
 mod outputs;
+mod wire;
+pub(super) use wire::{matches_prior_command, normalize_task};
 
 #[derive(clap::Subcommand)]
 pub enum Commands {
@@ -236,10 +238,14 @@ impl Sources {
             &path,
             &["schema_meta", "tasks", "events", "artifacts", "commands"],
         )?;
-        let supported:bool=kernel.db.query_row("SELECT product_id='paperspine5' AND schema_version='1.2' AND writer_version='1.2' AND min_reader_version<='1.2' AND max_reader_version>='1.2' FROM schema_meta WHERE singleton=1",[],|r|r.get(0))?;
+        let supported:bool=kernel.db.query_row(
+            "SELECT product_id COLLATE BINARY = ?1 AND schema_version='1.2' AND writer_version='1.2'
+                AND min_reader_version<='1.2' AND max_reader_version>='1.2'
+             FROM schema_meta WHERE singleton=1",
+            [wire::kernel_id()],|r|r.get(0))?;
         ensure!(
             supported,
-            "unsupported product kernel schema (expected paperspine5 1.2)"
+            "unsupported product kernel schema (expected legacy version 1.2)"
         );
         let domain = domain_path
             .map(|p| -> Result<_> {

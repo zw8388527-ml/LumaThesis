@@ -389,7 +389,7 @@ impl Job {
             for (idx, data) in &products {
                 ensure!(after[HASHES[*idx]] == hash(data), "promoted file mismatch");
             }
-            self.save(&receipt_path,&json!({"contract":"paperspine5.manuscript-rebuild","version":"1.0","revision_id":id,"rebuilt_at":stamp(),
+            self.save(&receipt_path,&json!({"contract":"quilltrace5.manuscript-rebuild","version":"1.0","revision_id":id,"rebuilt_at":stamp(),
                 "before_hashes":before,"after_hashes":after,"before_project":project.manifest(),"after_project":candidate.manifest(),
                 "build":{"biber":biber,"pdf":m.pdf,"word":m.word,"pdf_engine":m.pdf.then_some("tectonic"),"word_engine":m.word.then_some("pandoc")}}))?;
             Ok(after)

@@ -330,7 +330,10 @@ impl Project {
             let receipt = j.json(&folder.join("rebuild-receipt.json"))?;
             ensure!(
                 receipt["revision_id"] == id
-                    && receipt["contract"] == "paperspine5.manuscript-rebuild",
+                    && crate::compat::marker(
+                        &receipt["contract"],
+                        "quilltrace5.manuscript-rebuild"
+                    ),
                 "invalid revision receipt"
             );
             expected = receipt["before_hashes"].clone();

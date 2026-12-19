@@ -76,7 +76,7 @@ impl Job {
             .arg(self.tmp.path().join("profile"))
             .arg("--legacy-root")
             .arg(&self.root)
-            .arg(format!("paperspine5_{op}"))
+            .arg(format!("quilltrace5_{op}"))
             .arg("--arguments")
             .arg(args.to_string())
             .output()

@@ -10,12 +10,12 @@ use std::{
 use walkdir::WalkDir;
 pub(crate) const FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/bundle.rs"));
 const NAMES: [&str; 6] = [
-    "paper-spine",
-    "paper-spine-study",
-    "paper-spine-followwriting",
-    "paper-spine-figures",
-    "paper-spine-review",
-    "paper-spine-deliver",
+    "quilltrace",
+    "quilltrace-study",
+    "quilltrace-writing",
+    "quilltrace-figures",
+    "quilltrace-review",
+    "quilltrace-deliver",
 ];
 const STAMP: &str = ".quilltrace-receipt.json";
 const BACKUP: &str = ".quilltrace-backup";
@@ -34,11 +34,30 @@ pub enum Command {
     /// Move the unmodified installation to a recoverable backup.
     Uninstall { root: PathBuf },
 }
-fn index(dir: &Path) -> Result<Value> {
+// Derive paths only from these two fixed allowlists. Never take a
+// destination directory from an installation receipt.
+fn directories(prior: bool) -> [String; 6] {
+    NAMES.map(|name| {
+        if prior {
+            crate::compat::old_skill(name.strip_prefix("quilltrace-").unwrap_or(""))
+        } else {
+            name.to_owned()
+        }
+    })
+}
+fn is_prior(stamp: &Value) -> bool {
+    stamp["files"]
+        .get(format!("{}/SKILL.md", crate::compat::old_skill("")))
+        .is_some()
+}
+fn index(dir: &Path, prior: bool) -> Result<Value> {
     let mut map = BTreeMap::new();
-    for name in NAMES {
-        let root = dir.join(name);
-        ensure!(root.join("SKILL.md").is_file(), "missing {name}");
+    for name in directories(prior) {
+        let root = dir.join(&name);
+        ensure!(
+            root.join("SKILL.md").is_file(),
+            "missing managed skill file"
+        );
         for item in WalkDir::new(&root).follow_root_links(false) {
             let e = item?;
             ensure!(
@@ -66,7 +85,7 @@ fn verify(dir: &Path) -> Result<Value> {
     );
     let stamp = load(&dir.join(STAMP)).context("no managed QuillTrace installation")?;
     ensure!(
-        stamp["files"] == index(dir)?,
+        stamp["files"] == index(dir, is_prior(&stamp))?,
         "skill files changed, preserving local changes"
     );
     Ok(stamp)
@@ -75,25 +94,26 @@ fn stage(dir: &Path) -> Result<()> {
     for (path, text) in FILES {
         save(&dir.join(path), text)?;
     }
-    save(&dir.join("paper-spine/LICENSE"), include_str!("../LICENSE"))?;
+    save(&dir.join("quilltrace/LICENSE"), include_str!("../LICENSE"))?;
     save_json(
         &dir.join(STAMP),
-        &json!({"version":env!("CARGO_PKG_VERSION"),"files":index(dir)?}),
+        &json!({"version":env!("CARGO_PKG_VERSION"),"files":index(dir, false)?}),
     )
 }
 fn move_all(src: &Path, dst: &Path) -> Result<()> {
-    let names = NAMES.into_iter().chain([STAMP]);
+    let prior = is_prior(&load(&src.join(STAMP))?);
+    let names = directories(prior).into_iter().chain([STAMP.to_owned()]);
     for name in names.clone() {
         ensure!(
-            !dst.join(name).try_exists()? && !dst.join(name).is_symlink(),
+            !dst.join(&name).try_exists()? && !dst.join(&name).is_symlink(),
             "refusing to overwrite {}",
-            dst.join(name).display()
+            dst.join(&name).display()
         )
     }
     let mut moved = vec![];
     for name in names {
-        if let Err(e) = fs::rename(src.join(name), dst.join(name)) {
-            for done in moved.into_iter().rev() {
+        if let Err(e) = fs::rename(src.join(&name), dst.join(&name)) {
+            for done in moved.iter().rev() {
                 fs::rename(dst.join(done), src.join(done))?;
             }
             return Err(e.into());
@@ -125,9 +145,19 @@ impl Command {
             "choose an existing skills directory"
         );
         if matches!(self, Self::Verify { .. }) {
-            println!("{}", serde_json::to_string_pretty(&verify(root)?)?);
+            let stamp = verify(root)?;
+            let report = if is_prior(&stamp) {
+                json!({"version":stamp["version"], "verified":true,"upgrade_available":true,"skills":NAMES.len()})
+            } else {
+                stamp
+            };
+            println!("{}", serde_json::to_string_pretty(&report)?);
             return Ok(true);
         }
+        ensure!(
+            !root.join(".quilltrace.lock").is_symlink(),
+            "invalid skills lock"
+        );
         let lock = fs::OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -144,6 +174,15 @@ impl Command {
         fs::create_dir(&old)?;
         let rolling = matches!(self, Self::Rollback { .. });
         let have_old = root.join(STAMP).exists();
+        ensure!(!backup.is_symlink(), "invalid backup directory");
+        if !rolling && have_old && matches!(self, Self::Update { .. }) && is_prior(&verify(root)?) {
+            for name in NAMES {
+                ensure!(
+                    !root.join(name).try_exists()? && !root.join(name).is_symlink(),
+                    "existing {name} directory blocks upgrade"
+                );
+            }
+        }
         if rolling {
             verify(&backup)?;
         } else if !matches!(self, Self::Uninstall { .. }) {

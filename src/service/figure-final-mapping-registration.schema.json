@@ -1,23 +1,33 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://paperspine5.local/contracts/figure-final-mapping-registration.schema.json",
-  "title": "Typed final figure mapping registration transport",
-  "type": "object", "additionalProperties": false,
-  "required": ["contract", "schema_version", "mapping", "auxiliaries", "external_action_authorized"],
+  "title": "QuillTrace approved artwork submission",
+  "type": "object",
   "properties": {
-    "contract": {"const": "paperspine5.figure-final-mapping-registration"},
+    "contract": {"const": "quilltrace5.figure-final-mapping-registration"},
     "schema_version": {"const": "1.0"},
-    "mapping": {"type": "object", "description": "Exact figure-reference-mapping.schema.json object. New registration requires J8. At J9/J10 only a sealed same-task successor may revalidate an unchanged mapping already consumed by the current canonical head; the Runner derives the new outer proof. No first registration or changed science/auxiliary bytes is permitted downstream. Never rebind the frozen approved subject."},
-    "auxiliaries": {"type": "array", "maxItems": 8, "items": {
-      "type": "object", "additionalProperties": false,
-      "required": ["artifact_id", "role", "staged_relative_path", "sha256", "size_bytes"],
-      "properties": {
-        "artifact_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
-        "role": {"enum": ["editable_source", "comparison_surface", "preview"]},
-        "staged_relative_path": {"type": "string", "maxLength": 512, "pattern": "^runner/\\.staging/figure-final-mappings/"},
-        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "size_bytes": {"type": "integer", "minimum": 1, "maximum": 67108864}
-      }}},
+    "mapping": {
+      "type": "object",
+      "description": "The runner validates this object against the full figure reference mapping before accepting files."
+    },
+    "auxiliaries": {"type": "array", "items": {"$ref": "#/$defs/attachment"}, "maxItems": 8},
     "external_action_authorized": {"const": false}
+  },
+  "additionalProperties": false,
+  "required": ["contract", "schema_version", "mapping", "auxiliaries", "external_action_authorized"],
+  "$defs": {
+    "attachment": {
+      "type": "object",
+      "properties": {
+        "role": {"enum": ["preview", "editable_source", "comparison_surface"]},
+        "artifact_id": {"$ref": "#/$defs/key"},
+        "staged_relative_path": {"type": "string", "maxLength": 512, "pattern": "^runner/\\.staging/figure-final-mappings/"},
+        "sha256": {"$ref": "#/$defs/hash"},
+        "size_bytes": {"type": "integer", "minimum": 1, "maximum": 67108864}
+      },
+      "additionalProperties": false,
+      "required": ["role", "artifact_id", "staged_relative_path", "sha256", "size_bytes"]
+    },
+    "key": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"},
+    "hash": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$"}
   }
 }

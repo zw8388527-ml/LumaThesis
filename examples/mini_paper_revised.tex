@@ -1,12 +1,18 @@
 \documentclass{article}
-\usepackage{graphicx}
+\title{Detecting Drift with a Fixed Reference Signal}
+\author{QuillTrace Lab}
 \begin{document}
+\maketitle
 
 \section{Introduction}
-\label{sec:intro}
-This revised example frames the writing workflow around a clearer motivation and a traceable reference \cite{smith2024example}.
+\label{sec:drift}
+The fictional procedure in \cite{smith2024example} holds input voltage constant.
+We use it in a simulation to check whether the final reading differs from the first.
 
 \section{Method}
-The method keeps the reference to Section~\ref{sec:intro}, but explains why preserving structure matters during revision.
+To answer the question in Section~\ref{sec:drift}, we simulate three readings
+of the same signal, in order, at $1.00$, $1.02$ and $1.03$ volts.
+The endpoint difference is $1.03-1.00=0.03$ volts.
+These illustrative numbers provide no estimate of drift in a physical instrument.
 
 \end{document}

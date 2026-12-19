@@ -226,7 +226,7 @@ fn legacy_generation_uses_web_approval_and_rejects_source_drift() {
             .arg(tmp.path().join("profile"))
             .arg("--legacy-root")
             .arg(&root)
-            .arg(format!("paperspine5_{name}"))
+            .arg(format!("quilltrace5_{name}"))
             .arg("--arguments")
             .arg(p.to_string())
             .output()
@@ -235,10 +235,10 @@ fn legacy_generation_uses_web_approval_and_rejects_source_drift() {
     write(
         root.join("integration_job.json"),
         &json!({"job_id":"draw","schema_version":"1.0","project_root":".",
-        "paper":{"output_dir":"out","required_artifacts":["paper_spine_config.json"]},
+        "paper":{"output_dir":"out","required_artifacts":["quilltrace_config.json"]},
         "figure":{"job_dir":"figs","preferred_format":"pdf"}}),
     );
-    write(root.join("out/paper_spine_config.json"), &json!({}));
+    write(root.join("out/quilltrace_config.json"), &json!({}));
     write(
         root.join("out/figure_requests.json"),
         &json!({"schema_version":"1.0","paper_id":"project","figures":[{
@@ -463,20 +463,20 @@ fn task_scoped_mcp_and_legacy_handoff_both_support_mixed_panels() {
             .unwrap())
     };
     let task = send(
-        "paperspine_open_task",
+        "quilltrace_open_task",
         json!({"request":{"task_id":"demo","command_id":"new","expected_version":0,"payload":{"mode":"open","title":"Panels"}}}),
     );
     let workspace = Path::new(task["workspace_root"].as_str().unwrap());
     let mut config = demo(workspace);
     config["candidate_count"] = json!(2);
     let created = send(
-        "paperspine_generate_figures",
+        "quilltrace_generate_figures",
         json!({"request":{"task_id":"demo","command_id":"generate","expected_version":1,
         "payload":{"job_id":"demo","config":config}}}),
     );
     assert_eq!(created["last_figure_job"]["all_candidates_passed"], true);
     let rank = send(
-        "paperspine_rank_figures",
+        "quilltrace_rank_figures",
         json!({"task_id":"demo","job_id":"demo"}),
     );
     assert_eq!(rank["task_version"], created["task_version"]);
@@ -507,20 +507,20 @@ fn task_scoped_mcp_and_legacy_handoff_both_support_mixed_panels() {
     write(
         legacy.join("integration_job.json"),
         &json!({"job_id":"legacy-draw","schema_version":"1.0","project_root":".",
-       "paper":{"output_dir":"out","required_artifacts":["paper_spine_config.json"]},"figure":{"job_dir":"figs"}}),
+       "paper":{"output_dir":"out","required_artifacts":["quilltrace_config.json"]},"figure":{"job_dir":"figs"}}),
     );
-    write(legacy.join("out/paper_spine_config.json"), &json!({}));
+    write(legacy.join("out/quilltrace_config.json"), &json!({}));
     write(
         legacy.join("out/figure_requests.json"),
         &json!({"schema_version":"1.0","paper_id":"project","figures":[fig]}),
     );
     let state = send(
-        "paperspine5_advance",
+        "quilltrace5_advance",
         json!({"job_path":"integration_job.json"}),
     );
     assert_eq!(state["stage"], "awaiting_review", "{state}");
     let ask = send(
-        "paperspine5_record_decision",
+        "quilltrace5_record_decision",
         json!({"job_path":"integration_job.json","decision":{
         "schema_version":"1.1","project_id":"project","review_scope":"all_figures","status":"confirmed",
         "figures":[{"figure_id":"F1","selected_candidate":"A","confirmed":true,"panel_decisions":[{"panel_id":"design","action":"keep"}]}]}}),

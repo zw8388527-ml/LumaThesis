@@ -98,7 +98,7 @@ impl Client {
                 "--max-time",
                 &self.timeout.to_string(),
                 "--user-agent",
-                "PaperSpine-RS/0.1",
+                "QuillTrace/0.11.0",
                 &format!("https://api.crossref.org/works{suffix}"),
             ])
             .output()
@@ -493,7 +493,7 @@ impl Audit {
         );
         let dir = &self.dir.output_dir;
         let mut failures = vec![];
-        let config_path = dir.join("paper_spine_config.json");
+        let config_path = crate::compat::config_path(dir);
         let config = if config_path.exists() {
             load(&config_path)?
         } else {

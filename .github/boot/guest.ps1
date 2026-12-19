@@ -14,7 +14,7 @@ $script = Join-Path $PSScriptRoot 'scripts/biber-reboot.ps1'
 $exe = Join-Path $PSScriptRoot 'quilltrace.exe'
 $idFile = Join-Path $PSScriptRoot 'id.txt'
 $reportFile = Join-Path $PSScriptRoot 'report.json'
-$digest = '7c791c12d3bc6b9596e3b061761a07b6d02d435f558614bcd25059d4ff0a74f9'
+$digest = '55b0e5eb822dacdd93f5ad7d291dcfc624d45e6b77841075ce79623711118337'
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $digest -or (Test-Path -LiteralPath $reportFile)) {
     throw 'Unexpected executable or previous report.'
 }

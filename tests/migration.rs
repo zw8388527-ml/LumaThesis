@@ -1,5 +1,5 @@
-//! Synthetic rows use the actual 1.2 ProductKernel and P1 DDL, including
-//! distinct kernel revision and event counters. No Python runtime is involved.
+//! Synthetic archives model kernel 1.2 and P1 event records independently.
+//! Kernel revisions and event sequence numbers are deliberately distinct.
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -14,6 +14,9 @@ fn digest(data: impl AsRef<[u8]>) -> String {
 }
 const PDF: &[u8] = b"%PDF-1.7\narchived manuscript\n%%EOF";
 const NOW: &str = "2026-10-25T10:00:00Z";
+fn historical(suffix: &str) -> String {
+    ["paper", "spine", suffix].concat()
+}
 struct Fixture {
     kernel: Connection,
     domain: Connection,
@@ -35,8 +38,12 @@ impl Fixture {
         kernel
             .execute_batch(include_str!("migration_kernel.sql"))
             .unwrap();
-        kernel.execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
-           INSERT INTO schema_meta VALUES(1,'paperspine5','1.2','1.2','1.2','1.2','2026-10-25T10:00:00Z');").unwrap();
+        kernel
+            .execute(
+                "INSERT INTO schema_meta(singleton,product_id) VALUES (1, ?1)",
+                [historical("5")],
+            )
+            .unwrap();
         let domain = Connection::open(&dpath).unwrap();
         domain
             .execute_batch(include_str!("migration_domain.sql"))
@@ -65,31 +72,26 @@ impl Fixture {
         fs::write(&destination, PDF).unwrap();
         let original = format!(r"{run}\public-artifacts\manuscript.pdf");
         let hash = digest(PDF);
-        let receipt = json!({"contract":"paperspine5.artifact-receipt","schema_version":"1.0","receipt_id":format!("pub-{id}"),
+        let receipt = json!({"contract":historical("5.artifact-receipt"),"schema_version":"1.0","receipt_id":format!("pub-{id}"),
             "artifact_id":"pdf-a","artifact_type":"paper.pdf","path":original,"sha256":hash,"size_bytes":PDF.len(),
             "subject":{"task_id":id,"revision_id":"0","input_hashes":{"authorized-source":hash}},
-            "authority":{"kind":"host_materialized","producer_id":"paperspine-public-import"},
+            "authority":{"kind":"host_materialized","producer_id":historical("-public-import")},
             "metadata":{"product_build_id":"demo","filename":"论文.pdf","media_type":"application/pdf"}});
         let state =
             json!({"runner":{"resume_token":"TEST-PRIVATE"},"configuration":{"workflow":"audit"}});
         self.kernel
             .execute(
-                "INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO tasks(task_id,title,description,workspace_root,run_root,material_grants_json,
+                    product_manifest_json,state_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 params![
                     id,
                     "论文",
                     "已有任务",
-                    "codex",
-                    "created",
-                    0,
-                    "run-a",
-                    "C:/old-core",
                     ws,
                     run,
                     r#"[{"grant_id":"TEST-PRIVATE"}]"#,
                     r#"{"build_id":"demo"}"#,
                     state.to_string(),
-                    Option::<String>::None,
                     NOW,
                     NOW
                 ],
@@ -120,7 +122,8 @@ impl Fixture {
             "budget":{"token_limit":2000}});
         let milestone = json!({"milestone_id":"m1","stage":"draft","artifact_ids":["pdf-a"],"summary":"Initial draft"});
         let decision = json!({"decision_id":"d1","decision_type":"contribution","status":"resolved","prompt":"Pick a claim","allowed_decisions":["a","b"],"option_id":"a","reason":"Evidence","confirmed_at":NOW});
-        let output = json!({"artifact_id":"pdf-a","artifact_type":"pdf","stage":"draft","sha256":hash,"media_type":"application/pdf"});
+        let output = json!({"artifact_id":"pdf-a","artifact_type":"pdf","stage":"draft","sha256":hash,
+            "media_type":"application/pdf","producer_id":historical("-public-import")});
         let review = json!({"review_id":"review-1","reviewer_id":"r","decision":"accept","reviewed_hashes":{"pdf-a":hash},"reviewed_artifact_ids":["pdf-a"],"finding_ids":[],"token":"TEST-PRIVATE"});
         let delivery = json!({"package_artifact_id":"pkg-1","local_download_ready":true,"external_action_authorized":true,"submission_ready":true});
         let events = [
@@ -146,7 +149,7 @@ impl Fixture {
             let n = i + 1;
             let cmd = format!("{id}-cmd-{n}");
             let event_id = format!("evt-{id}-{n}");
-            let e = json!({"contract":"paperspine.domain-event","schema_version":"1.1","event_id":event_id,"sequence":n,"task_version":n,"task_id":id,"event_type":name,"payload":payload,"actor":{"actor_id":"r","surface":"business","session_id":"TEST-PRIVATE"},"occurred_at":NOW,"command_id":cmd,"external_action_authorized":false});
+            let e = json!({"contract":historical(".domain-event"),"schema_version":"1.1","event_id":event_id,"sequence":n,"task_version":n,"task_id":id,"event_type":name,"payload":payload,"actor":{"actor_id":"r","surface":"business","session_id":"TEST-PRIVATE"},"occurred_at":NOW,"command_id":cmd,"external_action_authorized":false});
             self.domain
                 .execute(
                     "INSERT INTO domain_events VALUES(?,?,?,?,?)",
@@ -154,10 +157,7 @@ impl Fixture {
                 )
                 .unwrap();
             self.domain
-                .execute(
-                    "INSERT INTO domain_commands VALUES(?,?,?,?,?)",
-                    params![cmd, id, r#"{"session_id":"TEST-PRIVATE"}"#, "{}", NOW],
-                )
+                .execute("INSERT INTO domain_commands VALUES(?,?)", params![cmd, id])
                 .unwrap();
         }
         self.domain
@@ -192,17 +192,16 @@ impl Fixture {
     fn target(&self) -> Connection {
         Connection::open(self.new.join("quilltrace.sqlite3")).unwrap()
     }
-    fn task(&self, id: &str) -> Value {
-        let out = Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+    fn invoke(&self, name: &str, arguments: &Value) -> std::process::Output {
+        Command::new(env!("CARGO_BIN_EXE_quilltrace"))
             .args(["host", "--profile-root"])
             .arg(&self.new)
-            .args([
-                "paperspine_get_task",
-                "--arguments",
-                &json!({"task_id":id}).to_string(),
-            ])
+            .args([name, "--arguments", &arguments.to_string()])
             .output()
-            .unwrap();
+            .unwrap()
+    }
+    fn task(&self, id: &str) -> Value {
+        let out = self.invoke("quilltrace_get_task", &json!({"task_id":id}));
         assert!(
             out.status.success(),
             "{}",
@@ -249,6 +248,12 @@ fn wal_preview_apply_replay_and_conflict() {
         1
     );
     let task = f.task("alpha");
+    assert_eq!(task["migration"]["source"], "legacy_sqlite");
+    assert_eq!(
+        task["artifacts"][0]["producer_id"],
+        "quilltrace-public-import"
+    );
+    assert!(!task.to_string().contains(&historical("")));
     assert_eq!(task["task_version"], 9);
     assert_eq!(task["artifacts"][0]["file_name"], "论文.pdf");
     assert_eq!(task["configuration"]["workflow"], "rewrite_existing");
@@ -299,6 +304,185 @@ fn wal_preview_apply_replay_and_conflict() {
             .contains("version_conflict")
     );
 }
+#[test]
+fn unknown_identifiers_do_not_gain_legacy_access() {
+    let f = Fixture::new();
+    f.seed("alpha");
+    for product in [
+        historical("5").to_uppercase(),
+        historical("50"),
+        "third-party5".to_owned(),
+    ] {
+        f.kernel
+            .execute("UPDATE schema_meta SET product_id=?1", [product])
+            .unwrap();
+        assert!(
+            f.migrate(&["--apply"], false)
+                .as_str()
+                .unwrap()
+                .contains("schema")
+        );
+    }
+    f.kernel
+        .execute("UPDATE schema_meta SET product_id=?1", [historical("5")])
+        .unwrap();
+    f.domain.execute(
+        "UPDATE domain_events SET event_json=json_set(event_json,'$.contract',?1) WHERE sequence=1",
+        [historical("5.domain-event")],
+    ).unwrap();
+    assert!(
+        f.migrate(&["--apply"], false)
+            .as_str()
+            .unwrap()
+            .contains("domain event")
+    );
+    f.domain.execute(
+        "UPDATE domain_events SET event_json=json_set(event_json,'$.contract',?1) WHERE sequence=1",
+        [historical(".domain-event")],
+    ).unwrap();
+    f.kernel
+        .execute(
+            "UPDATE artifacts SET receipt_json=json_set(receipt_json,'$.contract',?1)",
+            [historical("5.artifact-receipt.extra")],
+        )
+        .unwrap();
+    assert!(
+        f.migrate(&["--apply"], false)
+            .as_str()
+            .unwrap()
+            .contains("identity mismatch")
+    );
+    assert!(!f.new.exists());
+}
+
+#[test]
+fn prior_profile_displays_current_metadata_and_preserves_source_fingerprint() {
+    let f = Fixture::new();
+    f.seed("alpha");
+    let user_title = format!("A study of {}", historical("5"));
+    f.kernel
+        .execute("UPDATE tasks SET title=?1", [&user_title])
+        .unwrap();
+    f.migrate(&["--apply"], true);
+
+    // Reconstruct the old destination record and its original import receipt.
+    let db = f.target();
+    let mut t = f.task("alpha");
+    t["migration"]["source"] = json!(historical("5"));
+    t["artifacts"][0]["producer_id"] = json!(historical("-public-import"));
+    let old_file = ["paper", "spine", "config.json"].join("_");
+    t["legacy_job"] = json!({
+        "contract":historical(".integration-job"),
+        "paper":{"required_artifacts":[old_file, "paper.tex"]},
+        "manuscript":{"source_file":old_file}
+    });
+    t["legacy_job_sha256"] = json!(digest(t["legacy_job"].to_string()));
+    t["local_grant"] = json!({"contract":historical("5.local-delegation-grant"), "revoked":true});
+    t["configuration"]["interaction"] = json!({"grant":t["local_grant"]});
+    t["stage_answers"]["awaiting_research"] = json!({
+        "contract":historical("5.academic-stage-answer"),
+        "payload":{"contract":historical("5.runtime-research-bundle"),"summary":user_title}
+    });
+    let frozen = json!({"contract":historical("5.local-delegation-grant")});
+    t["base_inputs"]["source:example"] = frozen.clone();
+    let snapshot = t.to_string();
+    db.execute("UPDATE tasks SET data=?1", [&snapshot]).unwrap();
+    assert_eq!(
+        db.execute(
+            "UPDATE commands SET digest=?1 WHERE id LIKE 'migration-%'",
+            [digest(&snapshot)]
+        )
+        .unwrap(),
+        1
+    );
+    let current = f.task("alpha");
+    assert_eq!(current["migration"]["source"], "legacy_sqlite");
+    assert_eq!(
+        current["legacy_job"]["contract"],
+        "quilltrace.integration-job"
+    );
+    assert_eq!(
+        current["legacy_job"]["paper"]["required_artifacts"],
+        json!(["quilltrace_config.json", "paper.tex"])
+    );
+    assert_eq!(current["legacy_job"]["manuscript"]["source_file"], old_file);
+    assert_eq!(current["legacy_job_sha256"], t["legacy_job_sha256"]);
+    assert_eq!(
+        current["artifacts"][0]["producer_id"],
+        "quilltrace-public-import"
+    );
+    assert_eq!(
+        current["local_grant"]["contract"],
+        "quilltrace5.local-delegation-grant"
+    );
+    assert_eq!(current["local_grant"]["revoked"], true);
+    assert_eq!(
+        current["configuration"]["interaction"]["grant"],
+        current["local_grant"]
+    );
+    assert_eq!(
+        current["stage_answers"]["awaiting_research"]["payload"]["contract"],
+        "quilltrace5.runtime-research-bundle"
+    );
+    assert_eq!(
+        current["stage_answers"]["awaiting_research"]["payload"]["summary"],
+        user_title
+    );
+    assert_eq!(current["title"], user_title);
+    assert_eq!(current["base_inputs"]["source:example"], frozen);
+    assert_eq!(f.migrate(&["--apply"], true)["unchanged"], 1);
+    assert_eq!(
+        db.query_row("SELECT data FROM tasks", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        snapshot
+    );
+}
+
+#[test]
+fn earlier_command_digest_replays_only_the_original_request_and_surface() {
+    let f = Fixture::new();
+    f.seed("alpha");
+    f.migrate(&["--apply"], true);
+    let request = json!({"task_id":"alpha","command_id":"save-configuration","expected_version":8,
+        "payload":{"interaction":{"grant":{"contract":historical("5.local-delegation-grant")}}}});
+    let original_digest = |web: bool| {
+        digest(serde_json::to_vec(&(historical("_save_configuration"), web, &request)).unwrap())
+    };
+    let db = f.target();
+    db.execute(
+        "INSERT INTO commands(task,id,digest,version) VALUES ('alpha','save-configuration',?1,9)",
+        [original_digest(false)],
+    )
+    .unwrap();
+    let mut current_request = request.clone();
+    current_request["payload"]["interaction"]["grant"]["contract"] =
+        json!("quilltrace5.local-delegation-grant");
+    let call = |req: &Value| f.invoke("quilltrace_save_configuration", &json!({"request":req}));
+    for req in [&request, &current_request] {
+        let out = call(req);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let t: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(t["replayed"], true);
+        assert_eq!(t["committed_version"], 9);
+    }
+    let mut edited = current_request.clone();
+    edited["payload"]["workflow"] = json!("changed");
+    assert!(String::from_utf8_lossy(&call(&edited).stderr).contains("idempotency_conflict"));
+    db.execute(
+        "UPDATE commands SET digest=?1 WHERE id='save-configuration'",
+        [original_digest(true)],
+    )
+    .unwrap();
+    assert!(
+        String::from_utf8_lossy(&call(&current_request).stderr).contains("idempotency_conflict")
+    );
+    assert_eq!(f.task("alpha")["task_version"], 9);
+}
+
 #[test]
 fn selected_batches_take_target_snapshot_and_do_not_overwrite() {
     let f = Fixture::new();
@@ -438,7 +622,7 @@ fn kernel_only_runner_uses_two_independent_hash_checks() {
     };
     let descriptor = pointer(
         "output.json",
-        json!({"contract":"paperspine5.local-file-byte-evidence","path":"old.pdf","sha256":digest(PDF),"size_bytes":PDF.len(),"media_type":"application/pdf"}),
+        json!({"contract":historical("5.local-file-byte-evidence"),"path":"old.pdf","sha256":digest(PDF),"size_bytes":PDF.len(),"media_type":"application/pdf"}),
     );
     let config = pointer(
         "contract.json",

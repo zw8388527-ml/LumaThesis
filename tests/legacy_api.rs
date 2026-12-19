@@ -23,7 +23,7 @@ impl Fixture {
             _root: root,
         };
         test.write("integration_job.json",json!({"job_id":"legacy-one","schema_version":"1.0","project_root":".",
-            "paper":{"output_dir":"out","required_artifacts":["paper_spine_config.json"]},
+            "paper":{"output_dir":"out","required_artifacts":["quilltrace_config.json"]},
             "manuscript":{"require_pdf":false,"require_word":false,
                 "receipt_groups":{"profile":["profile.md"],"visual":["visual.md"],"length":["length.md"],"five_dimension":["five.md"]}},
             "figure":{"job_dir":"figure"}}));
@@ -53,7 +53,7 @@ impl Fixture {
             .arg(&self.profile)
             .arg("--legacy-root")
             .arg(&self.project)
-            .arg(format!("paperspine5_{op}"))
+            .arg(format!("quilltrace5_{op}"))
             .arg("--arguments")
             .arg(args.to_string())
             .output()
@@ -296,7 +296,7 @@ fn profile_contract_and_local_receipt() {
 #[test]
 fn figure_selection_is_bound_to_the_candidate_bytes() {
     let t = Fixture::new();
-    t.write("out/paper_spine_config.json", json!({}));
+    t.write("out/quilltrace_config.json", json!({}));
     t.write("out/figure_requests.json",json!({"schema_version":"1.0","paper_id":"p","figures":[{
         "figure_id":"F1","figure_kind":"schematic","claim":"A chart for this example","caption":"First figure","decision":"create"}]}));
     let waiting = t.call("advance", json!({}));
@@ -352,4 +352,42 @@ fn absolute_legacy_directories_stay_under_the_project() {
     definition["paper"]["output_dir"] = json!(base.parent().unwrap().join("adjacent"));
     f.write("integration_job.json", definition);
     assert!(f.run("status", json!({})).is_err());
+}
+
+#[test]
+fn historical_handoff_metadata_is_read_without_rewriting_user_files() {
+    let f = Fixture::new();
+    let file = ["paper", "spine", "config.json"].join("_");
+    let previous = ["paper", "spine"].concat();
+    let job = json!({"job_id":"legacy-one","schema_version":"1.0","project_root":".",
+        "paper":{"output_dir":"out","required_artifacts":[file]},"figure":{"job_dir":"figure"}});
+    f.write("integration_job.json", job.clone());
+    f.write(&format!("out/{file}"), json!({"tier":"flash"}));
+    let state = json!({"job_id":"legacy-one","stage":"initialized",
+        "events":[{"type":format!("{previous}.configuration.saved")}],"context":{}});
+    f.write("integration_state.json", state.clone());
+    let body = json!({"contract_type":format!("{previous}.figure.body")});
+    f.write("out/figure_body_contract.json", body.clone());
+    let result = f.call("status", json!({}));
+    assert_eq!(
+        result["body_contract"]["contract_type"],
+        "quilltrace.figure.body"
+    );
+    assert_eq!(result["configuration"]["using_previous_config"], true);
+    assert_eq!(result["configuration"]["values"]["tier"], "flash");
+    assert_eq!(
+        result["state"]["events"][0]["type"],
+        "quilltrace.configuration.saved"
+    );
+    assert!(!result.to_string().contains(&file));
+    for (path, source) in [
+        ("integration_job.json", job),
+        ("integration_state.json", state),
+        ("out/figure_body_contract.json", body),
+    ] {
+        assert_eq!(
+            fs::read_to_string(f.project.join(path)).unwrap(),
+            source.to_string()
+        );
+    }
 }

@@ -191,8 +191,10 @@ fn references(doc: &Document<'_>, lines: &[String], findings: &mut Vec<String>) 
                 instr.push(' ');
                 if let Some(c) = field.captures(value) {
                     let key = &c[1];
-                    if (prefix.trim_end().ends_with("Figure") && key.starts_with("ps_tbl_"))
-                        || (prefix.trim_end().ends_with("Table") && key.starts_with("ps_fig_"))
+                    if (prefix.trim_end().ends_with("Figure")
+                        && (key.starts_with("qt_tbl_") || key.starts_with("ps_tbl_")))
+                        || (prefix.trim_end().ends_with("Table")
+                            && (key.starts_with("qt_fig_") || key.starts_with("ps_fig_")))
                     {
                         findings.push(format!("Word REF points to wrong-kind destination: {key}"));
                     }

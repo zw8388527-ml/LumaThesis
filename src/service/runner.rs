@@ -181,7 +181,7 @@ impl Service {
             "runner_request_revision"
             | "runner_renew_delegated_grant"
             | "runner_answer_host_materialized_stage" => {
-                self.call(&format!("paperspine_{op}"), json!({"request":a}), false)
+                self.call(&format!("quilltrace_{op}"), json!({"request":a}), false)
             }
             "health" => {
                 Ok(json!({"status":"PASS","name":"QuillTrace","version":env!("CARGO_PKG_VERSION")}))
@@ -199,12 +199,12 @@ impl Service {
                 }
                 a["payload"] = p;
                 a["expected_version"] = json!(0);
-                self.call("paperspine_open_task", json!({"request":a}), false)
+                self.call("quilltrace_open_task", json!({"request":a}), false)
             }
             "import_legacy_task" => {
-                self.call("paperspine_import_legacy_task", json!({"request":a}), false)
+                self.call("quilltrace_import_legacy_task", json!({"request":a}), false)
             }
-            "get_task" | "list_tasks" => self.call(&format!("paperspine_{op}"), a, false),
+            "get_task" | "list_tasks" => self.call(&format!("quilltrace_{op}"), a, false),
             "runner_snapshot" | "readiness" | "list_artifacts" => {
                 let db = self.db()?;
                 let t = task(&db, field(&a, "task_id")?)?;
@@ -238,7 +238,7 @@ impl Service {
                 )
                 .context("unknown runner")?;
                 self.call(
-                    &format!("paperspine_runner_{op}"),
+                    &format!("quilltrace_runner_{op}"),
                     json!({"request":a}),
                     false,
                 )
