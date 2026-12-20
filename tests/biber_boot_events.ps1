@@ -31,7 +31,7 @@ if ($errors) { throw ($errors | Out-String) }
 $ast.FindAll({
     param($node)
     $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
-        $node.Name -in 'Assert-QtNewBoot','Test-QtTaskHistory','Test-QtFollowUp','Assert-QtReuse','Assert-QtProgress'
+        $node.Name -in 'Assert-QtNewBoot','Wait-QtTaskEvents','Test-QtTaskHistory','Test-QtFollowUp','Assert-QtReuse','Assert-QtProgress'
 }, $true) | ForEach-Object { . ([scriptblock]::Create($_.Extent.Text)) }
 
 $boot = [datetime]::new(2026,1,2,0,0,0,[DateTimeKind]::Utc)
@@ -74,6 +74,20 @@ Assert-Rejected { Assert-QtNewBoot (@{ prepared=$false; bootTicks=1; createdTick
 
 $auto = New-QtTestRecords 118
 $manual = New-QtTestRecords 110
+$reads = @{ count=0 }
+$late = @(Wait-QtTaskEvents {
+    $reads.count++
+    if ($reads.count -eq 1) { return }
+    if ($reads.count -eq 2) { return $manual[2..4] }
+    $manual
+} 3 0)
+if ($reads.count -ne 3 -or $late.Count -ne 5) { throw 'Incomplete history did not settle' }
+$null = Test-QtTaskHistory $late $name $exe $boot $state $false $instance
+$partial = @(Wait-QtTaskEvents { $auto[1..4] } 2 0)
+Assert-Rejected { Test-QtTaskHistory $partial $name $exe $boot $state $true ([guid]::Empty) }
+$extra = @(Wait-QtTaskEvents { $auto + $auto[0] } 2 0)
+Assert-Rejected { Test-QtTaskHistory $extra $name $exe $boot $state $true ([guid]::Empty) }
+Assert-Rejected { Wait-QtTaskEvents { throw 'Access denied' } 2 0 }
 $evidence = Test-QtTaskHistory $auto $name $exe $boot $state $true ([guid]::Empty)
 if ($evidence.task_trigger -ne 'boot' -or $evidence.trigger_event_id -ne 118 -or
     $evidence.task_instance_id -ne $instance.ToString() -or $evidence.trigger_record_id -ne 1118 -or

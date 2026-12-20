@@ -67,6 +67,20 @@ function Assert-QtNewBoot($Metadata, [datetime]$Boot) {
         throw 'No new Windows boot after preparation. Check never starts the task.'
     }
 }
+function Wait-QtTaskEvents([scriptblock]$ReadEvents, [int]$Attempts=31, [int]$DelayMs=1000) {
+    # Scheduler completion can precede delivery to the Operational log.
+    # Query the whole window again. Never splice records from separate reads.
+    for ($i=1; $i -le $Attempts; $i++) {
+        try { $rows = @(& $ReadEvents) }
+        catch {
+            if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound,*') { throw }
+            $rows = @()
+        }
+        if ($rows.Count -ge 5 -or $i -eq $Attempts) { return $rows }
+        if ($i -eq 1) { Write-Host "Waiting for Task Scheduler history ($($rows.Count) of 5 records visible)." }
+        Start-Sleep -Milliseconds $DelayMs
+    }
+}
 function Test-QtTaskHistory($Events, [string]$TaskPath, [string]$Program, [datetime]$Since,
     $State, [bool]$BootTrigger, [guid]$ManualInstance) {
     # A boot registration can also be started by hand. Match the provider's
@@ -96,8 +110,12 @@ function Test-QtTaskHistory($Events, [string]$TaskPath, [string]$Program, [datet
         if ($guid -eq [guid]::Empty -or $guid -ne $instance) { throw 'Mismatched task instances in history' }
         $records[$id] = $event
     }
-    if ($records.Count -ne $expected.Count -or (-not $BootTrigger -and $instance -ne $ManualInstance)) {
-        throw "Missing or unrelated task history for trigger $trigger"
+    if ($records.Count -ne $expected.Count) {
+        $missing = @($expected | Where-Object { -not $records.ContainsKey($_) })
+        throw "Missing task events $($missing -join ', ') for trigger $trigger"
+    }
+    if (-not $BootTrigger -and $instance -ne $ManualInstance) {
+        throw "Task history instance $instance differs from manual launch $ManualInstance"
     }
 
     # Allow timestamp rounding when comparing event times to the watcher.
@@ -477,7 +495,7 @@ try {
             Id=100,102,110,118,119,200,201; TaskName="\$($task.label)"
         }
         # A sixth matching record is enough to reject an extra launch.
-        $events = @(Get-WinEvent -FilterHashtable $filter -MaxEvents 6)
+        $events = @(Wait-QtTaskEvents { Get-WinEvent -FilterHashtable $filter -MaxEvents 6 -ErrorAction Stop })
         $report += Test-QtTaskHistory $events $filter.TaskName $app $since $state ($Mode -eq 'Check') $manualInstance
         if ($Mode -eq 'Check') { $report.previous_boot_utc = [datetime]::new($metadata.bootTicks,[DateTimeKind]::Utc) }
     }
