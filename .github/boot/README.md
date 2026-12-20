@@ -1,5 +1,19 @@
 # Windows 真实重启验证
 
+## 0.12.0 签名版
+
+更名前在临时分支上运行了以下测试。该分支仅调整测试的触发条件、仓库名称检查及固定样例的下载地址。所测 Windows 程序和压缩包的 SHA-256 与正式发布的版本一致。
+
+[Windows x64 测试](https://github.com/zw8388527-ml/LumaThesis/actions/runs/50625005063/job/156210894877)覆盖原生构建、安装包、工作台、MCP 和任务计划程序。[三台 Hyper-V 客户机的完整记录](report-0.12.0.json)包含开机时间、轮询时间和两版文档的 SHA-256。每台客户机都由开机事件 118 触发，运行账户均为 LocalService（`S-1-5-19`）。
+
+| 客户机 | 进程 PID | 轮询次数 | 首轮至末轮间隔（秒） | 重新生成 PDF 和 Word（次） | 复用两份文档（次） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Windows 10，19045](https://github.com/zw8388527-ml/LumaThesis/actions/runs/50625005057/job/156210894907) | 4624 | 13 | 1801.17 | 1 | 12 |
+| [Windows 11，26300](https://github.com/zw8388527-ml/LumaThesis/actions/runs/50625005057/job/156210895131) | 5540 | 13 | 1801.79 | 1 | 12 |
+| [Windows Server 2022](https://github.com/zw8388527-ml/LumaThesis/actions/runs/50625005102/job/156210895348) | 4964 | 2 | 30.08 | 1 | 1 |
+
+客户端完成首次桌面初始化后关闭自动登录。重启后无人登录，连续 30 分钟核对同一进程的轮询。Server 采用两轮短测。首轮更新后，两种文档均回读到 2026 年的样例文献。后续各轮书目没有变化，程序复用同一份 PDF 和 Word。
+
 ## 0.11.0 历史签名版
 
 以下旧版报告的作业链接指向更名后的仓库。任务名称中的随机后缀以 task_id_suffix 保存，其他测量值保持不变。完整旧版记录仍见[更名前的提交](https://github.com/zw8388527-ml/LumaThesis/tree/a322d45b43e669ecc3992890170e054ea05d47ba/.github/boot)。
