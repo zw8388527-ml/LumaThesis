@@ -5,6 +5,26 @@ $ErrorActionPreference = 'Stop'
 
 # Load only the validators from the administrative script.
 $file = Join-Path $PSScriptRoot '../scripts/biber-reboot.ps1'
+# Detect a mismatched remote source before provisioning a guest.
+$examples = Join-Path $PSScriptRoot '../examples'
+$pins = Get-Content -LiteralPath (Join-Path $examples 'remote-biber/pins.json') -Raw | ConvertFrom-Json -AsHashtable
+$bib = [IO.File]::ReadAllText((Join-Path $examples 'journal/refs.bib')).Replace("`r`n", "`n")
+$hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($bib))).ToLowerInvariant()
+if ($pins.Count -ne 1 -or $hash -cne '1cbc26ff5153cc33fbd0f5c38a077b55489073445451c7618c0e605a45d093bc') {
+    throw 'The boot fixture must pin the checked-in bibliography.'
+}
+$sourceUrl = @($pins.Keys)[0]
+if ($pins[$sourceUrl] -cne $hash) { throw 'Unexpected bibliography pin.' }
+foreach ($sample in 'runtime.tex','remote.tex') {
+    $tex = [IO.File]::ReadAllText((Join-Path $examples "remote-biber/$sample"))
+    if (-not $tex.Contains("\addbibresource[location=remote]{$sourceUrl}")) { throw "Unexpected source in $sample" }
+}
+foreach ($scriptFile in $file,(Join-Path $PSScriptRoot '../.github/boot/guest.ps1')) {
+    if (-not [IO.File]::ReadAllText($scriptFile).Contains("`$url = '$sourceUrl'")) {
+        throw "Boot test uses a different bibliography URL in $scriptFile"
+    }
+}
+Write-Host 'Verified the pinned bibliography, remote examples and boot scripts.'
 $tokens = $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($file,[ref]$tokens,[ref]$errors)
 if ($errors) { throw ($errors | Out-String) }
