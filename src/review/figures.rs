@@ -113,7 +113,7 @@ fn hash_string(v: &Value) -> bool {
             .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 fn plan_checks(plan: &Value, request: &Value, ledger: &Ledger, errors: &mut Notes) {
-    if !crate::compat::marker(&plan["contract"], "quilltrace5.figure-reference-plan")
+    if !crate::compat::marker(&plan["contract"], "lumathesis5.figure-reference-plan")
         || plan["schema_version"] != "1.0"
         || plan["external_action_authorized"] != false
         || !crate::compat::figure_table(s(&plan["authority_table_version"]))
@@ -136,7 +136,7 @@ fn plan_checks(plan: &Value, request: &Value, ledger: &Ledger, errors: &mut Note
         }
         signed[name] = auth[name].clone();
     }
-    if !crate::compat::marker(&auth["authority_kind"], "quilltrace_master")
+    if !crate::compat::marker(&auth["authority_kind"], "lumathesis_master")
         || auth["provenance_sha256"] != digest(&signed, "provenance_sha256")
     {
         errors.push("Invalid authority identity or provenance_sha256".into());
@@ -259,7 +259,7 @@ fn plan_checks(plan: &Value, request: &Value, ledger: &Ledger, errors: &mut Note
 }
 
 fn final_mapping(m: &Value, plan: &Value, body: &Value, ledger: &Ledger, errors: &mut Notes) {
-    if !crate::compat::marker(&m["contract"], "quilltrace5.figure-reference-mapping")
+    if !crate::compat::marker(&m["contract"], "lumathesis5.figure-reference-mapping")
         || m["schema_version"] != "1.0"
         || m["external_action_authorized"] != false
         || m["plan_binding"]["sha256"] != plan["plan_sha256"]
@@ -308,7 +308,7 @@ fn final_mapping(m: &Value, plan: &Value, body: &Value, ledger: &Ledger, errors:
     }
     let bg = &m["background"];
     if &bg["asset_sha256"] != publication
-        || !crate::compat::marker(&bg["probe_version"], "quilltrace-neutral-background/1.0")
+        || !crate::compat::marker(&bg["probe_version"], "lumathesis-neutral-background/1.0")
         || !hash_string(&bg["probe_render_sha256"])
         || bg["final_surface_status"] != "PASS"
         || bg["receipt_sha256"] != digest(bg, "receipt_sha256")
@@ -478,7 +478,7 @@ pub(super) fn check(root: &Path, phase: &str, story: bool) -> Value {
         body = load_or_note(&root.join("figure_body_contract.json"), &mut errors);
         if story {
             if body["schema_version"] != "1.0"
-                || !crate::compat::marker(&body["contract_type"], "quilltrace.figure.body")
+                || !crate::compat::marker(&body["contract_type"], "lumathesis.figure.body")
                 || body["status"] != "PASS"
             {
                 errors.push("Invalid figure_body_contract.json identity or status".into());

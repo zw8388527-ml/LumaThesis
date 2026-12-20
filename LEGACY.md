@@ -5,10 +5,10 @@
 ## 在仓库中试用
 
 ```sh
-quilltrace style-metrics examples/mini_paper.tex --json
-quilltrace section-economy-check examples/mini_paper.tex --max-sections 6
-quilltrace structured-review demo --manuscript examples/mini_paper.tex --write
-quilltrace structured-review demo --manuscript examples/mini_paper.tex --dispatch
+lumathesis style-metrics examples/mini_paper.tex --json
+lumathesis section-economy-check examples/mini_paper.tex --max-sections 6
+lumathesis structured-review demo --manuscript examples/mini_paper.tex --write
+lumathesis structured-review demo --manuscript examples/mini_paper.tex --dispatch
 ```
 
 第一个命令按文档和章节汇总词数、句长、段落、引用、高频词和连接词。可一次传多个文件或目录，支持 TXT、Markdown 和 TeX。词数主要统计拉丁字母和数字，不适合估算中文稿件字数。章节检查只统计正文中带编号的一级章节。短章节及超过 6 节默认仅给出建议，加入 `--enforce` 才会因超出上限返回 1。
@@ -17,12 +17,12 @@ quilltrace structured-review demo --manuscript examples/mini_paper.tex --dispatc
 
 上述例子生成 `demo/structured_review.md`、`demo/review_plan.json` 和 `demo/review_prompts/`。这些操作会更新同名文件，已有正式审阅结果时请先保留副本。计划记录稿件 SHA-256 和所选角色，提示文件按方法、贡献、表达三类分别组织，并根据计划提供文献和基线等额外审阅任务。实际审稿由宿主或审阅者独立完成，`--dispatch` 本身只准备文件。
 
-`quilltrace_config.json` 中的 `review_policy` 默认为 `balanced`。生成的提纲带有 `PENDING_EDITORIAL_REVIEW` 标记。在审稿人完成阅读和判断后，正文需要明确状态和至少 200 个字符的 `## Editor synthesis` 或 `## 编辑综合判断`。声明通过却保留大修建议或未解决阻断的记录会被拒绝。严格模式 `strict` 要求三位审阅者的独立部分、编辑综合意见及证据状态。可在 `reviewer_persona` 中设置统一的审阅风格，或通过 `methods`、`contribution`、`clarity` 分别指定。
+`lumathesis_config.json` 中的 `review_policy` 默认为 `balanced`。生成的提纲带有 `PENDING_EDITORIAL_REVIEW` 标记。在审稿人完成阅读和判断后，正文需要明确状态和至少 200 个字符的 `## Editor synthesis` 或 `## 编辑综合判断`。声明通过却保留大修建议或未解决阻断的记录会被拒绝。严格模式 `strict` 要求三位审阅者的独立部分、编辑综合意见及证据状态。可在 `reviewer_persona` 中设置统一的审阅风格，或通过 `methods`、`contribution`、`clarity` 分别指定。
 
 ```sh
-quilltrace structured-review demo --validate demo/structured_review.md
-quilltrace structured-review demo --validate demo/reviews
-quilltrace structured-review demo --validate demo/evidence_review.json --manuscript examples/mini_paper.tex
+lumathesis structured-review demo --validate demo/structured_review.md
+lumathesis structured-review demo --validate demo/reviews
+lumathesis structured-review demo --validate demo/evidence_review.json --manuscript examples/mini_paper.tex
 ```
 
 - 第一个命令对未完成的提纲应返回 1。Markdown 校验从审阅文件所在目录读取配置。
@@ -34,9 +34,9 @@ quilltrace structured-review demo --validate demo/evidence_review.json --manuscr
 以下命令假定旧版工作目录为 `paper_rewriting_output`。报告默认输出为 Markdown，`--json` 输出结构化数据，`--write` 会另外写入相应 Markdown 文件。
 
 ```sh
-quilltrace integrity-audit paper_rewriting_output --json --write
-quilltrace translate-guard paper_rewriting_output --json --write
-quilltrace submission-check paper_rewriting_output/submission_package --json --write
+lumathesis integrity-audit paper_rewriting_output --json --write
+lumathesis translate-guard paper_rewriting_output --json --write
+lumathesis submission-check paper_rewriting_output/submission_package --json --write
 ```
 
 | 报告 | 检查范围 |
@@ -50,7 +50,7 @@ quilltrace submission-check paper_rewriting_output/submission_package --json --w
 ## 补充材料和投稿库存
 
 ```sh
-quilltrace supplement-evidence-index paper_rewriting_output/index.json --write-report supplement-report.json
+lumathesis supplement-evidence-index paper_rewriting_output/index.json --write-report supplement-report.json
 ```
 
 索引使用 `schema_version` 为 `1.0` 的 JSON 对象，`package_root` 默认为索引所在目录。仅对可信的本地索引执行检查。文件记录需要 `path` 和 64 位十六进制 `sha256`，实际文件经路径解析后必须位于指定根目录内。
@@ -69,7 +69,7 @@ quilltrace supplement-evidence-index paper_rewriting_output/index.json --write-r
 ## 中文引文诊断
 
 ```sh
-quilltrace citation-verification-zh paper_rewriting_output --json --write
+lumathesis citation-verification-zh paper_rewriting_output --json --write
 ```
 
 该命令检查 `citation_support_bank.md` 中的中文作者、书名号内的期刊名、年份与 DOI 线索，将报告写到 `citation_verification_zh.md`。默认离线，显式添加 `--online` 后才使用 curl 向 Crossref 发送非本地条目的 DOI，可用 `--max-checks` 限制查询数。仅标记为 `本地` 或 `local` 等明确本地来源的条目会按来源跳过，联网前请核对来源列。

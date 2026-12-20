@@ -8,7 +8,7 @@ use std::{
 };
 use tempfile::TempDir;
 
-const CLI: &str = env!("CARGO_BIN_EXE_quilltrace");
+const CLI: &str = env!("CARGO_BIN_EXE_lumathesis");
 const URL: &str = "https://books.example/archive/refs.bib";
 const BIB: &str =
     "@article{key, title={An illustrative record}, author={Example, Alice}, year={2026}}\n";
@@ -97,7 +97,7 @@ Text \cite{{key}}.
             .arg("--legacy-root")
             .arg(root)
             .args([
-                "quilltrace5_manuscript_status",
+                "lumathesis5_manuscript_status",
                 "--arguments",
                 r#"{"job_path":"integration_job.json"}"#,
             ])

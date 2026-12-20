@@ -14,7 +14,7 @@ impl Drop for Client {
 }
 impl Client {
     fn new(profile: &Path, reviewer: bool) -> Self {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_quilltrace"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_lumathesis"));
         cmd.args(["mcp", "--profile-root"]).arg(profile);
         if reviewer {
             cmd.args(["--reviewer-id", "second"]);
@@ -58,7 +58,7 @@ impl Client {
         d.clone()
     }
     fn write(&mut self, op: &str, version: u64, p: Value) -> Value {
-        self.tool(&format!("quilltrace_{op}"),json!({"request":{"schema_version":"1.1","task_id":"paper","command_id":format!("cmd-{version}"),"expected_version":version,"payload":p}}))
+        self.tool(&format!("lumathesis_{op}"),json!({"request":{"schema_version":"1.1","task_id":"paper","command_id":format!("cmd-{version}"),"expected_version":version,"payload":p}}))
     }
     fn create(&mut self) -> Value {
         let t = self.write("open_task", 0, json!({"mode":"open","title":"测试"}));
@@ -78,8 +78,8 @@ fn discovery_protocol_permissions_and_replay() {
     assert!(tools.len() >= 30);
     for tool in tools {
         jsonschema::validator_for(&tool["inputSchema"]).unwrap();
-        assert_ne!(tool["name"], "quilltrace_submit_review");
-        assert_ne!(tool["name"], "quilltrace_resolve_decision");
+        assert_ne!(tool["name"], "lumathesis_submit_review");
+        assert_ne!(tool["name"], "lumathesis_resolve_decision");
     }
     let t = c.create();
     assert!(c.create()["replayed"] == true);
@@ -94,33 +94,33 @@ fn discovery_protocol_permissions_and_replay() {
     );
     let result = c.rpc(
         "tools/call",
-        json!({"name":"quilltrace_resolve_decision","arguments":{}}),
+        json!({"name":"lumathesis_resolve_decision","arguments":{}}),
     );
     assert_eq!(result["error"]["code"], -32602);
     assert_eq!(
         c.tool(
-            "quilltrace_wait_for_task_change",
+            "lumathesis_wait_for_task_change",
             json!({"task_id":"paper","after_version":1})
         )["changed"],
         true
     );
     assert_eq!(
         c.tool(
-            "quilltrace_wait_for_task_change",
+            "lumathesis_wait_for_task_change",
             json!({"task_id":"paper","after_version":3})
         )["error"]["code"],
         "version_conflict"
     );
     assert_eq!(
         c.tool(
-            "quilltrace_recover_operation",
+            "lumathesis_recover_operation",
             json!({"task_id":"paper","operation_id":"cmd-1","expected_version":2})
         )["status"],
         "committed"
     );
     let r = c.rpc(
         "resources/read",
-        json!({"uri":"quilltrace://tasks/paper/summary"}),
+        json!({"uri":"lumathesis://tasks/paper/summary"}),
     );
     assert!(
         r["result"]["contents"][0]["text"]
@@ -130,12 +130,12 @@ fn discovery_protocol_permissions_and_replay() {
     );
     drop(c);
     let mut c = Client::new(d.path(), false);
-    let r = c.tool("quilltrace_get_task", json!({"task_id":"paper"}));
+    let r = c.tool("lumathesis_get_task", json!({"task_id":"paper"}));
     assert_eq!(r["task_version"], 2);
     assert_eq!(r["workspace_root"], t["workspace_root"]);
     assert_eq!(
         c.tool(
-            "quilltrace_list_task_events",
+            "lumathesis_list_task_events",
             json!({"task_id":"paper","after_sequence":1})
         )["events"]
             .as_array()
@@ -174,7 +174,7 @@ fn reviewed_bytes_must_match_zip() {
         ("draft.tex", text.as_slice(), true),
     ] {
         zip(&pkg, name, bytes);
-        let report = c.tool("quilltrace_check_delivery", req.clone());
+        let report = c.tool("lumathesis_check_delivery", req.clone());
         assert_eq!(
             report["candidate"]["archive_checks_passed"], pass,
             "{report}"
@@ -231,7 +231,7 @@ fn invalid_sources_and_identity_changes_have_no_effect() {
     );
     assert!(c.write("save_configuration", 1, json!({"actor":"user"}))["error"].is_object());
     assert_eq!(
-        c.tool("quilltrace_get_task", json!({"task_id":"paper"}))["task_version"],
+        c.tool("lumathesis_get_task", json!({"task_id":"paper"}))["task_version"],
         1
     );
 }
@@ -242,22 +242,22 @@ fn workflow_reopens_and_detects_material_changes() {
     fs::write(m.path().join("note.txt"), "a").unwrap();
     let mut c = Client::new(d.path(), false);
     let t = c.tool(
-        "quilltrace5_create_task",
+        "lumathesis5_create_task",
         json!({"command_id":"start","materials_roots":[m.path()],"task_id":"demo"}),
     );
     assert_eq!(t["revision"], 1, "{t}");
     let args = json!({"task_id":"demo","expected_revision":1,"command_id":"bootstrap"});
-    let result = c.tool("quilltrace5_runner_bootstrap", args);
+    let result = c.tool("lumathesis5_runner_bootstrap", args);
     assert_eq!(
         result["inventory"][0]["relative_path"], "note.txt",
         "{result}"
     );
     assert_eq!(result["issues"][0]["stage"], "awaiting_configuration");
     let a = json!({"task_id":"demo","expected_revision":2,"command_id":"issue","issue_id":result["issues"][0]["issue_id"],"resume_token":"wrong","answer":{}});
-    assert!(c.tool("quilltrace5_runner_answer_issue", a)["error"].is_object());
+    assert!(c.tool("lumathesis5_runner_answer_issue", a)["error"].is_object());
     fs::write(m.path().join("note.txt"), "b").unwrap();
     let err = c.tool(
-        "quilltrace5_runner_resume",
+        "lumathesis5_runner_resume",
         json!({"task_id":"demo","expected_revision":2,"command_id":"resume"}),
     );
     assert!(
@@ -273,8 +273,8 @@ fn same_pipe_wait_does_not_block_the_next_write() {
     let d = tempfile::tempdir().unwrap();
     let mut c = Client::new(d.path(), false);
     c.create();
-    c.send(&json!({"jsonrpc":"2.0","id":"watch","method":"tools/call","params":{"name":"quilltrace_wait_for_task_change","arguments":{"task_id":"paper","after_version":1,"timeout_seconds":3}}}).to_string());
-    c.send(&json!({"jsonrpc":"2.0","id":"change","method":"tools/call","params":{"name":"quilltrace_commit_milestone","arguments":{"request":{"task_id":"paper","expected_version":1,"command_id":"commit","payload":{"stage":"research","summary":"measured","artifact_ids":[]}}}}}).to_string());
+    c.send(&json!({"jsonrpc":"2.0","id":"watch","method":"tools/call","params":{"name":"lumathesis_wait_for_task_change","arguments":{"task_id":"paper","after_version":1,"timeout_seconds":3}}}).to_string());
+    c.send(&json!({"jsonrpc":"2.0","id":"change","method":"tools/call","params":{"name":"lumathesis_commit_milestone","arguments":{"request":{"task_id":"paper","expected_version":1,"command_id":"commit","payload":{"stage":"research","summary":"measured","artifact_ids":[]}}}}}).to_string());
     let mut replies = [c.receive(), c.receive()];
     replies.sort_by_key(|v| v["id"].to_string());
     assert_eq!(replies[0]["result"]["structuredContent"]["task_version"], 2);
@@ -286,7 +286,7 @@ fn host_views_and_resource_paging() {
     let mut c = Client::new(d.path(), false);
     c.create();
     let run = |args: &[&str]| -> Value {
-        let o = Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+        let o = Command::new(env!("CARGO_BIN_EXE_lumathesis"))
             .arg("host")
             .args(args)
             .arg("--profile-root")
@@ -297,8 +297,8 @@ fn host_views_and_resource_paging() {
         serde_json::from_slice(&o.stdout).unwrap()
     };
     assert_eq!(
-        run(&["tools", "--tool", "quilltrace_get_task"])["name"],
-        "quilltrace_get_task"
+        run(&["tools", "--tool", "lumathesis_get_task"])["name"],
+        "lumathesis_get_task"
     );
     let page = run(&[
         "methods",
@@ -321,7 +321,7 @@ fn host_views_and_resource_paging() {
             "--task-id",
             "paper",
             "--tool",
-            "quilltrace_get_task",
+            "lumathesis_get_task",
             "--arguments",
             "{}"
         ])["title"],

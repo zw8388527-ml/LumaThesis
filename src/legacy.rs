@@ -188,17 +188,20 @@ impl OutputRules {
 /// Resolve renamed settings only on input. Keep reports on the current vocabulary.
 pub(crate) fn input_name<'a>(root: &Path, requested: &'a str) -> std::borrow::Cow<'a, str> {
     let suffix = match requested {
-        "quilltrace_config.json" => "json",
-        "quilltrace_config.md" => "md",
-        "translation_zh/quilltrace_config.zh.md" => "zh.md",
+        "lumathesis_config.json" => "json",
+        "lumathesis_config.md" => "md",
+        "translation_zh/lumathesis_config.zh.md" => "zh.md",
         _ => return requested.into(),
     };
     let current = root.join(requested);
     if current.exists() || current.is_symlink() {
         return requested.into();
     }
-    let path = Path::new(&crate::compat::prior_config()).with_extension(suffix);
-    if let Some(file) = path.file_name().and_then(|name| name.to_str()) {
+    for old in crate::compat::previous_configs() {
+        let path = Path::new(&old).with_extension(suffix);
+        let Some(file) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
         let alt = if suffix == "zh.md" {
             format!("translation_zh/{file}")
         } else {
@@ -220,17 +223,17 @@ fn mixed_version_configuration_names_resolve_independently() {
     let md = prior.replace(".json", ".md");
     let translated = format!("translation_zh/{}", prior.replace(".json", ".zh.md"));
     fs::create_dir(root.join("translation_zh")).unwrap();
-    for file in ["quilltrace_config.json", &md, &translated] {
+    for file in ["lumathesis_config.json", &md, &translated] {
         fs::write(root.join(file), "local").unwrap();
     }
-    assert_eq!(input_name(root, "quilltrace_config.md"), md);
+    assert_eq!(input_name(root, "lumathesis_config.md"), md);
     assert_eq!(
-        input_name(root, "translation_zh/quilltrace_config.zh.md"),
+        input_name(root, "translation_zh/lumathesis_config.zh.md"),
         translated
     );
-    fs::write(root.join("quilltrace_config.md"), "new file").unwrap();
+    fs::write(root.join("lumathesis_config.md"), "new file").unwrap();
     assert_eq!(
-        input_name(root, "quilltrace_config.md"),
-        "quilltrace_config.md"
+        input_name(root, "lumathesis_config.md"),
+        "lumathesis_config.md"
     );
 }

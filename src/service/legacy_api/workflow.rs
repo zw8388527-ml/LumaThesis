@@ -16,11 +16,11 @@ pub(super) fn ready(progress: &Value) -> bool {
 
 impl Job {
     pub(super) fn settings(&self) -> Result<Value> {
-        let path = self.out.join("quilltrace_config.json");
+        let path = self.out.join("lumathesis_config.json");
         let input = crate::compat::config_path(&self.out);
         let value = self.optional(&input)?;
         Ok(
-            json!({"exists":value.is_object(),"values":value,"output_dir":self.out,"config_file":path,"using_previous_config":input!=path,"entry_command":"/quilltrace"}),
+            json!({"exists":value.is_object(),"values":value,"output_dir":self.out,"config_file":path,"using_previous_config":input!=path,"entry_command":"/lumathesis"}),
         )
     }
     pub(super) fn configuration(&self, t: &mut Value, p: &Value) -> Result<()> {
@@ -87,15 +87,15 @@ impl Job {
             matches!(config["citation_target_count"].as_u64(), Some(1..=500)),
             "citation_target_count must be 1..500"
         );
-        self.save(&self.out.join("quilltrace_config.json"), &config)?;
+        self.save(&self.out.join("lumathesis_config.json"), &config)?;
         let markdown = format!(
-            "# QuillTrace\n\n~~~json\n{}\n~~~\n",
+            "# LumaThesis\n\n~~~json\n{}\n~~~\n",
             serde_json::to_string_pretty(&config)?
         );
-        self.write(&self.out.join("quilltrace_config.md"), markdown)?;
+        self.write(&self.out.join("lumathesis_config.md"), markdown)?;
         event(
             t,
-            "quilltrace.configuration.saved",
+            "lumathesis.configuration.saved",
             json!({"target_name":config["target_name"]}),
         )
     }
@@ -162,13 +162,13 @@ impl Job {
         let paper = json!({"contribution":text("confirmed_contribution.md")?,"motivation":text("confirmed_motivation.md")?,
             "requests":self.requests()?,"progress":self.progress(t)?});
         let projection = json!({"protocol_version":"1.1","job_id":job_id,"host":host,"stage":t["stage"],"action":action,
-            "instruction":t["next_action"],"events":pending.iter().map(|i|json!({"type":"quilltrace5.needs_user_input","issue":i})).collect::<Vec<_>>(),
+            "instruction":t["next_action"],"events":pending.iter().map(|i|json!({"type":"lumathesis5.needs_user_input","issue":i})).collect::<Vec<_>>(),
             "artifacts":{"job":self.path,"state":self.state_path,"paper_output":self.out,"figure_job":self.figures},
             "continue_signal":{"schema_version":"1.0","job_id":job_id,"signal_type":"continue","source":host}});
         let publication = self.publication(t, &manuscript);
         let mut body = self.optional(&self.out.join("figure_body_contract.json"))?;
-        if crate::compat::marker(&body["contract_type"], "quilltrace.figure.body") {
-            body["contract_type"] = json!("quilltrace.figure.body");
+        if crate::compat::marker(&body["contract_type"], "lumathesis.figure.body") {
+            body["contract_type"] = json!("lumathesis.figure.body");
         }
         Ok(
             json!({"job":{"job_id":job_id,"host":host},"state":t,"paper":paper,
@@ -181,7 +181,7 @@ impl Job {
     }
     fn handoff(&self) -> Result<Value> {
         let mandatory = json!([
-            "quilltrace_config.json",
+            "lumathesis_config.json",
             "confirmed_motivation.md",
             "confirmed_contribution.md",
             "section_blueprints.md"
@@ -193,7 +193,7 @@ impl Job {
             .context("invalid artifacts")?
         {
             let name = item.as_str().context("invalid artifact")?;
-            let path = if name == "quilltrace_config.json" {
+            let path = if name == "lumathesis_config.json" {
                 crate::compat::config_path(&self.out)
             } else {
                 scoped(&self.out, name)?
@@ -538,7 +538,7 @@ impl Job {
                 );
                 event(
                     t,
-                    "quilltrace.final_audit_confirmed",
+                    "lumathesis.final_audit_confirmed",
                     json!({"readiness":report["readiness"]}),
                 )?;
             }

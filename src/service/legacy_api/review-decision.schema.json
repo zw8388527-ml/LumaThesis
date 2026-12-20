@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "QuillTrace figure selection",
+  "title": "LumaThesis figure selection",
   "description": "Record the chosen candidate and any panel changes for each figure.",
   "type": "object",
   "properties": {

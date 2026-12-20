@@ -283,7 +283,7 @@ fn dispatch(root: &Path, ms: &Path, people: &[Value], parts: &[(&str, &str)]) ->
     save(
         &prompts.join("dispatch.md"),
         format!(
-            "# Review Dispatch Instructions\n\nUse only the roles selected by review_plan.json. Independent passes requested for {}. Keep their outputs isolated until synthesis. Preserve grounded high-severity findings. Validate evidence_review.json with quilltrace evidence-grounded-review validate and the manuscript path before synthesis.\n",
+            "# Review Dispatch Instructions\n\nUse only the roles selected by review_plan.json. Independent passes requested for {}. Keep their outputs isolated until synthesis. Preserve grounded high-severity findings. Validate evidence_review.json with lumathesis evidence-grounded-review validate and the manuscript path before synthesis.\n",
             roles.join(", ")
         ),
     )?;

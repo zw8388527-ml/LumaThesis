@@ -158,7 +158,7 @@ impl Pairs {
             "difference":"after - before","source":data.source,"n":n,"mean_difference":mean,
             "sd_difference":sd,"standard_error":se,"t":t,"df":df,"p_value":(p>0.).then_some(p),"p_value_underflow":p==0.0,"ci_95":[lo,hi],
             "results":{"file":"paired_results.csv","sha256":digest(&csv)},
-            "tool":concat!("quilltrace ",env!("CARGO_PKG_VERSION")),
+            "tool":concat!("lumathesis ",env!("CARGO_PKG_VERSION")),
         });
         let p_text = if p == 0.0 {
             "below floating-point precision".to_owned()
@@ -301,7 +301,7 @@ impl Figure {
 "#,fit(label,width,18),escape(label)));
         }
         svg.push_str("</svg>\n");
-        let info = json!({"source":data.source,"figure":"paired.svg","sha256":digest(svg.as_bytes()),"title":self.title,"n":n,"type":"paired observations","tool":concat!("quilltrace ",env!("CARGO_PKG_VERSION"))});
+        let info = json!({"source":data.source,"figure":"paired.svg","sha256":digest(svg.as_bytes()),"title":self.title,"n":n,"type":"paired observations","tool":concat!("lumathesis ",env!("CARGO_PKG_VERSION"))});
         let dest = self.data.output_dir.join("paired.svg");
         let manifest = pretty(&info)?;
         write(&dest, svg)?;

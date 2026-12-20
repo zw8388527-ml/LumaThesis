@@ -142,7 +142,7 @@ pub(super) fn invoke(
     } else {
         // Only explicitly pinned local executables receive this input. Avoid leaking
         // the calling terminal's API tokens or unrelated integration configuration.
-        command.env_clear().env("QUILLTRACE_ADAPTER", "1");
+        command.env_clear().env("LUMATHESIS_ADAPTER", "1");
         for k in [
             "PATH",
             "SystemRoot",

@@ -1,16 +1,16 @@
 # 二十一种期刊的初投稿件预检
 
-QuillTrace 把可重复核对的技术要求、建议和需作者判断的事项分开报告。内置资料针对下表列出的初投路径，支持可分析的源稿。大部分示例使用 PDF 主稿，IEEE Access 要求同时提供相同的 TeX 主稿，ApJL 和 RNAAS 选择 TeX 源稿路径，JOSS 选择 Markdown 与独立文献库。二十一套资料共 405 条规则，其中 148 条可由程序核验、74 条为建议、183 条需作者确认。资料版本如 `2026-12-17.1` 表示项目核对日期与修订号。期刊可能更新网页，正式打包前请重新核对对应稿件类型、投稿系统和模板。
+LumaThesis 把可重复核对的技术要求、建议和需作者判断的事项分开报告。内置资料针对下表列出的初投路径，支持可分析的源稿。大部分示例使用 PDF 主稿，IEEE Access 要求同时提供相同的 TeX 主稿，ApJL 和 RNAAS 选择 TeX 源稿路径，JOSS 选择 Markdown 与独立文献库。二十一套资料共 405 条规则，其中 148 条可由程序核验、74 条为建议、183 条需作者确认。资料版本如 `2026-12-17.1` 表示项目核对日期与修订号。期刊可能更新网页，正式打包前请重新核对对应稿件类型、投稿系统和模板。
 
 ## 直接运行
 
 以下示例在仓库根目录执行。只安装了二进制程序时，第一条命令也能离线导出完整资料。导出前请为文件选择未使用的路径。
 
 ```sh
-quilltrace publication-cycle venue-profile plos-one > my-profile.json
-quilltrace publication-cycle profile-check my-profile.json --json
-quilltrace publication-cycle rules-check my-profile.json examples/venues/paired.tex --json
-quilltrace publication-cycle rules-check my-profile.json examples/venues/violations.md --json
+lumathesis publication-cycle venue-profile plos-one > my-profile.json
+lumathesis publication-cycle profile-check my-profile.json --json
+lumathesis publication-cycle rules-check my-profile.json examples/venues/paired.tex --json
+lumathesis publication-cycle rules-check my-profile.json examples/venues/violations.md --json
 ```
 
 [正例](examples/venues/paired.tex)使用虚构数据，展示了三个检查器都能读取的稿件结构。[反例](examples/venues/violations.md)在摘要中引用文献、调换章节并使用过多关键词。最后一条命令应返回 1。写作阶段通过只说明没有发现阻断该阶段的项目，不能据此投稿。
@@ -18,37 +18,37 @@ quilltrace publication-cycle rules-check my-profile.json examples/venues/violati
 下面的[另一份虚构样稿](examples/venues/submission.tex)和[缺项样稿](examples/venues/incomplete.md)用于检查四套规则。将 `jmlr` 依次替换为 `ieee-access`、`bioinformatics` 或 `pnas` 可分别核对。该演示稿使用标准 article 类，正式投稿前请换为期刊允许的格式并复核全部内容。
 
 ~~~sh
-quilltrace publication-cycle venue-profile jmlr > journal.json
-quilltrace publication-cycle rules-check journal.json examples/venues/submission.tex --json
-quilltrace publication-cycle rules-check journal.json examples/venues/incomplete.md --json
+lumathesis publication-cycle venue-profile jmlr > journal.json
+lumathesis publication-cycle rules-check journal.json examples/venues/submission.tex --json
+lumathesis publication-cycle rules-check journal.json examples/venues/incomplete.md --json
 ~~~
 
 [跨学科示例](examples/venues/disciplines.tex)用相同的虚构数字演示 GRL、ApJL、Nucleic Acids Research 与 Nature Communications 预检。此稿只演示不同预检器如何识别字段，内容和模板都不能直接用于投稿。可将下方的 `grl` 换成表内任一新增名称。
 
 ~~~sh
-quilltrace publication-cycle venue-profile grl > letter.json
-quilltrace publication-cycle rules-check letter.json examples/venues/disciplines.tex --json
-quilltrace publication-cycle rules-check letter.json examples/venues/incomplete.md --json
+lumathesis publication-cycle venue-profile grl > letter.json
+lumathesis publication-cycle rules-check letter.json examples/venues/disciplines.tex --json
+lumathesis publication-cycle rules-check letter.json examples/venues/incomplete.md --json
 ~~~
 
 下列命令可以直接使用仓库中的规则文件。[时间差示例](examples/venues/letters.tex)同时用于两本物理期刊和一本医学信息学期刊，展示写作阶段的差异。正式投稿前应按目标期刊调整稿件和模板。[天文学示例](examples/venues/astronomy.tex)做源稿检查时无需安装期刊类，实际排版参见 [A&A 9.4 编译说明](AANDA.md)。[软件论文示例](examples/venues/paper.md)使用[虚构的引用条目](examples/venues/paper.bib)，特意保留了篇幅不足的提醒。
 
 ~~~sh
-quilltrace publication-cycle rules-check examples/venues/prl.json examples/venues/letters.tex --json
-quilltrace publication-cycle rules-check examples/venues/prb.json examples/venues/letters.tex --json
-quilltrace publication-cycle rules-check examples/venues/jamia-open.json examples/venues/letters.tex --json
-quilltrace publication-cycle rules-check examples/venues/aanda.json examples/venues/astronomy.tex --json
-quilltrace publication-cycle rules-check examples/venues/joss.json examples/venues/paper.md --json
+lumathesis publication-cycle rules-check examples/venues/prl.json examples/venues/letters.tex --json
+lumathesis publication-cycle rules-check examples/venues/prb.json examples/venues/letters.tex --json
+lumathesis publication-cycle rules-check examples/venues/jamia-open.json examples/venues/letters.tex --json
+lumathesis publication-cycle rules-check examples/venues/aanda.json examples/venues/astronomy.tex --json
+lumathesis publication-cycle rules-check examples/venues/joss.json examples/venues/paper.md --json
 ~~~
 
 [光照记录样稿](examples/venues/notes.tex)用四条虚构读数演示不同领域的结构检查。稿件以 article 类排版，默认不加行号，便于展示 RNAAS 与 Conservation Physiology 对行号的不同要求。[统计软件样稿](examples/venues/statistics.tex)使用 JSS 命令。实际投稿请按学科、文章类型和期刊模板修改正文与声明。把任一示例源文件换成 [incomplete.md](examples/venues/incomplete.md) 可观察缺少摘要时的阻断报告。
 
 ~~~sh
-quilltrace publication-cycle rules-check examples/venues/rnaas.json examples/venues/notes.tex --json
-quilltrace publication-cycle rules-check examples/venues/biogeosciences.json examples/venues/notes.tex --json
-quilltrace publication-cycle rules-check examples/venues/plos-medicine.json examples/venues/notes.tex --json
-quilltrace publication-cycle rules-check examples/venues/conservation-physiology.json examples/venues/notes.tex --json
-quilltrace publication-cycle rules-check examples/venues/jss.json examples/venues/statistics.tex --json
+lumathesis publication-cycle rules-check examples/venues/rnaas.json examples/venues/notes.tex --json
+lumathesis publication-cycle rules-check examples/venues/biogeosciences.json examples/venues/notes.tex --json
+lumathesis publication-cycle rules-check examples/venues/plos-medicine.json examples/venues/notes.tex --json
+lumathesis publication-cycle rules-check examples/venues/conservation-physiology.json examples/venues/notes.tex --json
+lumathesis publication-cycle rules-check examples/venues/jss.json examples/venues/statistics.tex --json
 ~~~
 
 ## 选择资料

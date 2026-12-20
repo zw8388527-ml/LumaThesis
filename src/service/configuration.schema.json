@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "QuillTrace task settings patch",
+  "title": "LumaThesis task settings patch",
   "description": "Send only the fields being edited. Material grants and user confirmations are separate records.",
   "type": "object",
   "properties": {

@@ -1,15 +1,15 @@
 {
-  "format": "quilltrace-editions/1",
+  "format": "lumathesis-editions/1",
   "editions": {
     "web-plugin": {
       "edition": "web-plugin",
       "platform": "windows-x64",
-      "version": "0.11.0",
-      "sequence": 11000,
-      "bytes": 9615213,
-      "sha256": "e4cab4b13565d79df395e1613bfc6b1a73f3a67d5921a385711de1497de46d96",
-      "executable_sha256": "55b0e5eb822dacdd93f5ad7d291dcfc624d45e6b77841075ce79623711118337",
-      "file": "https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/main/distribution/QuillTrace-0.11.0-windows-x64.zip"
+      "version": "0.12.0",
+      "sequence": 12000,
+      "bytes": 9633810,
+      "sha256": "73f700797bd931bffe77e747c04a9114795692d6e9ebc6287bc94c5f8bd1346c",
+      "executable_sha256": "df528825f54686d0e37c8b2fc8327a532252d7b25a9740ce58ad1709bb9a10ff",
+      "file": "https://raw.githubusercontent.com/zw8388527-ml/LumaThesis/main/distribution/LumaThesis-0.12.0-windows-x64.zip"
     }
   }
 }

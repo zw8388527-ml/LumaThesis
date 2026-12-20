@@ -1,15 +1,15 @@
 # 本地自动制图与候选评审
 
-QuillTrace 使用 Rust 读取真实数值和明确给出的流程步骤，输出可编辑的 SVG、矢量 PDF 和 PNG 预览。整个过程在本机完成。制图无需 Python 或浏览器，需要安装可覆盖图中文字的系统字体。评分给出候选顺序和检查依据，稿件是否采用一张图仍由原审批流程决定。
+LumaThesis 使用 Rust 读取真实数值和明确给出的流程步骤，输出可编辑的 SVG、矢量 PDF 和 PNG 预览。整个过程在本机完成。制图无需 Python 或浏览器，需要安装可覆盖图中文字的系统字体。评分给出候选顺序和检查依据，稿件是否采用一张图仍由原审批流程决定。
 
 ## 跑一次数据图
 
-在仓库根目录运行以下命令。Windows 上也可以将 `quilltrace` 换为 `.\quilltrace.exe`。
+在仓库根目录运行以下命令。Windows 上也可以将 `lumathesis` 换为 `.\lumathesis.exe`。
 
 ```sh
-quilltrace figmirror generate drawings --data examples/pairs.csv --x split --y baseline,treatment --title "Score by evaluation split"
-quilltrace figmirror check drawings
-quilltrace figmirror rank drawings
+lumathesis figmirror generate drawings --data examples/pairs.csv --x split --y baseline,treatment --title "Score by evaluation split"
+lumathesis figmirror check drawings
+lumathesis figmirror rank drawings
 ```
 
 打开 `drawings/candidates/F1/B/figure.png` 就能查看同一组内的配对点。A 采用从零开始的分组条形图，B 展示组内观测点，只有两列数值时才连接同组的两个点。C 按最后一列降序排列，并列出各列数值和相对零点的条形。列顺序由 `--y` 指定。三个版本均保留每次观测的分组和原始数值，不补缺失值、不做隐式统计。图中极长数值使用科学计数法，完整值保存在 `figure_spec.json` 和 SVG 图元的 `data-value` 中。
@@ -21,7 +21,7 @@ quilltrace figmirror rank drawings
 
 ## 批量任务和中文流程图
 
-把下面的 JSON 保存为仓库根目录的 `plots.json`，运行 `quilltrace figmirror generate batch --config plots.json`。也可预先写好 `batch/figmirror.config.json`，直接运行 `quilltrace figmirror generate batch`。
+把下面的 JSON 保存为仓库根目录的 `plots.json`，运行 `lumathesis figmirror generate batch --config plots.json`。也可预先写好 `batch/figmirror.config.json`，直接运行 `lumathesis figmirror generate batch`。
 
 ```json
 {
@@ -61,9 +61,9 @@ quilltrace figmirror rank drawings
 在仓库根目录可以直接运行 [三面板示例](examples/multipanel.json)。该示例使用 [配对数据](examples/pairs.csv)，在上方绘制一个横跨两列的分支示意图，下方分别展示逐组比较和数值散点图。
 
 ```sh
-quilltrace figmirror generate composite --config examples/multipanel.json
-quilltrace figmirror check composite
-quilltrace figmirror rank composite
+lumathesis figmirror generate composite --config examples/multipanel.json
+lumathesis figmirror check composite
+lumathesis figmirror rank composite
 ```
 
 在 `composite/candidates/F1/A/` 查看 `figure.png`，或用矢量编辑器打开 `figure.svg`。需要单独引用一个面板时，可直接取 `panels/design.pdf`、`panels/comparison.svg` 或 `panels/relation.png`。每个面板都独立导出三种格式。独立 SVG 仅包含对应面板的图元，保留原尺寸、面板标号和可编辑文本。
@@ -77,7 +77,7 @@ quilltrace figmirror rank composite
 - 自由布局使用 `"mode":"free"`。每个面板的 `bbox` 为相对于标题下方可用区域的 `[左,上,宽,高]`，按 0 至 1 的比例填写。同一张图中所有面板使用同一种定位方式。
 - 画布宽 960 个 SVG 单位，`height` 是含标题的总高，范围为 285 至 2400。面板至少需要 230 × 175 个单位，图例、标签较长时应预留更多空间。图框重叠、越界、重复标号或缺少指定位置都会阻止生成。文字重叠、字号过小、文字越界会在渲染后的质量检查中报告。
 
-下面的自由布局示例可保存为 `free.json`，在仓库根目录运行 `quilltrace figmirror generate free --config free.json`。各面板共享一个表格，显式指定各自的数据列。
+下面的自由布局示例可保存为 `free.json`，在仓库根目录运行 `lumathesis figmirror generate free --config free.json`。各面板共享一个表格，显式指定各自的数据列。
 
 ```json
 {
@@ -117,7 +117,7 @@ quilltrace figmirror rank composite
 
 `panel_manifest.json` 中的 `bbox` 是组合 SVG 的实际坐标，另含每块的来源摘要、图型、检查计数、文字与像素指标和独立导出的 SHA-256。`figure_spec.json` 保留分面配置、数据行、节点边和布线路径。`check` 与 `rank` 会校验独立面板文件。任一面板质量检查失败或文件被替换，该候选不能进入通过名单。
 
-MCP 直接使用相同的 `config`。确保所有输入均在任务工作区内，并按实际位置修改 `source_data`。旧版 `figure_requests.json` 还须保留交接要求的图级科学字段和每块的 `question`、`role`、`evidence_anchor`、`intended_reading`。通过 `quilltrace5_advance` 生成并送审后，可在决策的 `panel_decisions` 中引用对应的 `panel_id`。候选文件的生成不会替代 Web 确认。
+MCP 直接使用相同的 `config`。确保所有输入均在任务工作区内，并按实际位置修改 `source_data`。旧版 `figure_requests.json` 还须保留交接要求的图级科学字段和每块的 `question`、`role`、`evidence_anchor`、`intended_reading`。通过 `lumathesis5_advance` 生成并送审后，可在决策的 `panel_decisions` 中引用对应的 `panel_id`。候选文件的生成不会替代 Web 确认。
 
 ## 读懂分数
 
@@ -142,7 +142,7 @@ MCP 直接使用相同的 `config`。确保所有输入均在任务工作区内�
 
 ## MCP 与旧版审批
 
-任务工作区内先放置数据文件，例如 `paper/pairs.csv`。调用 `quilltrace_generate_figures` 时，将下面示例里的任务标识和版本号换成 `quilltrace_get_task` 返回的当前值。
+任务工作区内先放置数据文件，例如 `paper/pairs.csv`。调用 `lumathesis_generate_figures` 时，将下面示例里的任务标识和版本号换成 `lumathesis_get_task` 返回的当前值。
 
 ```json
 {
@@ -166,6 +166,6 @@ MCP 直接使用相同的 `config`。确保所有输入均在任务工作区内�
 }
 ```
 
-返回的 `last_figure_job` 指向 `paper/figure-candidates/job-plot`。使用 `quilltrace_rank_figures` 和参数 `{"task_id":"draft","job_id":"plot"}` 可以只读复查。要请求采用某张图，请使用任务的图形决策流程，并附上候选目录中的 PNG 供审阅。
+返回的 `last_figure_job` 指向 `paper/figure-candidates/job-plot`。使用 `lumathesis_rank_figures` 和参数 `{"task_id":"draft","job_id":"plot"}` 可以只读复查。要请求采用某张图，请使用任务的图形决策流程，并附上候选目录中的 PNG 供审阅。
 
-旧版 `quilltrace5_advance` 在完成 `figure_requests.json` 交接后尝试自动制图，跳过保留和省略的图。准备好候选会进入 `awaiting_review`。`quilltrace5_record_decision` 会重新核对生成清单、原始数据和实际导出，再向同一配置目录下的 Web 工作台提出审批。用户确认后重放相同请求，才会写入选图结果并组装正文资源。源数据或文件发生变化时需重新生成和送审。
+旧版 `lumathesis5_advance` 在完成 `figure_requests.json` 交接后尝试自动制图，跳过保留和省略的图。准备好候选会进入 `awaiting_review`。`lumathesis5_record_decision` 会重新核对生成清单、原始数据和实际导出，再向同一配置目录下的 Web 工作台提出审批。用户确认后重放相同请求，才会写入选图结果并组装正文资源。源数据或文件发生变化时需重新生成和送审。

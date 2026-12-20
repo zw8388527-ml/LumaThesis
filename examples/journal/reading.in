@@ -1,17 +1,17 @@
 \documentclass[10pt,onecolumn,a4paper]{article}
-{{qt:preamble}}
+{{lt:preamble}}
 \linespread{1.25}
-\title{ {{qt:title}} }
-\author{ {{qt:author}} }
+\title{ {{lt:title}} }
+\author{ {{lt:author}} }
 \date{}
 \begin{document}
 \maketitle
 \begin{abstract}
-{{qt:abstract}}
+{{lt:abstract}}
 \end{abstract}
 \begin{quotation}
-\textbf{Keywords} {{qt:keywords}}
+\textbf{Keywords} {{lt:keywords}}
 \end{quotation}
 \bibliographystyle{plain}
-{{qt:body}}
+{{lt:body}}
 \end{document}

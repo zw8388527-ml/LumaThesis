@@ -487,7 +487,7 @@ pub(super) fn check(db: &Connection, t: &Value, req: &Value) -> Result<Value> {
     result["pending"]["publish_candidate"] = json!(published.is_empty());
     merge(
         &mut result,
-        &json!({"contract":"quilltrace.delivery-check","schema_version":"1.0","read_only":true,"readiness_evaluated":false,
+        &json!({"contract":"lumathesis.delivery-check","schema_version":"1.0","read_only":true,"readiness_evaluated":false,
         "observed_task_version":current["task_version"],"snapshot_changed":current["task_version"]!=t["task_version"],
         "candidate":{"relative_path":path,"max_size_bytes":MAX,"size_bytes":data.len(),"sha256":digest,"archive_checks_passed":issues.is_empty(),"issues":issues,"archive":info,"published_current_artifact_ids":published},
         "current_artifact_issues":invalid,"limitations":["A preflight check does not authorize delivery."]}),

@@ -1,4 +1,4 @@
-//! QuillTrace desktop releases are immutable. The active receipt points at a
+//! LumaThesis desktop releases are immutable. The active receipt points at a
 //! release, while the Web service and MCP share a separate, persistent profile.
 use crate::{load, save, save_json, sha};
 use anyhow::{Context, Result, ensure};
@@ -23,34 +23,34 @@ pub(crate) use update::mcp_preflight;
 
 const SKILLS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/bundle.rs"));
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const MARKET: &str = "quilltrace-local";
-const RECEIPT: &str = "quilltrace-install.json";
+const MARKET: &str = "lumathesis-local";
+const RECEIPT: &str = "lumathesis-install.json";
 const NAME: &str = if cfg!(windows) {
-    "quilltrace.exe"
+    "lumathesis.exe"
 } else {
-    "quilltrace"
+    "lumathesis"
 };
 const WEB_SKILL: &str = r#"---
-name: quilltrace-web
-description: Open or resume the local QuillTrace workbench for paper tasks, user choices, previews and feedback.
+name: lumathesis-web
+description: Open or resume the local LumaThesis workbench for paper tasks, user choices, previews and feedback.
 ---
 
-# QuillTrace workbench
+# LumaThesis workbench
 
-Use `quilltrace5_open_product_workspace` to launch Web and open the local browser.
-Check the service with `quilltrace5_workspace_status`. When the user requests a
-stop, save the current work and call `quilltrace5_stop_workspace`. If the MCP
+Use `lumathesis5_open_product_workspace` to launch Web and open the local browser.
+Check the service with `lumathesis5_workspace_status`. When the user requests a
+stop, save the current work and call `lumathesis5_stop_workspace`. If the MCP
 connection is unavailable, read `installation.json` next to this skill and run
 `<executable> web --profile-root <profile_root> --open` in a separate process.
 Keep the Web URL private.
 
-Use the QuillTrace MCP tools with this same profile. Read an existing task using
-`quilltrace_get_task` and reuse its task ID. Use `quilltrace_open_task` for a new
+Use the LumaThesis MCP tools with this same profile. Read an existing task using
+`lumathesis_get_task` and reuse its task ID. Use `lumathesis_open_task` for a new
 paper. Read the tools' actual argument schemas before writing. Retain the command
 ID when retrying the same request and refresh the task version after each change.
-Use the sibling quilltrace skill and its stage skills to carry out the research,
+Use the sibling lumathesis skill and its stage skills to carry out the research,
 writing, figure work, review and delivery. Only register work actually performed.
-Publish existing files from the task workspace. Use `quilltrace_request_decision`
+Publish existing files from the task workspace. Use `lumathesis_request_decision`
 for reserved choices. Leave confirmation to the user in the workbench and read
 the resulting task before continuing. Local delivery grants no publication rights.
 "#;
@@ -81,7 +81,7 @@ pub enum Action {
     },
     /// Verify an extracted Windows package against its edition.json.
     Check { manifest: PathBuf },
-    /// Verify the embedded PE signature against the pinned QuillTrace code-signing certificate.
+    /// Verify the embedded PE signature against the pinned LumaThesis code-signing certificate.
     VerifyAuthenticode { exe: PathBuf },
     /// Inspect the Windows channel without changing any installation.
     CheckUpdates(update::Feed),
@@ -151,11 +151,51 @@ fn data_root() -> Result<PathBuf> {
         "XDG_DATA_HOME"
     }) && Path::new(&path).is_absolute()
     {
-        return Ok(PathBuf::from(path).join("QuillTrace"));
+        return Ok(PathBuf::from(path).join("LumaThesis"));
     }
     let home = env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .context("no local data directory, specify --dest and --profile-root")?;
-    Ok(PathBuf::from(home).join(".local/share/QuillTrace"))
+    Ok(PathBuf::from(home).join(".local/share/LumaThesis"))
+}
+
+/// Discover data only. Never execute an old installation, read its marketplace
+/// configuration, or copy a live SQLite file away from its WAL and workspaces.
+fn default_profile(root: &Path) -> Result<PathBuf> {
+    fn populated(root: &Path) -> Result<bool> {
+        let profile = root.join("Profile");
+        for dir in [root, &profile] {
+            ensure!(
+                !dir.is_symlink(),
+                "linked profile directory, specify --profile-root"
+            );
+            if !dir.try_exists()? {
+                return Ok(false);
+            }
+            let meta = dir.symlink_metadata()?;
+            ensure!(meta.is_dir(), "invalid profile directory");
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                ensure!(
+                    meta.file_attributes() & 0x400 == 0,
+                    "profile reparse point, specify --profile-root"
+                );
+            }
+        }
+        Ok(crate::service::profile_database(&profile)?.try_exists()?)
+    }
+    let prior = root.with_file_name(crate::compat::V11_PRODUCT);
+    let current_exists = populated(root)?;
+    let previous_exists = populated(&prior)?;
+    ensure!(
+        !current_exists || !previous_exists,
+        "two default profiles contain data; install with an explicit --profile-root to select one"
+    );
+    Ok(if previous_exists {
+        prior.join("Profile")
+    } else {
+        root.join("Profile")
+    })
 }
 
 fn directory(path: &Path) -> Result<PathBuf> {
@@ -237,7 +277,7 @@ impl Release {
         );
         ensure!(
             self.files.contains_key(NAME)
-                && self.files.contains_key("plugins/quilltrace/.mcp.json")
+                && self.files.contains_key("plugins/lumathesis/.mcp.json")
                 && self.files == index(&self.root(dest))?,
             "plugin files changed, preserving local changes"
         );
@@ -245,8 +285,8 @@ impl Release {
             self.profile.is_dir() && !self.profile.is_symlink(),
             "missing or linked profile"
         );
-        let mcp = load(&self.root(dest).join("plugins/quilltrace/.mcp.json"))?;
-        let server = &mcp["mcpServers"]["quilltrace"];
+        let mcp = load(&self.root(dest).join("plugins/lumathesis/.mcp.json"))?;
+        let server = &mcp["mcpServers"]["lumathesis"];
         ensure!(
             server["command"] == json!(self.root(dest).join(NAME))
                 && server["args"] == json!(["mcp", "--profile-root", self.profile]),
@@ -272,34 +312,34 @@ impl Release {
             "executable changed while staging"
         );
         let launcher = target.join(NAME);
-        let plugin = root.join("plugins/quilltrace");
+        let plugin = root.join("plugins/lumathesis");
         let version = VERSION.to_owned();
         save_json(
             &root.join(".agents/plugins/marketplace.json"),
             &json!({
-                "name":MARKET,"interface":{"displayName":"QuillTrace"},
-                "plugins":[{"name":"quilltrace","version":version,"category":"Productivity",
-                    "source":{"source":"local","path":"./plugins/quilltrace"},
+                "name":MARKET,"interface":{"displayName":"LumaThesis"},
+                "plugins":[{"name":"lumathesis","version":version,"category":"Productivity",
+                    "source":{"source":"local","path":"./plugins/lumathesis"},
                     "policy":{"authentication":"ON_INSTALL","installation":"AVAILABLE"}}]
             }),
         )?;
         save_json(
             &plugin.join(".codex-plugin/plugin.json"),
             &json!({
-                "name":"quilltrace","version":version,"license":"MIT",
-                "description":"Review evidence, manage local papers and open the QuillTrace workbench.",
-                "author":{"name":"QuillTrace contributors"},
+                "name":"lumathesis","version":version,"license":"MIT",
+                "description":"Review evidence, manage local papers and open the LumaThesis workbench.",
+                "author":{"name":"LumaThesis contributors"},
                 "skills":"./skills/","mcpServers":"./.mcp.json","requires_local_executor":true,
-                "interface":{"displayName":"QuillTrace","category":"Productivity",
-                    "developerName":"QuillTrace contributors","brandColor":"#175D58",
+                "interface":{"displayName":"LumaThesis","category":"Productivity",
+                    "developerName":"LumaThesis contributors","brandColor":"#175D58",
                     "shortDescription":"Local paper tasks, decisions and evidence checks",
                     "capabilities":["Interactive","Local files","Write"],
-                    "defaultPrompt":["Use $quilltrace:quilltrace-web to open my paper task."]}
+                    "defaultPrompt":["Use $lumathesis:lumathesis-web to open my paper task."]}
             }),
         )?;
         save_json(
             &plugin.join(".mcp.json"),
-            &json!({"mcpServers":{"quilltrace":{
+            &json!({"mcpServers":{"lumathesis":{
                 "command":launcher,"args":["mcp","--profile-root",profile],
                 "startup_timeout_sec":15,"tool_timeout_sec":300
             }}}),
@@ -309,7 +349,7 @@ impl Release {
             save(&skills.join(name), text)?;
         }
         save(&plugin.join("LICENSE"), include_bytes!("../LICENSE"))?;
-        let web = skills.join("quilltrace-web");
+        let web = skills.join("lumathesis-web");
         save(&web.join("SKILL.md"), WEB_SKILL)?;
         save_json(
             &web.join("installation.json"),
@@ -365,17 +405,26 @@ fn report(dest: &Path, state: &State) -> Value {
     info
 }
 
-fn lock_profile(profile: &Path) -> Result<fs::File> {
-    let file = profile.join(".quilltrace-web.lock");
-    ensure!(!file.is_symlink(), "invalid Web lock");
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(file)?;
-    fs2::FileExt::try_lock_exclusive(&lock)
-        .context("save your work and stop Web before changing the plugin")?;
-    Ok(lock)
+fn lock_profile(profile: &Path) -> Result<Vec<fs::File>> {
+    let mut locks = Vec::new();
+    let db = crate::service::profile_database(profile)?;
+    let legacy = db != profile.join("lumathesis.sqlite3");
+    for name in crate::service::web_lock_names()
+        .into_iter()
+        .take(if legacy { 2 } else { 1 })
+    {
+        let file = profile.join(name);
+        ensure!(!file.is_symlink(), "invalid Web lock");
+        let lock = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(file)?;
+        fs2::FileExt::try_lock_exclusive(&lock)
+            .context("save your work and stop Web before changing the plugin")?;
+        locks.push(lock);
+    }
+    Ok(locks)
 }
 
 fn lock_installer(dest: &Path) -> Result<fs::File> {
@@ -417,7 +466,7 @@ fn change(dest: &Path, action: Action, source: &Path) -> Result<Value> {
                 Some(path) => path,
                 None => match old.backup.as_ref() {
                     Some(r) => r.profile.clone(),
-                    None => data_root()?.join("Profile"),
+                    None => default_profile(&data_root()?)?,
                 },
             };
             let profile = directory(&profile)?;
@@ -498,7 +547,7 @@ fn change(dest: &Path, action: Action, source: &Path) -> Result<Value> {
 fn forward(dest: &Path, state: &State, action: Action) -> Result<bool> {
     let (exe, profile) = match &state.active {
         Some(build) => (build.root(dest).join(NAME), build.profile.clone()),
-        None => (env::current_exe()?, data_root()?.join("Profile")),
+        None => (env::current_exe()?, default_profile(&data_root()?)?),
     };
     let mut command = Command::new(exe);
     command
@@ -565,7 +614,7 @@ impl Commands {
                         if matches!(action, Action::Launch { .. }) && update::SUPPORTED {
                             let result = update::preflight(&dest);
                             if let Some(msg) = result["message"].as_str() {
-                                eprintln!("QuillTrace update deferred: {msg}");
+                                eprintln!("LumaThesis update deferred: {msg}");
                             }
                         }
                         return forward(&dest, &read_state(&dest)?, action);
@@ -593,6 +642,30 @@ impl Commands {
 mod tests {
     use super::*;
 
+    #[test]
+    fn default_profile_reuses_one_existing_database_and_honors_previous_web_lock() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("LumaThesis");
+        let fresh = root.join("Profile");
+        let prior = temp.path().join(crate::compat::V11_PRODUCT).join("Profile");
+        assert_eq!(default_profile(&root)?, fresh);
+        assert!(!fresh.exists());
+        fs::create_dir_all(&prior)?;
+        let old_db = prior.join(format!("{}.sqlite3", crate::compat::V11));
+        fs::write(&old_db, b"preserve")?;
+        assert_eq!(default_profile(&root)?, prior);
+        let old_lock = fs::File::create(prior.join(&crate::service::web_lock_names()[1]))?;
+        fs2::FileExt::try_lock_exclusive(&old_lock)?;
+        assert!(lock_profile(&prior).is_err());
+        drop(old_lock);
+        drop(lock_profile(&prior)?);
+        fs::create_dir_all(&fresh)?;
+        fs::write(fresh.join("lumathesis.sqlite3"), b"new")?;
+        assert!(default_profile(&root).is_err());
+        assert_eq!(fs::read(old_db)?, b"preserve");
+        Ok(())
+    }
+
     fn install(profile: &Path) -> Action {
         Action::Install {
             profile_root: Some(profile.to_owned()),
@@ -612,7 +685,7 @@ mod tests {
         fs::write(profile.join("private.txt"), "keep")?;
         let first = change(&dest, install(&profile), &exe)?;
         let market = Path::new(first["marketplace"].as_str().unwrap());
-        let plugin = market.join("plugins/quilltrace");
+        let plugin = market.join("plugins/lumathesis");
         assert_eq!(
             load(&market.join(".agents/plugins/marketplace.json"))?["name"],
             MARKET
@@ -621,16 +694,16 @@ mod tests {
             load(&plugin.join(".codex-plugin/plugin.json"))?["mcpServers"],
             "./.mcp.json"
         );
-        let web = load(&plugin.join("skills/quilltrace-web/installation.json"))?;
+        let web = load(&plugin.join("skills/lumathesis-web/installation.json"))?;
         assert_eq!(web["profile_root"], json!(profile));
         assert_eq!(web["executable"], first["executable"]);
         let mcp = load(&plugin.join(".mcp.json"))?;
         assert_eq!(
-            mcp["mcpServers"]["quilltrace"]["command"],
+            mcp["mcpServers"]["lumathesis"]["command"],
             web["executable"]
         );
         assert_eq!(
-            mcp["mcpServers"]["quilltrace"]["args"],
+            mcp["mcpServers"]["lumathesis"]["args"],
             json!(["mcp", "--profile-root", profile])
         );
         assert_eq!(
@@ -676,7 +749,7 @@ mod tests {
         release.id = "../elsewhere".into();
         assert!(release.verify(&dest).is_err());
         let web = Path::new(first["marketplace"].as_str().unwrap())
-            .join("plugins/quilltrace/skills/quilltrace-web/SKILL.md");
+            .join("plugins/lumathesis/skills/lumathesis-web/SKILL.md");
         fs::write(&web, b"user edit")?;
         assert!(
             change(

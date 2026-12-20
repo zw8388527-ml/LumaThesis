@@ -1,6 +1,6 @@
 # 多文件 LaTeX 稿件修订
 
-旧版 1.0 文件任务进入 `canonical_paper_ready` 等成稿阶段后，可以通过 [原有四个稿件工具](LEGACY_API.md) 读取、修订、恢复和确认整套文稿。MCP 和 `quilltrace host` 使用同一实现。开始前请备份原目录，选择可信的本地任务和编译工具，把服务配置目录放在项目之外。
+旧版 1.0 文件任务进入 `canonical_paper_ready` 等成稿阶段后，可以通过 [原有四个稿件工具](LEGACY_API.md) 读取、修订、恢复和确认整套文稿。MCP 和 `lumathesis host` 使用同一实现。开始前请备份原目录，选择可信的本地任务和编译工具，把服务配置目录放在项目之外。
 
 ## 工程和工具
 
@@ -146,9 +146,9 @@ job/
 [联合样例](examples/remote-biber/runtime.tex)使用一条虚构的文献记录。把该文件与同目录的 `pins.json` 复制到一个新目录，检查过示例内容后在该目录运行以下命令。首条命令需要联网，后续构建可离线完成。若网络使用特殊的 DNS 代理，请先阅读[下载限制](BIBER.md)。
 
 ~~~sh
-quilltrace biber-import runtime.tex --pins pins.json --output local.tex --allow-network
-quilltrace biber-refresh runtime.tex --pins pins.json --output local.tex
-quilltrace tex-resolve local.tex --allow-engine --word --include qt-bib-1cbc26ff5153cc33fbd0f5c38a077b55489073445451c7618c0e605a45d093bc.bib --output resolved
+lumathesis biber-import runtime.tex --pins pins.json --output local.tex --allow-network
+lumathesis biber-refresh runtime.tex --pins pins.json --output local.tex
+lumathesis tex-resolve local.tex --allow-engine --word --include qt-bib-1cbc26ff5153cc33fbd0f5c38a077b55489073445451c7618c0e605a45d093bc.bib --output resolved
 ~~~
 
 打开 `resolved/local.pdf` 和 `resolved/local.docx` 核对选择结果。示例默认使用较宽版心，第二页应显示偶数页的段落。`resolved/runtime.json` 记录源文件与输出的摘要、运行时选择和使用的书目。最后一条命令的 `--include` 取自当前 `biber-refresh` 输出的 `sources[].file`。更新过书目时要使用该轮报告中的文件名，并改用新的输出目录。
@@ -158,7 +158,7 @@ quilltrace tex-resolve local.tex --allow-engine --word --include qt-bib-1cbc26ff
 ## 读取和保存
 
 ```sh
-quilltrace host --profile-root ./profile --legacy-root ./job quilltrace5_manuscript_status --arguments '{"job_path":"integration_job.json"}'
+lumathesis host --profile-root ./profile --legacy-root ./job lumathesis5_manuscript_status --arguments '{"job_path":"integration_job.json"}'
 ```
 
 PowerShell 或参数较长时，也可将 JSON 写入 UTF-8 文件，用 `--arguments-file request.json` 传入。接口返回 `available=false` 时请先检查 `reason`。可读时，`project.root_file` 和 `project.files[].path` 都是相对 `project_root` 的路径，分隔符统一为 `/`。清单列出各文件的 `kind`、`size`、`sha256` 和 `editable`。多文件工程还在总计 2 MiB 范围内提供可编辑文件的 UTF-8 `content`，其余内容请从本地原稿读取。
@@ -185,19 +185,19 @@ PowerShell 或参数较长时，也可将 JSON 写入 UTF-8 文件，用 `--argu
 ```
 
 ```sh
-quilltrace host --profile-root ./profile --legacy-root ./job quilltrace5_save_manuscript_revision --arguments-file request.json
+lumathesis host --profile-root ./profile --legacy-root ./job lumathesis5_save_manuscript_revision --arguments-file request.json
 ```
 
 - `files` 可一次替换多份清单中 `editable=true` 的文件，包括子稿、主稿、本地类、宏包和文献库。图片与 BibTeX 样式只读。
 - `sections` 和 `front_matter` 编辑主稿原有的顶层章节。它们可以与子文件编辑合用。若通过 `files` 替换主稿，请省略 `sections`。无标题主稿回传默认“正文”时会保留无标题结构。
 - 同一次修订不能添加、移除或重命名依赖。目录结构需要变化时，请先单独整理本地项目，再重新读取状态。任何源稿、图件或样式的内容变化都会改变项目哈希。
-- 如需同时防止任务状态被其他客户端修改，可在请求顶层附上 `expected_version`，其值取 `quilltrace5_status` 的 `state.task_version`。
+- 如需同时防止任务状态被其他客户端修改，可在请求顶层附上 `expected_version`，其值取 `lumathesis5_status` 的 `state.task_version`。
 
 ## 失败、恢复和确认
 
 程序在 `out/manuscript_revisions/<修订编号>/` 下保存 `before/`、`candidate/` 和构建记录。任务可通过 `manuscript.revision_dir` 改变位置。备份包含引用到的全部源文件、依赖及已存在的产品。所需构建全部成功并重新核对原稿哈希后，程序才会逐个替换文件。编译失败会保留原稿及产品，并写入 `rebuild-failure.json`。修复依赖或候选稿后请基于新状态再次提交。替换过程中发生错误时会尝试从备份回滚已替换文件。多文件替换不能保证在断电或进程被强制终止时整体完成。
 
-保存结果中的 `manuscript.revision.revision_id` 用于恢复到该次修改之前。调用 `quilltrace5_restore_manuscript_revision` 时传入以下参数。
+保存结果中的 `manuscript.revision.revision_id` 用于恢复到该次修改之前。调用 `lumathesis5_restore_manuscript_revision` 时传入以下参数。
 
 ```json
 {
@@ -208,7 +208,7 @@ quilltrace host --profile-root ./profile --legacy-root ./job quilltrace5_save_ma
 
 恢复会核对 `rebuild-receipt.json`、备份哈希及当前依赖，重新编译产品并创建一次新的修订。只读图件变化时需要先恢复对应原文件。若其他人改过可编辑源稿，默认拒绝覆盖，请先核对工作区。如确定要覆盖这些修改，可在 `request` 中带上当前的 `base_project_sha256`。不要把任务目录内的本地哈希记录当作可防止恶意篡改的数字签名。
 
-每次修订或恢复都会使旧审核失效。刷新四组回执与进度报告后，使用最新的 `revision_id` 和完整 `hashes` 调用 `quilltrace5_confirm_manuscript_revision`，并在本机 Web 中完成人工确认。多文件工程还会比对最新输入和各项产品、回执、进度文件的修改时间。
+每次修订或恢复都会使旧审核失效。刷新四组回执与进度报告后，使用最新的 `revision_id` 和完整 `hashes` 调用 `lumathesis5_confirm_manuscript_revision`，并在本机 Web 中完成人工确认。多文件工程还会比对最新输入和各项产品、回执、进度文件的修改时间。
 
 ## 支持范围
 

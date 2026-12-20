@@ -7,7 +7,7 @@ use std::{
     process::{Command, Output},
 };
 
-const CLI: &str = env!("CARGO_BIN_EXE_quilltrace");
+const CLI: &str = env!("CARGO_BIN_EXE_lumathesis");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn hash(data: &[u8]) -> String {
@@ -30,7 +30,7 @@ fn success(result: Output) -> Value {
     serde_json::from_slice(&result.stdout).unwrap()
 }
 fn name() -> String {
-    format!("QuillTrace-{VERSION}-windows-x64.zip")
+    format!("LumaThesis-{VERSION}-windows-x64.zip")
 }
 fn channel(dir: &Path, verb: &str, value: &Value) -> Output {
     let bytes = fs::read(dir.join("channel.json"))
@@ -59,7 +59,7 @@ fn fixture(dir: &Path) {
     marker[64..70].copy_from_slice(b"PE\0\0\x64\x86");
     marker[86] = 2;
     marker[88..90].copy_from_slice(b"\x0b\x02");
-    marker.extend_from_slice(format!("quilltrace.web-plugin/{VERSION}/windows-x64").as_bytes());
+    marker.extend_from_slice(format!("lumathesis.web-plugin/{VERSION}/windows-x64").as_bytes());
     fs::write(dir.join("fixture.exe"), marker).unwrap();
     let result = run(
         dir,
@@ -110,12 +110,12 @@ fn windows_checks_the_pinned_release_with_winverifytrust() {
     assert_eq!(receipt["authenticode"]["verified"], true);
     let mut zip = zip::ZipArchive::new(fs::File::open(d.join(name())).unwrap()).unwrap();
     let mut bytes = Vec::new();
-    zip.by_name("quilltrace.exe")
+    zip.by_name("lumathesis.exe")
         .unwrap()
         .read_to_end(&mut bytes)
         .unwrap();
     assert_eq!(hash(&bytes), receipt["release"]["executable_sha256"]);
-    let exe = d.join("quilltrace.exe");
+    let exe = d.join("lumathesis.exe");
     fs::write(&exe, bytes).unwrap();
     let path: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
     let mut file = WINTRUST_FILE_INFO {
@@ -251,7 +251,7 @@ fn activate_verified_native_candidate_and_rollback_without_codex() {
         ],
     ));
     // Model the pre-updater receipt without requiring a second compiler or a remote download.
-    let path = d.join("managed/quilltrace-install.json");
+    let path = d.join("managed/lumathesis-install.json");
     let mut receipt: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     receipt["active"]["version"] = json!("0.2.0");
     receipt.as_object_mut().unwrap().remove("updates");
@@ -279,7 +279,7 @@ fn authenticode_verifies_the_pe_content_signature_and_pinned_leaf() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("distribution");
     let mut zip = zip::ZipArchive::new(fs::File::open(root.join(name())).unwrap()).unwrap();
     let mut bytes = Vec::new();
-    zip.by_name("quilltrace.exe")
+    zip.by_name("lumathesis.exe")
         .unwrap()
         .read_to_end(&mut bytes)
         .unwrap();

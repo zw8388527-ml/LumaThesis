@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod history;
 mod outputs;
 mod wire;
-pub(super) use wire::{matches_prior_command, normalize_task};
+pub(super) use wire::{matches_prior_command, normalize_protocol, normalize_task};
 
 #[derive(clap::Subcommand)]
 pub enum Commands {
@@ -17,7 +17,7 @@ pub enum Commands {
         /// Old profile or its user data directory.
         #[arg(long)]
         source_root: PathBuf,
-        /// New QuillTrace profile, outside the source directory.
+        /// New LumaThesis profile, outside the source directory.
         #[arg(long)]
         profile_root: PathBuf,
         /// Explicit path for a nonstandard domain event database.
@@ -75,6 +75,51 @@ fn regular(path: &Path) -> Result<()> {
     }
     Ok(())
 }
+// Keep the database, WAL, task workspaces and agent leases together. Never
+// rename individual SQLite files or silently choose one of two databases.
+pub(crate) fn profile_database(root: &Path) -> Result<PathBuf> {
+    let current = root.join("lumathesis.sqlite3");
+    let previous = root.join(format!("{}.sqlite3", crate::compat::V11));
+    let mut selected = None;
+    for path in [&current, &previous] {
+        let exists = path.try_exists()?;
+        if exists || path.is_symlink() {
+            regular(path)?;
+            ensure!(
+                selected.is_none(),
+                "ambiguous profile: both databases exist, choose an isolated profile"
+            );
+            selected = Some(path);
+        }
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let mut sidecar = path.as_os_str().to_owned();
+            sidecar.push(suffix);
+            let sidecar = PathBuf::from(sidecar);
+            ensure!(!sidecar.is_symlink(), "invalid database sidecar link");
+            if !exists {
+                ensure!(
+                    !sidecar.try_exists()?,
+                    "orphaned SQLite files, recover the profile before opening it"
+                );
+            }
+        }
+    }
+    Ok(selected.unwrap_or(&current).clone())
+}
+
+const PROFILE_TABLES: &[&str] = &["tasks", "commands", "objects"];
+pub(super) fn require_profile_schema(db: &Connection) -> Result<()> {
+    require_tables(db, PROFILE_TABLES)
+}
+
+fn require_tables(db: &Connection, required: &[&str]) -> Result<()> {
+    for name in required {
+        let valid:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=? AND sql NOT LIKE 'CREATE VIRTUAL%')",[name],|r|r.get(0))?;
+        ensure!(valid, "unsupported database: missing {name} table");
+    }
+    Ok(())
+}
+
 fn digest(path: &Path) -> Result<Option<String>> {
     if !path.try_exists()? {
         return Ok(None);
@@ -133,10 +178,7 @@ impl Snapshot {
         }
         let db = readonly(&target)?;
         check(&db)?;
-        for name in required {
-            let valid:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=? AND sql NOT LIKE 'CREATE VIRTUAL%')",[name],|r|r.get(0))?;
-            ensure!(valid, "unsupported database: missing {name} table");
-        }
+        require_tables(&db, required)?;
         let snap = Self {
             db,
             _temp: temp,
@@ -403,13 +445,26 @@ impl Plan {
     }
 }
 
-fn commit(src: &Sources, target: &Path, plans: &mut [Plan], existing: bool) -> Result<PathBuf> {
+fn commit(
+    src: &Sources,
+    target: &Path,
+    plans: &mut [Plan],
+    existing: bool,
+    expected: &Path,
+) -> Result<PathBuf> {
+    ensure!(
+        profile_database(target)? == expected && expected.try_exists()? == existing,
+        "target profile changed after preview"
+    );
     let service = Service::new(Profile {
         legacy_root: None,
         profile_root: target.to_owned(),
         reviewer_id: None,
     })?;
-    ensure!(service.profile == target, "target profile changed");
+    ensure!(
+        service.profile == target && service.database == expected,
+        "target profile changed"
+    );
     let mut db = service.db()?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     for plan in plans.iter_mut() {
@@ -431,10 +486,7 @@ fn commit(src: &Sources, target: &Path, plans: &mut [Plan], existing: bool) -> R
         copy("domain-events.sqlite3", &d.db)?;
     }
     if existing {
-        copy(
-            "quilltrace-before.sqlite3",
-            &readonly(&target.join("quilltrace.sqlite3"))?,
-        )?;
+        copy("lumathesis-before.sqlite3", &readonly(&service.database)?)?;
     }
     for p in plans.iter_mut().filter(|p| !p.duplicate) {
         p.insert(&service, &tx, src)?;
@@ -463,8 +515,7 @@ impl Commands {
         } = self;
         let target = destination(&profile_root)?;
         let src = Sources::open(&source_root, domain_database, &target)?;
-        let db_path = target.join("quilltrace.sqlite3");
-        ensure!(!db_path.is_symlink(), "invalid target database");
+        let db_path = profile_database(&target)?;
         let existing = db_path.try_exists()?;
         let mut plans = vec![];
         for id in src.tasks(task_id)? {
@@ -474,7 +525,7 @@ impl Commands {
             );
         }
         let before = if existing {
-            let snap = Snapshot::new(&db_path, &["tasks", "commands", "objects"])?;
+            let snap = Snapshot::new(&db_path, PROFILE_TABLES)?;
             for p in &mut plans {
                 p.preflight(&snap.db)?;
             }
@@ -490,7 +541,7 @@ impl Commands {
             } else {
                 ensure!(!db_path.try_exists()?, "target appeared after preview");
             }
-            Some(commit(&src, &target, &mut plans, existing)?)
+            Some(commit(&src, &target, &mut plans, existing, &db_path)?)
         } else {
             None
         };

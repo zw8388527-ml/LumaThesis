@@ -13,7 +13,7 @@ use std::{
 #[derive(Parser)]
 struct Opt {
     #[arg(long)]
-    quilltrace: PathBuf,
+    lumathesis: PathBuf,
     #[arg(long)]
     codex: PathBuf,
     /// Explicitly permit online model calls (can use quota).
@@ -105,7 +105,7 @@ fn main() -> Result<()> {
     let opts = Opt::parse();
     ensure!(opts.live, "pass --live to authorize model calls");
     let tmp = tempfile::tempdir()?;
-    let exe = opts.quilltrace.canonicalize()?;
+    let exe = opts.lumathesis.canonicalize()?;
     let setup = Command::new(&exe)
         .args(["agent", "--profile-root"])
         .arg(tmp.path())

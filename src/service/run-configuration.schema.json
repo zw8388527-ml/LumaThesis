@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "QuillTrace execution settings",
+  "title": "LumaThesis execution settings",
   "description": "Bind the manuscript, input policy and resource limits before starting a run. Delegated choices apply to the named material snapshot only.",
   "type": "object",
   "properties": {
@@ -73,7 +73,7 @@
     "permission": {
       "type": "object",
       "properties": {
-        "contract": {"const": "quilltrace5.local-delegation-grant"},
+        "contract": {"const": "lumathesis5.local-delegation-grant"},
         "schema_version": {"const": "1.0"},
         "grant_id": {"type": "string", "pattern": "\\S"},
         "task_id": {"type": "string", "pattern": "\\S"},

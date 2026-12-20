@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   boot:
-    if: github.repository == 'zw8388527-ml/QuillTrace' && github.ref == 'refs/heads/main' && inputs.accept_evaluation_terms
+    if: github.repository == 'zw8388527-ml/LumaThesis' && github.ref == 'refs/heads/main' && inputs.accept_evaluation_terms
     runs-on: windows-2022
     timeout-minutes: 47
     steps:

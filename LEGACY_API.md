@@ -1,19 +1,19 @@
 # 旧版 1.0 文件任务
 
-已有 `integration_job.json` 且需要继续维护原目录时，可以使用本页的十二个 `quilltrace5_` 工具。它们以 Rust 实现，对应旧式文件任务。1.1 的 Product Kernel 投影和数据库迁移使用独立入口。
+已有 `integration_job.json` 且需要继续维护原目录时，可以使用本页的十二个 `lumathesis5_` 工具。它们以 Rust 实现，对应旧式文件任务。1.1 的 Product Kernel 投影和数据库迁移使用独立入口。
 
 ## 启动和查看
 
 在本机为可信任务指定 `--legacy-root`，把服务配置目录放在它之外。省略此选项时只在 `<profile>/legacy` 下查找。旧任务会在原目录写入配置、状态、备份和产物。请先为重要原稿保留独立备份。
 
 ```sh
-quilltrace mcp --profile-root ./profile --legacy-root ./old-project
+lumathesis mcp --profile-root ./profile --legacy-root ./old-project
 ```
 
 CLI 也可以调用同一接口。下例从标准输入读取参数，不会执行任务声明的 Python 脚本。
 
 ```sh
-quilltrace host --profile-root ./profile --legacy-root ./old-project quilltrace5_status <<'JSON'
+lumathesis host --profile-root ./profile --legacy-root ./old-project lumathesis5_status <<'JSON'
 {"job_path":"integration_job.json","host":"codex"}
 JSON
 ```
@@ -35,12 +35,12 @@ JSON
 
 ## 工具
 
-所有工具都需要 `job_path`。表中省略共同前缀 `quilltrace5_`。
+所有工具都需要 `job_path`。表中省略共同前缀 `lumathesis5_`。
 
 | 工具 | 其他参数 | 作用 |
 | --- | --- | --- |
 | `status` | 可选 `host` | 查看配置、当前阶段、下一步、问题、稿件和交付摘要 |
-| `save_configuration` | `configuration` | 在进入图件流程前校验旧版字段，写入 `quilltrace_config.json` 和 Markdown |
+| `save_configuration` | `configuration` | 在进入图件流程前校验旧版字段，写入 `lumathesis_config.json` 和 Markdown |
 | `advance` | 无 | 检查交接材料、图件候选、正文交接和五项就绪结果。修复缺失文件后可重试 |
 | `record_signal` | `signal` | 记录信号。宿主 `continue` 可继续推进，涉及用户确认的信号需要 Web 批准 |
 | `record_decision` | `decision` | 校验所有图件及面板选择，批准后保存并装配文件 |
@@ -52,7 +52,7 @@ JSON
 | `publication_cycle` | `request` | 检查期刊、准备本地包、核对或生成回复文本、准备转投计划 |
 | `open_workspace` | 无 | 打开当前任务专用的本机 Web 确认页 |
 
-返回 `status=needs_user_input` 时，用 `open_workspace` 或同一配置目录的 `quilltrace web --profile-root ./profile --open` 打开待确认任务。核对文件与操作后选择同意或拒绝，再让宿主原样重试。确认绑定任务、当前状态、请求内容和关联哈希。仅传入 `source=user` 或 `confirmed=true` 不会代替确认。工作台中的旧版任务用于收集选择，文件内容与详细状态仍通过上述接口读取。
+返回 `status=needs_user_input` 时，用 `open_workspace` 或同一配置目录的 `lumathesis web --profile-root ./profile --open` 打开待确认任务。核对文件与操作后选择同意或拒绝，再让宿主原样重试。确认绑定任务、当前状态、请求内容和关联哈希。仅传入 `source=user` 或 `confirmed=true` 不会代替确认。工作台中的旧版任务用于收集选择，文件内容与详细状态仍通过上述接口读取。
 
 ## 稿件与交付
 

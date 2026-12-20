@@ -119,7 +119,7 @@ impl Refresh {
             "approved URLs do not match original import"
         );
         ensure!(
-            initial["contract"] == "quilltrace.biber-import/1"
+            (initial["contract"] == IMPORT || initial["contract"] == prior_import())
                 && initial["input"] == name(&cfg.input)?
                 && initial["output"] == name(&cfg.output)?
                 && initial["input_sha256"] == sha(tex.as_bytes())
@@ -262,6 +262,7 @@ impl Session {
             );
         }
         let mut report = self.initial.clone();
+        report["contract"] = json!(IMPORT);
         report["sources"] = json!(sources);
         report["output_sha256"] = json!(sha(local.as_bytes()));
         Ok(Version {
@@ -272,7 +273,15 @@ impl Session {
     }
 
     fn version(&self, id: &str) -> Result<Version> {
-        let report = receipt(&self.history_path(id))?;
+        let mut report = receipt(&self.history_path(id))?;
+        // Keep the initial receipt and all previously issued revisions intact.
+        // Compare their contents in the current format without translating any
+        // author-controlled strings or accepting unrelated contract versions.
+        if self.initial["contract"] == prior_import()
+            && report["contract"] == self.initial["contract"]
+        {
+            report["contract"] = json!(IMPORT);
+        }
         let version = self.assemble(&recorded_pins(&report)?, &BTreeMap::new())?;
         ensure!(
             version.report == report && report["output_sha256"] == id,
@@ -416,7 +425,7 @@ impl Session {
             _ if changed => "updated",
             _ => "unchanged",
         };
-        let mut result = json!({"contract":"quilltrace.biber-refresh/1","status":status,"mode":mode,
+        let mut result = json!({"contract":"lumathesis.biber-refresh/1","status":status,"mode":mode,
             "changed":changed,"output":name(&self.cfg.output)?,"previous_revision":prev,
             "revision":id,"output_sha256":id,"receipt":name(&path)?,
             "initial_revision":self.initial["output_sha256"],"input_sha256":self.initial["input_sha256"],

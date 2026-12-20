@@ -11,7 +11,7 @@ use std::{
 };
 use tempfile::TempDir;
 
-const BIN: &str = env!("CARGO_BIN_EXE_quilltrace");
+const BIN: &str = env!("CARGO_BIN_EXE_lumathesis");
 struct Board {
     process: Child,
     profile: TempDir,
@@ -257,7 +257,7 @@ fn writes_decisions_replay_feedback_and_event_cursor() {
         .args(["host", "--profile-root"])
         .arg(b.profile.path())
         .args([
-            "quilltrace_get_task",
+            "lumathesis_get_task",
             "--arguments",
             r#"{"task_id":"demo"}"#,
         ])

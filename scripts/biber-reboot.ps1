@@ -45,8 +45,8 @@ if ($needHistory -and -not (Get-WinEvent -ListLog $historyLog).IsEnabled) {
     throw "Enable $historyLog on the disposable host before staging. This script leaves the log configuration unchanged."
 }
 
-$root = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) "QuillTrace-Test-$TestId"
-$app = Join-Path $root 'quilltrace.exe'
+$root = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) "LumaThesis-Test-$TestId"
+$app = Join-Path $root 'lumathesis.exe'
 $paper = Join-Path $root 'paper'
 $output = Join-Path $paper 'local.tex'
 $record = Join-Path $root 'test.json'
@@ -56,7 +56,7 @@ $api.Connect()
 $folder = $api.GetFolder('\')
 function Invoke-Qt([string[]]$Arguments) {
     $json = & $app @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "QuillTrace $($Arguments[0]) exited with $LASTEXITCODE" }
+    if ($LASTEXITCODE -ne 0) { throw "LumaThesis $($Arguments[0]) exited with $LASTEXITCODE" }
     ($json -join [Environment]::NewLine) | ConvertFrom-Json
 }
 function Get-BootTime {
@@ -239,7 +239,7 @@ function Test-QtExports($Build, [int]$Year, [string]$BibHash, [long]$FinishedTic
     }
     $receipt = Get-Content -Raw -LiteralPath (Join-Path $dir 'runtime.json') | ConvertFrom-Json
     $bib = "qt-bib-$BibHash.bib"
-    if ($receipt.contract -ne 'quilltrace.tex-runtime/1' -or $receipt.status -ne 'verified' -or
+    if ($receipt.contract -ne 'lumathesis.tex-runtime/1' -or $receipt.status -ne 'verified' -or
         -not $receipt.offline -or $receipt.engine -ne 'tectonic' -or $receipt.biber.engine -ne 'biber' -or
         -not $receipt.biber.version -or $receipt.biber.sources.Count -ne 1 -or
         $receipt.biber.sources[0].path -cne $bib -or $receipt.biber.sources[0].sha256 -ne $BibHash -or
@@ -321,14 +321,14 @@ function Test-QtRebuild($State) {
 
 if ($stage) {
     $null = New-Item -ItemType Directory -Path $root -ErrorAction Stop
-    Write-Host "QuillTrace test ID $TestId"
+    Write-Host "LumaThesis test ID $TestId"
     $created = $false
     try {
         Set-TestAccess $root RX
         Copy-Item -LiteralPath $Exe -Destination $app
         $null = New-Item -ItemType Directory -Path $paper
         Set-TestAccess $paper M
-        $url = 'https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/b3769ed0407bb1d91c44ec6fdfb4a7b90067d71b/examples/journal/refs.bib'
+        $url = 'https://raw.githubusercontent.com/zw8388527-ml/LumaThesis/b3769ed0407bb1d91c44ec6fdfb4a7b90067d71b/examples/journal/refs.bib'
         $examples = Join-Path (Split-Path $PSScriptRoot -Parent) 'examples'
         $text = [IO.File]::ReadAllText((Join-Path $examples 'remote-biber/runtime.tex')).Replace([Environment]::NewLine,([string][char]10))
         $bib = [IO.File]::ReadAllText((Join-Path $examples 'journal/refs.bib')).Replace([Environment]::NewLine,([string][char]10))

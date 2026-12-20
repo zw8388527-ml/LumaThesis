@@ -10,9 +10,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-if (-not $AcceptEvaluationTerms -or $env:GITHUB_REPOSITORY -ne 'zw8388527-ml/QuillTrace' -or
+if (-not $AcceptEvaluationTerms -or $env:GITHUB_REPOSITORY -ne 'zw8388527-ml/LumaThesis' -or
     $env:QT_RUNNER_KIND -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'true') {
-    throw 'Requires the hosted QuillTrace evaluation job and explicit license acceptance.'
+    throw 'Requires the hosted LumaThesis evaluation job and explicit license acceptance.'
 }
 $payload = 'C:\Program Files\QTBootTools'
 $tag = 'QT-' + [guid]::NewGuid().ToString('N').Substring(0,10)
@@ -136,7 +136,7 @@ function Invoke-GuestTest([string]$Mode) {
                 if ($phase -eq 'Check') {
                     $id = [IO.File]::ReadAllText((Join-Path $root 'id.txt')).Trim()
                     if ($id -cnotmatch '^[a-f0-9]{32}$') { throw 'Unexpected guest test id' }
-                    $base = Join-Path (Split-Path -Parent $root) "QuillTrace-Test-$id"
+                    $base = Join-Path (Split-Path -Parent $root) "LumaThesis-Test-$id"
                     $meta = [IO.File]::ReadAllText((Join-Path $base 'test.json')) | ConvertFrom-Json
                     $service = New-Object -ComObject Schedule.Service
                     $service.Connect()
@@ -229,7 +229,7 @@ try {
         if ($env:COMPUTERNAME -ne $name -or (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().Ticks -ne $start) {
             throw 'Guest identity or initial boot has changed'
         }
-        & "$env:SystemRoot\System32\shutdown.exe" /r /t 8 /d p:0:0 /c 'QuillTrace disposable guest startup test'
+        & "$env:SystemRoot\System32\shutdown.exe" /r /t 8 /d p:0:0 /c 'LumaThesis disposable guest startup test'
         if ($LASTEXITCODE -ne 0) { throw 'Guest restart failed' }
     }
     Remove-PSSession $session
@@ -245,7 +245,7 @@ try {
         $r.status -ne 'updated' -or $r.last_status -ne 'unchanged' -or $r.cycles -ne $pollCount -or
         -not $r.generated -or -not $r.reused -or $r.before_year -ne 2025 -or $r.after_year -ne 2026 -or
         $r.biber_version -ne '2.17' -or $r.poll_interval_seconds -lt 29 -or
-        $r.exe_sha256 -ne (Get-FileHash "$payload\quilltrace.exe").Hash) { throw 'Unexpected boot report' }
+        $r.exe_sha256 -ne (Get-FileHash "$payload\lumathesis.exe").Hash) { throw 'Unexpected boot report' }
     if ($client -and (-not $r.unattended_boot -or $r.os_build -ne $image.Build -or $r.soak_seconds -lt 1800 -or
         $r.watch_seconds -ne 150 -or $r.reuses -ne 12)) { throw 'Unexpected stability report' }
     Write-Host $raw

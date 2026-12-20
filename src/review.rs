@@ -1,4 +1,4 @@
-//! Structural review gates for QuillTrace artifacts.
+//! Structural review gates for LumaThesis artifacts.
 //! A pass indicates internal consistency, never independent scientific review.
 use anyhow::{Context, Result, ensure};
 use clap::{Args, Subcommand};

@@ -48,7 +48,7 @@ pub(super) fn tools() -> Vec<Value> {
                 required.extend(["issue_id", "resume_token", "answer", "review"]);
             }
         }
-        tools.push(json!({"name":format!("quilltrace5_{name}"),"description":desc,"inputSchema":{"type":"object","additionalProperties":false,"required":required,"properties":props}}));
+        tools.push(json!({"name":format!("lumathesis5_{name}"),"description":desc,"inputSchema":{"type":"object","additionalProperties":false,"required":required,"properties":props}}));
     }
     tools
 }
@@ -64,7 +64,7 @@ pub(super) fn command(s: &Service, args: &Value) -> Result<Value> {
     ensure!(
         envelope
             .get("contract")
-            .is_none_or(|c| crate::compat::marker(c, "quilltrace5.command-envelope"))
+            .is_none_or(|c| crate::compat::marker(c, "lumathesis5.command-envelope"))
             && envelope.get("schema_version").is_none_or(|v| v == "1.0"),
         "unsupported envelope"
     );
@@ -92,7 +92,7 @@ pub(super) fn command(s: &Service, args: &Value) -> Result<Value> {
         _ => bail!("unsupported kernel command; use typed runner tools"),
     };
     let req = json!({"task_id":id,"command_id":field(envelope,"command_id")?,"expected_version":envelope["expected_revision"],"payload":p,"envelope_hash":hash(serde_json::to_vec(envelope)?)});
-    let result = s.call(&format!("quilltrace_{op}"), json!({"request":req}), false)?;
+    let result = s.call(&format!("lumathesis_{op}"), json!({"request":req}), false)?;
     Ok(
         json!({"status":"PASS","task_id":id,"revision":result["revision"],"command_id":req["command_id"],"replayed":result["replayed"]==true,"task":result}),
     )
@@ -144,7 +144,7 @@ pub(super) fn bind_grant(t: &mut Value, p: &Value) -> Result<()> {
         &t["revision"],
         &t["material_snapshot_sha256"],
     ))?);
-    let grant = json!({"contract":"quilltrace5.local-delegation-grant","schema_version":"1.0","grant_id":uuid(),
+    let grant = json!({"contract":"lumathesis5.local-delegation-grant","schema_version":"1.0","grant_id":uuid(),
       "task_id":t["task_id"],"material_snapshot_sha256":t["material_snapshot_sha256"],"decision_classes":classes,
       "requested_scope":t["configuration"]["requested_scope"].as_str().unwrap_or("local_delivery"),
       "granted_at":now.to_rfc3339(),"expires_at":(now+chrono::Duration::minutes(minutes)).to_rfc3339(),
@@ -320,7 +320,7 @@ fn package(db: &Connection, t: &mut Value, command: &str) -> Result<()> {
         zip.start_file(name, opts)?;
         zip.write_all(&bytes)?;
     }
-    zip.start_file("quilltrace-manifest.json", opts)?;
+    zip.start_file("lumathesis-manifest.json", opts)?;
     serde_json::to_writer_pretty(&mut zip, &manifest)?;
     let archive = zip.finish()?.into_inner();
     let id = format!("delivery-{}", &hash(command)[..20]);
@@ -352,7 +352,7 @@ pub(super) fn materialize(
     let p = &answer["payload"];
     let command = field(req, "command_id")?;
     ensure!(
-        answer["contract"] == "quilltrace5.academic-stage-answer"
+        answer["contract"] == "lumathesis5.academic-stage-answer"
             && answer["schema_version"] == "1.0"
             && answer["external_action_authorized"] == false
             && answer["task_id"] == t["task_id"]

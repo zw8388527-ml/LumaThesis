@@ -13,7 +13,7 @@ use std::{
     io::Read,
     path::{Component, Path, PathBuf},
 };
-pub(crate) const ENGINE: &str = "quilltrace.figmirror/1";
+pub(crate) const ENGINE: &str = "lumathesis.figmirror/1";
 const CONFIG: &str = "figmirror.config.json";
 const IDS: [&str; 3] = ["A", "B", "C"];
 
@@ -351,7 +351,7 @@ fn write_reports(job: &Path, result: &V) -> Result<()> {
         if path.try_exists()? {
             let old = read_json(job, name)?;
             ensure!(
-                old["engine"] == ENGINE,
+                crate::compat::marker(&old["engine"], ENGINE),
                 "preserving existing {name} from another author"
             );
         }

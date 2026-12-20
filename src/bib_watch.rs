@@ -164,7 +164,7 @@ mod cli_tests {
     fn scheduling_is_opt_in_and_cannot_trigger_restore() {
         fn accepts(args: &[&str]) -> bool {
             let base = [
-                "quilltrace",
+                "lumathesis",
                 "biber-refresh",
                 "draft.tex",
                 "--output",

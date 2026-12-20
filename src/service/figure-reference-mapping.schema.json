@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "QuillTrace panel evidence and publication artwork",
+  "title": "LumaThesis panel evidence and publication artwork",
   "description": "Specify how each panel uses the current data, identify visual references separately, and bind the exact artwork checked by the reviewer.",
   "type": "object",
   "properties": {
-    "contract": {"const": "quilltrace5.figure-reference-mapping"},
+    "contract": {"const": "lumathesis5.figure-reference-mapping"},
     "schema_version": {"const": "1.0"},
     "mapping_id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"},
     "subject": {
@@ -167,7 +167,7 @@
     "authority": {
       "type": "object",
       "properties": {
-        "authority_kind": {"const": "quilltrace_master"},
+        "authority_kind": {"const": "lumathesis_master"},
         "principal_id": {"$ref": "#/$defs/key"},
         "session_id": {"$ref": "#/$defs/key"},
         "run_id": {"$ref": "#/$defs/key"},
@@ -341,7 +341,7 @@
         "policy": {"const": "transparent_master_white_publication"},
         "asset_sha256": {"$ref": "#/$defs/sha256"},
         "probe_method": {"enum": ["pixel_connected_background", "pdf_render_and_pixel_probe", "svg_structure_and_pixel_probe"]},
-        "probe_version": {"const": "quilltrace-neutral-background/1.0"},
+        "probe_version": {"const": "lumathesis-neutral-background/1.0"},
         "probe_render_sha256": {"$ref": "#/$defs/sha256"},
         "canvas": {"$ref": "#/$defs/area"},
         "panels": {"type": "array", "items": {"$ref": "#/$defs/area"}, "minItems": 1},

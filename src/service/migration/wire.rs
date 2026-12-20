@@ -3,7 +3,7 @@
 use super::*;
 use std::sync::LazyLock;
 
-const CURRENT: &str = "quilltrace";
+const CURRENT: &str = "lumathesis";
 use crate::compat::PRIOR_NAMESPACE as PREVIOUS;
 
 pub(super) fn kernel_id() -> &'static str {
@@ -32,6 +32,9 @@ fn protocol_value(key: &str, tail: &str) -> bool {
             ".domain-event"
                 | ".integration-job"
                 | ".delivery-check"
+                | ".publication-cycle.result"
+                | "5.web-agent-status"
+                | "5.manuscript-rebuild"
                 | "5.local-delegation-grant"
                 | "5.academic-stage-answer"
                 | "5.runtime-research-bundle"
@@ -99,10 +102,15 @@ pub(in crate::service) fn normalize_task(task: &mut Value) {
     if let Some(job) = task.get_mut("legacy_job").filter(|v| v.is_object()) {
         crate::compat::job_metadata(job);
     }
-    translate(task, &PREVIOUS, CURRENT);
+    normalize_protocol(task);
 }
 
-// Before 0.11, the tool name was part of the command digest. On a retry the
+pub(in crate::service) fn normalize_protocol(value: &mut Value) {
+    translate(value, crate::compat::V11, CURRENT);
+    translate(value, &PREVIOUS, CURRENT);
+}
+
+// Both prior versions include the tool name in each command digest. On a retry the
 // operation, caller surface, payload and version still have to match exactly.
 pub(in crate::service) fn matches_prior_command(
     digest: &str,
@@ -110,13 +118,18 @@ pub(in crate::service) fn matches_prior_command(
     web: bool,
     req: &Value,
 ) -> Result<bool> {
-    let name = format!("{}_{op}", *PREVIOUS);
-    let matches = |request: &Value| -> Result<bool> {
-        Ok(hash(serde_json::to_vec(&(&name, web, request))?) == digest)
-    };
-    if matches(req)? {
-        return Ok(true);
+    for prior in [crate::compat::V11, PREVIOUS.as_str()] {
+        let name = format!("{prior}_{op}");
+        let matches = |request: &Value| -> Result<bool> {
+            Ok(hash(serde_json::to_vec(&(&name, web, request))?) == digest)
+        };
+        if matches(req)? {
+            return Ok(true);
+        }
+        let mut original = req.clone();
+        if translate(&mut original, CURRENT, prior) && matches(&original)? {
+            return Ok(true);
+        }
     }
-    let mut original = req.clone();
-    Ok(translate(&mut original, CURRENT, &PREVIOUS) && matches(&original)?)
+    Ok(false)
 }

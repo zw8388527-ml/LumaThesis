@@ -16,7 +16,7 @@ fn digest(b: impl AsRef<[u8]>) -> String {
 }
 
 fn cli(dir: &Path, verb: &str, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+    Command::new(env!("CARGO_BIN_EXE_lumathesis"))
         .current_dir(dir)
         .args([
             verb,
@@ -143,7 +143,7 @@ struct Watcher<'a>(&'a Path);
 
 impl Watcher<'_> {
     fn command(&self, action: &str, args: &[&str]) -> Output {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_quilltrace"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_lumathesis"));
         cmd.current_dir(self.0)
             .args(["biber-watch", action, "--output", "copy.tex"]);
         if action == "start" {
@@ -234,7 +234,7 @@ fn watcher_rejects_unsafe_starts_and_ignores_stale_pid() {
     fs::write(&info, "user notes").unwrap();
     assert!(!watch.command("start", &[]).status.success());
     assert_eq!(fs::read_to_string(&info).unwrap(), "user notes");
-    let stale = json!({"contract":"quilltrace.biber-watch/1","output":"copy.tex",
+    let stale = json!({"contract":"lumathesis.biber-watch/1","output":"copy.tex",
         "run_id":uuid::Uuid::new_v4().to_string(), "pid":std::process::id(),"state":"checking"});
     fs::write(&info, stale.to_string()).unwrap();
     assert_eq!(watch.status()["state"], "interrupted");
@@ -313,7 +313,7 @@ fn rebuild_consent_and_dependencies_are_validated_for_both_commands() {
         }
     }
     assert_eq!(watch.status()["state"], "inactive");
-    let out = Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+    let out = Command::new(env!("CARGO_BIN_EXE_lumathesis"))
         .current_dir(d)
         .env("PATH", d)
         .args([

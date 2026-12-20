@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use std::{fs, path::PathBuf, process::Command};
 use tempfile::TempDir;
 
-const BIN: &str = env!("CARGO_BIN_EXE_quilltrace");
+const BIN: &str = env!("CARGO_BIN_EXE_lumathesis");
 struct Fixture {
     _root: TempDir,
     profile: PathBuf,
@@ -23,7 +23,7 @@ impl Fixture {
             _root: root,
         };
         test.write("integration_job.json",json!({"job_id":"legacy-one","schema_version":"1.0","project_root":".",
-            "paper":{"output_dir":"out","required_artifacts":["quilltrace_config.json"]},
+            "paper":{"output_dir":"out","required_artifacts":["lumathesis_config.json"]},
             "manuscript":{"require_pdf":false,"require_word":false,
                 "receipt_groups":{"profile":["profile.md"],"visual":["visual.md"],"length":["length.md"],"five_dimension":["five.md"]}},
             "figure":{"job_dir":"figure"}}));
@@ -53,7 +53,7 @@ impl Fixture {
             .arg(&self.profile)
             .arg("--legacy-root")
             .arg(&self.project)
-            .arg(format!("quilltrace5_{op}"))
+            .arg(format!("lumathesis5_{op}"))
             .arg("--arguments")
             .arg(args.to_string())
             .output()
@@ -296,7 +296,7 @@ fn profile_contract_and_local_receipt() {
 #[test]
 fn figure_selection_is_bound_to_the_candidate_bytes() {
     let t = Fixture::new();
-    t.write("out/quilltrace_config.json", json!({}));
+    t.write("out/lumathesis_config.json", json!({}));
     t.write("out/figure_requests.json",json!({"schema_version":"1.0","paper_id":"p","figures":[{
         "figure_id":"F1","figure_kind":"schematic","claim":"A chart for this example","caption":"First figure","decision":"create"}]}));
     let waiting = t.call("advance", json!({}));
@@ -371,13 +371,13 @@ fn historical_handoff_metadata_is_read_without_rewriting_user_files() {
     let result = f.call("status", json!({}));
     assert_eq!(
         result["body_contract"]["contract_type"],
-        "quilltrace.figure.body"
+        "lumathesis.figure.body"
     );
     assert_eq!(result["configuration"]["using_previous_config"], true);
     assert_eq!(result["configuration"]["values"]["tier"], "flash");
     assert_eq!(
         result["state"]["events"][0]["type"],
-        "quilltrace.configuration.saved"
+        "lumathesis.configuration.saved"
     );
     assert!(!result.to_string().contains(&file));
     for (path, source) in [
@@ -390,4 +390,61 @@ fn historical_handoff_metadata_is_read_without_rewriting_user_files() {
             source.to_string()
         );
     }
+}
+
+#[test]
+fn v11_job_hash_cannot_be_bypassed_by_the_new_state_key() {
+    let f = Fixture::new();
+    let previous = ["quill", "trace"].concat();
+    let old_key = format!("{previous}_job_hash");
+    let config = format!("{previous}_config.json");
+    let mut job = json!({"job_id":"legacy-one","schema_version":"1.0","project_root":".",
+       "paper":{"output_dir":"out","required_artifacts":[config]},"figure":{"job_dir":"figure"}});
+    f.write("integration_job.json", job.clone());
+    f.write(&format!("out/{config}"), json!({"tier":"flash"}));
+    let saved = f.call(
+        "save_configuration",
+        json!({"expected_version":0,"configuration":{
+        "workflow":"rewrite_existing","scene":"journal","target_name":"Journal"}}),
+    );
+    let mut state = saved["state"].clone();
+    let hash = state
+        .as_object_mut()
+        .unwrap()
+        .remove("lumathesis_job_hash")
+        .unwrap();
+    state[&old_key] = hash.clone();
+    state["events"][0]["type"] = json!(format!("{previous}.configuration.saved"));
+    f.write("integration_state.json", state.clone());
+    fs::remove_file(f.project.join("out/lumathesis_config.json")).unwrap();
+    let report = f.call("status", json!({}));
+    assert_eq!(report["configuration"]["using_previous_config"], true);
+    assert_eq!(report["state"]["lumathesis_job_hash"], hash);
+    assert_eq!(
+        report["state"]["events"][0]["type"],
+        "lumathesis.configuration.saved"
+    );
+    assert!(report["state"].get(&old_key).is_none());
+    assert_eq!(
+        fs::read_to_string(f.project.join("integration_state.json")).unwrap(),
+        state.to_string()
+    );
+    state["lumathesis_job_hash"] = hash.clone();
+    state[&old_key] = json!("forged");
+    f.write("integration_state.json", state.clone());
+    assert!(
+        f.run("status", json!({}))
+            .unwrap_err()
+            .contains("job changed")
+    );
+    state[&old_key] = hash;
+    state.as_object_mut().unwrap().remove("lumathesis_job_hash");
+    f.write("integration_state.json", state);
+    job["paper"]["required_artifacts"][0] = json!("lumathesis_config.json");
+    f.write("integration_job.json", job);
+    assert!(
+        f.run("status", json!({}))
+            .unwrap_err()
+            .contains("job changed")
+    );
 }

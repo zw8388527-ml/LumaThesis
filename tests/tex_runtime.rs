@@ -8,7 +8,7 @@ use std::{
 };
 
 fn run(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+    Command::new(env!("CARGO_BIN_EXE_lumathesis"))
         .current_dir(dir)
         .args(["tex-resolve", "main.tex", "--output", "out"])
         .args(args)

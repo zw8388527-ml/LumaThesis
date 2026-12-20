@@ -79,7 +79,7 @@ pub(crate) fn plan(dir: &Path, ms: &Path) -> Result<V> {
         load(&reg)?
     } else {
         serde_json::from_str(include_str!(
-            "../skills/quilltrace/references/reviewer-persona-registry.json"
+            "../skills/lumathesis/references/reviewer-persona-registry.json"
         ))?
     };
     ensure!(

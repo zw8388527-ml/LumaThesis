@@ -7,25 +7,25 @@ param([Parameter(Mandatory)][string]$Root)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or
-    $env:GITHUB_REPOSITORY -ne 'zw8388527-ml/QuillTrace' -or
+    $env:GITHUB_REPOSITORY -ne 'zw8388527-ml/LumaThesis' -or
     $Root -ne 'C:\Program Files\QTBootTools' -or (Test-Path -LiteralPath $Root)) {
-    throw 'Use a new QTBootTools directory on the QuillTrace Windows runner.'
+    throw 'Use a new QTBootTools directory on the LumaThesis Windows runner.'
 }
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
-$package = Join-Path $repo 'distribution/QuillTrace-0.11.0-windows-x64.zip'
-if ((Get-FileHash -LiteralPath $package).Hash -ne 'e4cab4b13565d79df395e1613bfc6b1a73f3a67d5921a385711de1497de46d96') {
-    throw 'Unexpected QuillTrace 0.11.0 package.'
+$package = Join-Path $repo 'distribution/LumaThesis-0.12.0-windows-x64.zip'
+if ((Get-FileHash -LiteralPath $package).Hash -ne '73f700797bd931bffe77e747c04a9114795692d6e9ebc6287bc94c5f8bd1346c') {
+    throw 'Unexpected LumaThesis 0.12.0 package.'
 }
 $null = New-Item -ItemType Directory -Path $Root
-$exe = Join-Path $Root 'quilltrace.exe'
+$exe = Join-Path $Root 'lumathesis.exe'
 $archive = [IO.Compression.ZipFile]::OpenRead($package)
 try {
-    [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry('quilltrace.exe'), $exe)
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry('lumathesis.exe'), $exe)
 } finally {
     $archive.Dispose()
 }
-if ((Get-FileHash -LiteralPath $exe).Hash -ne '55b0e5eb822dacdd93f5ad7d291dcfc624d45e6b77841075ce79623711118337') {
-    throw 'Unexpected QuillTrace 0.11.0 executable.'
+if ((Get-FileHash -LiteralPath $exe).Hash -ne 'df528825f54686d0e37c8b2fc8327a532252d7b25a9740ce58ad1709bb9a10ff') {
+    throw 'Unexpected LumaThesis 0.12.0 executable.'
 }
 $options = & (Join-Path $repo 'scripts/windows-biber-tools.ps1') -Root $Root
 if ($options.ToolPath.Count -ne 4 -or -not $options.AllowEngine) { throw 'Missing tools.' }
@@ -55,4 +55,4 @@ if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $zip).Hash -ne '5f89f5186
 Remove-Item -LiteralPath $zip -Force
 & "$Root\pwsh\pwsh.exe" -NoProfile -NonInteractive -Version
 if ($LASTEXITCODE -ne 0) { throw 'Portable PowerShell failed on the host.' }
-Write-Host 'Staged the pinned QuillTrace 0.11.0 executable, tools, TeX cache and PowerShell.'
+Write-Host 'Staged the pinned LumaThesis 0.12.0 executable, tools, TeX cache and PowerShell.'

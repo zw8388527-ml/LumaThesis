@@ -8,7 +8,7 @@ use std::{
     process::{Command, Output},
 };
 
-const EXE: &str = env!("CARGO_BIN_EXE_quilltrace");
+const EXE: &str = env!("CARGO_BIN_EXE_lumathesis");
 
 struct Project {
     home: tempfile::TempDir,
@@ -267,6 +267,23 @@ fn registration_in_temporary_home_never_overwrites_or_removes_other_jobs() {
     assert!(!path.exists());
     let status = || ok(p.startup("status", &[]));
     assert_eq!(status()["registered"], false);
+    assert_eq!(status()["legacy_registered"], false);
+    let legacy = path.with_file_name(path.file_name().unwrap().to_str().unwrap().replacen(
+        "org.lumathesis.",
+        concat!("org.quill", "trace."),
+        1,
+    ));
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&legacy, "previous registration").unwrap();
+    assert_eq!(status()["legacy_registered"], true);
+    assert!(!p.startup("install", &[]).status.success());
+    assert!(!path.exists());
+    assert_eq!(ok(p.startup("uninstall", &[]))["removed"], false);
+    assert_eq!(
+        fs::read_to_string(&legacy).unwrap(),
+        "previous registration"
+    );
+    fs::remove_file(legacy).unwrap();
     ok(p.startup("install", &[]));
     assert_eq!(status()["configured"], true);
     assert!(!p.startup("install", &[]).status.success());

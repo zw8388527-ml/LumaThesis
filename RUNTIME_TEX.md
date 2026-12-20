@@ -7,7 +7,7 @@
 在仓库根目录运行下列命令。请先安装可从 PATH 启动的 Tectonic，准备用到的 TeX 资源缓存。`--word` 还需要 Pandoc，处理某些图片时需要 Poppler。运行时不会下载缺失的宏包。
 
 ~~~sh
-quilltrace tex-resolve examples/runtime-tex/main.tex --include note.tex --output frozen --allow-engine --word
+lumathesis tex-resolve examples/runtime-tex/main.tex --include note.tex --output frozen --allow-engine --word
 ~~~
 
 [主稿](examples/runtime-tex/main.tex)根据 `ifthen` 宏包、当前行宽和页码选择内容。[附加说明](examples/runtime-tex/note.tex)还会检查是否在第一页，并对实际行宽减去 10 pt 后的结果进行比较。在样例使用的 article 单栏环境中，第一页包含附加说明，第二页选中偶数页文字。未提供 `--include note.tex` 时，`\IfFileExists` 在隔离目录内看不到该文件，将选中缺少附加说明的分支。
@@ -24,7 +24,7 @@ quilltrace tex-resolve examples/runtime-tex/main.tex --include note.tex --output
 在仓库根目录运行以下示例。完整源码见 [repeated.tex](examples/runtime-tex/repeated.tex)。
 
 ~~~sh
-quilltrace tex-resolve examples/runtime-tex/repeated.tex --allow-engine --word --output readings
+lumathesis tex-resolve examples/runtime-tex/repeated.tex --allow-engine --word --output readings
 ~~~
 
 1. 第一页把 `\series` 的值与数字 1 拼成控制序列名 `leaf1`。两次用选择器调用，一次直接调用。三个参数 3、6、2 依次得到 Odd、Large、Small。
@@ -38,7 +38,7 @@ quilltrace tex-resolve examples/runtime-tex/repeated.tex --allow-engine --word -
 ## 递归、跨文件名称和延迟执行
 
 ~~~sh
-quilltrace tex-resolve examples/runtime-tex/advanced.tex --include definitions.tex --include fragment.tex --allow-engine --word --output advanced
+lumathesis tex-resolve examples/runtime-tex/advanced.tex --include definitions.tex --include fragment.tex --allow-engine --word --output advanced
 ~~~
 
 打开 `advanced/advanced.pdf` 和 `advanced/advanced.docx`。第一节的倒数顺序应为 4、3、2、1，两个互调宏的输出为 ABABAstop。主稿提供前缀，[定义文件](examples/runtime-tex/definitions.tex)用此前缀声明带数字的宏和选择器。第一页直接调用得到 amber，第二页在[另一个子文件](examples/runtime-tex/fragment.tex)用选择器得到 blue。[主稿](examples/runtime-tex/advanced.tex)还在分组结束后检查页码，在赋值后打印 ready，并在文档结束时检查第二页。
@@ -53,7 +53,7 @@ quilltrace tex-resolve examples/runtime-tex/advanced.tex --include definitions.t
 下面的[样稿](examples/runtime-tex/deep.tex)在本地[文档类](examples/runtime-tex/qtreading.cls)中声明章节目录，主稿用带参宏拼出文件名，先检查文件是否存在，再引入[章节](examples/runtime-tex/chapters/observations.tex)。[宏包](examples/runtime-tex/qtrules.sty)提供文档钩子、评分规则和可选参数。运行前请先审阅三个附件，并在 Tectonic 缓存中准备好 etoolbox、xparse、xstring。
 
 ~~~sh
-quilltrace tex-resolve examples/runtime-tex/deep.tex --include qtreading.cls --include qtrules.sty --include chapters/observations.tex --allow-engine --word --output deep-output
+lumathesis tex-resolve examples/runtime-tex/deep.tex --include qtreading.cls --include qtrules.sty --include chapters/observations.tex --allow-engine --word --output deep-output
 ~~~
 
 在生成的 PDF 和 Word 中，计数从 160 递减至零。两次读数得到 lower 和 upper，星号和普通调用分别输出 Flagged 和 Ordinary，省略审稿人姓名时输出 Anonymous。打开 `runtime.json` 可以核对 `macro_calls.countsteps` 的 161 次调用、`dynamic_paths` 里的文件名和 `package_commands` 里的宏声明类型。
@@ -88,8 +88,8 @@ quilltrace tex-resolve examples/runtime-tex/deep.tex --include qtreading.cls --i
 先依据[书目导入与更新说明](BIBER.md)把远程书目固定为本地快照。请将导入回执中的每个 `sources[].file` 作为 `--include` 参数传给 `tex-resolve`。例如，在包含本仓库[动态书目样稿](examples/remote-biber/runtime.tex)和对应 `pins.json` 的新目录中，仅对核实过的书目允许联网。
 
 ~~~sh
-quilltrace biber-import runtime.tex --pins pins.json --output local.tex --allow-network
-quilltrace tex-resolve local.tex --include qt-bib-1cbc26ff5153cc33fbd0f5c38a077b55489073445451c7618c0e605a45d093bc.bib --allow-engine --word --output frozen
+lumathesis biber-import runtime.tex --pins pins.json --output local.tex --allow-network
+lumathesis tex-resolve local.tex --include qt-bib-1cbc26ff5153cc33fbd0f5c38a077b55489073445451c7618c0e605a45d093bc.bib --allow-engine --word --output frozen
 ~~~
 
 本地构建沿用稿件流程的 BCF 校验、独立 Biber 工作目录以及受控的本地文献库映射。需要缓存了 biblatex 的 Tectonic 和兼容的 Biber。更新书目、修改正文、改变版式或切换 TeX 环境后，应从仍然保留条件的主稿重新生成新的目录。已经冻结的副本不会自动重算原始分支。需要书目更新后自动生成新 PDF 和 Word 时，参阅[书目更新说明](BIBER.md)。对于无动态条件的普通稿件，手动运行时可加 `--allow-static`，此选项仍需显式授权引擎且执行四次一致性验证。

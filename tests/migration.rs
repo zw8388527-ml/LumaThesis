@@ -168,7 +168,7 @@ impl Fixture {
             .unwrap();
     }
     fn migrate(&self, extra: &[&str], success: bool) -> Value {
-        let out = Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+        let out = Command::new(env!("CARGO_BIN_EXE_lumathesis"))
             .arg("migrate")
             .arg("--source-root")
             .arg(&self.old)
@@ -190,10 +190,10 @@ impl Fixture {
         serde_json::from_slice(&out.stdout).unwrap()
     }
     fn target(&self) -> Connection {
-        Connection::open(self.new.join("quilltrace.sqlite3")).unwrap()
+        Connection::open(self.new.join("lumathesis.sqlite3")).unwrap()
     }
     fn invoke(&self, name: &str, arguments: &Value) -> std::process::Output {
-        Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+        Command::new(env!("CARGO_BIN_EXE_lumathesis"))
             .args(["host", "--profile-root"])
             .arg(&self.new)
             .args([name, "--arguments", &arguments.to_string()])
@@ -201,7 +201,7 @@ impl Fixture {
             .unwrap()
     }
     fn task(&self, id: &str) -> Value {
-        let out = self.invoke("quilltrace_get_task", &json!({"task_id":id}));
+        let out = self.invoke("lumathesis_get_task", &json!({"task_id":id}));
         assert!(
             out.status.success(),
             "{}",
@@ -251,7 +251,7 @@ fn wal_preview_apply_replay_and_conflict() {
     assert_eq!(task["migration"]["source"], "legacy_sqlite");
     assert_eq!(
         task["artifacts"][0]["producer_id"],
-        "quilltrace-public-import"
+        "lumathesis-public-import"
     );
     assert!(!task.to_string().contains(&historical("")));
     assert_eq!(task["task_version"], 9);
@@ -399,21 +399,21 @@ fn prior_profile_displays_current_metadata_and_preserves_source_fingerprint() {
     assert_eq!(current["migration"]["source"], "legacy_sqlite");
     assert_eq!(
         current["legacy_job"]["contract"],
-        "quilltrace.integration-job"
+        "lumathesis.integration-job"
     );
     assert_eq!(
         current["legacy_job"]["paper"]["required_artifacts"],
-        json!(["quilltrace_config.json", "paper.tex"])
+        json!(["lumathesis_config.json", "paper.tex"])
     );
     assert_eq!(current["legacy_job"]["manuscript"]["source_file"], old_file);
     assert_eq!(current["legacy_job_sha256"], t["legacy_job_sha256"]);
     assert_eq!(
         current["artifacts"][0]["producer_id"],
-        "quilltrace-public-import"
+        "lumathesis-public-import"
     );
     assert_eq!(
         current["local_grant"]["contract"],
-        "quilltrace5.local-delegation-grant"
+        "lumathesis5.local-delegation-grant"
     );
     assert_eq!(current["local_grant"]["revoked"], true);
     assert_eq!(
@@ -422,7 +422,7 @@ fn prior_profile_displays_current_metadata_and_preserves_source_fingerprint() {
     );
     assert_eq!(
         current["stage_answers"]["awaiting_research"]["payload"]["contract"],
-        "quilltrace5.runtime-research-bundle"
+        "lumathesis5.runtime-research-bundle"
     );
     assert_eq!(
         current["stage_answers"]["awaiting_research"]["payload"]["summary"],
@@ -456,8 +456,8 @@ fn earlier_command_digest_replays_only_the_original_request_and_surface() {
     .unwrap();
     let mut current_request = request.clone();
     current_request["payload"]["interaction"]["grant"]["contract"] =
-        json!("quilltrace5.local-delegation-grant");
-    let call = |req: &Value| f.invoke("quilltrace_save_configuration", &json!({"request":req}));
+        json!("lumathesis5.local-delegation-grant");
+    let call = |req: &Value| f.invoke("lumathesis_save_configuration", &json!({"request":req}));
     for req in [&request, &current_request] {
         let out = call(req);
         assert!(
@@ -493,7 +493,7 @@ fn selected_batches_take_target_snapshot_and_do_not_overwrite() {
     assert_eq!(both["imported"], 1);
     assert_eq!(both["unchanged"], 1);
     let before = Connection::open(
-        Path::new(both["backup"].as_str().unwrap()).join("quilltrace-before.sqlite3"),
+        Path::new(both["backup"].as_str().unwrap()).join("lumathesis-before.sqlite3"),
     )
     .unwrap();
     assert_eq!(
@@ -698,5 +698,188 @@ fn failed_second_insert_rolls_back_first_task_commands_and_bytes() {
                 .unwrap(),
             0
         );
+    }
+}
+
+fn v11(suffix: &str) -> String {
+    ["quill", "trace", suffix].concat()
+}
+
+#[test]
+fn previous_profile_preserves_tasks_old_receipts_and_pre_migration_backups() {
+    let f = Fixture::new();
+    f.seed("alpha");
+    f.seed("beta");
+    f.migrate(&["--apply", "--task-id", "alpha"], true);
+    let current = f.new.join("lumathesis.sqlite3");
+    let previous = f.new.join(v11(".sqlite3"));
+    let title = format!("{} research notes", v11(""));
+    let frozen = json!({"contract":v11("5.local-delegation-grant")});
+    let mut old = f.task("alpha");
+    old["title"] = json!(title);
+    old["base_inputs"] = frozen.clone();
+    old["artifacts"][0]["producer_id"] = json!(v11("-public-import"));
+    old["legacy_job"] = json!({
+        "contract":v11(".integration-job"),
+        "paper":{"required_artifacts":[v11("_config.json")]},
+        "manuscript":{"source_file":v11("_config.json")}
+    });
+    old["stage_answers"]["awaiting_research"] = json!({
+        "contract":v11("5.academic-stage-answer"),
+        "payload":{"contract":v11("5.runtime-research-bundle"),"summary":title}
+    });
+    let source = old.to_string();
+    let id = "save-v11";
+    let prior = json!({"task_id":"alpha","command_id":id,"expected_version":8,
+        "payload":{"interaction":{"grant":frozen}}});
+    let fingerprint =
+        digest(serde_json::to_vec(&(v11("_save_configuration"), false, &prior)).unwrap());
+    {
+        let db = f.target();
+        db.execute("UPDATE tasks SET data=?1", [&source]).unwrap();
+        db.execute(
+            "UPDATE commands SET digest=?1 WHERE id LIKE 'migration-%'",
+            [digest(&source)],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO commands(task,id,digest,version) VALUES ('alpha',?1,?2,9)",
+            params![id, fingerprint],
+        )
+        .unwrap();
+        let report =
+            json!({"review":{"contract":v11("5.web-agent-independent-review"),"summary":title}});
+        db.execute(
+            "INSERT INTO agent_jobs(id,task,state,created,heartbeat,job) VALUES ('old','alpha','completed','2026-01-01',0,?1)",
+            [report.to_string()]
+        ).unwrap();
+    }
+    fs::rename(&current, &previous).unwrap();
+    let read = f.task("alpha");
+    assert_eq!(read["title"], title);
+    assert_eq!(
+        read["artifacts"][0]["producer_id"],
+        "lumathesis-public-import"
+    );
+    assert_eq!(read["legacy_job"]["contract"], "lumathesis.integration-job");
+    assert_eq!(
+        read["legacy_job"]["paper"]["required_artifacts"][0],
+        "lumathesis_config.json"
+    );
+    assert_eq!(
+        read["legacy_job"]["manuscript"]["source_file"],
+        v11("_config.json")
+    );
+    assert_eq!(
+        read["stage_answers"]["awaiting_research"]["payload"]["summary"],
+        title
+    );
+    assert_eq!(
+        read["stage_answers"]["awaiting_research"]["payload"]["contract"],
+        "lumathesis5.runtime-research-bundle"
+    );
+    assert_eq!(read["base_inputs"], frozen);
+
+    let out = Command::new(env!("CARGO_BIN_EXE_lumathesis"))
+        .args(["agent", "--profile-root"])
+        .arg(&f.new)
+        .args(["history", "alpha"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let history: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        history["jobs"][0]["review"]["contract"],
+        "lumathesis5.web-agent-independent-review"
+    );
+    assert_eq!(history["jobs"][0]["review"]["summary"], title);
+
+    let call = |r: &Value| f.invoke("lumathesis_save_configuration", &json!({"request":r}));
+    let mut translated = prior.clone();
+    translated["payload"]["interaction"]["grant"]["contract"] =
+        json!("lumathesis5.local-delegation-grant");
+    for req in [&prior, &translated] {
+        let out = call(req);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(reply["replayed"], true);
+        assert_eq!(reply["committed_version"], 9);
+    }
+    translated["payload"]["workflow"] = json!("different");
+    assert!(String::from_utf8_lossy(&call(&translated).stderr).contains("idempotency_conflict"));
+
+    let preview = f.migrate(&[], true);
+    assert_eq!(preview["unchanged"], 1);
+    assert_eq!(preview["would_import"], 1);
+    let merged = f.migrate(&["--apply"], true);
+    assert_eq!(merged["imported"], 1);
+    let backup = Path::new(merged["backup"].as_str().unwrap()).join("lumathesis-before.sqlite3");
+    assert!(backup.is_file());
+    let db = Connection::open(backup).unwrap();
+    assert_eq!(
+        db.query_row("SELECT data FROM tasks WHERE id='alpha'", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        source
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM tasks", [], |r| r.get::<_, usize>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(f.task("beta")["title"], "论文");
+    assert!(previous.is_file());
+    assert!(!current.exists());
+}
+
+#[test]
+fn ambiguous_or_incomplete_profiles_do_not_shadow_prior_tasks() {
+    let f = Fixture::new();
+    f.seed("alpha");
+    f.migrate(&["--apply"], true);
+    let current = f.new.join("lumathesis.sqlite3");
+    let previous = f.new.join(v11(".sqlite3"));
+    fs::rename(&current, &previous).unwrap();
+    let before = digest(fs::read(&previous).unwrap());
+    fs::write(&current, []).unwrap();
+    let list = || f.invoke("lumathesis_list_tasks", &json!({}));
+    assert!(String::from_utf8_lossy(&list().stderr).contains("ambiguous profile"));
+    assert!(
+        f.migrate(&["--apply"], false)
+            .as_str()
+            .unwrap()
+            .contains("ambiguous profile")
+    );
+    assert_eq!(digest(fs::read(&previous).unwrap()), before);
+    assert_eq!(fs::metadata(&current).unwrap().len(), 0);
+    fs::remove_file(&current).unwrap();
+    assert!(list().status.success());
+    fs::remove_file(&previous).unwrap();
+    let wal = f.new.join(v11(".sqlite3-wal"));
+    fs::write(&wal, b"unrecovered").unwrap();
+    assert!(String::from_utf8_lossy(&list().stderr).contains("orphaned SQLite"));
+    assert_eq!(fs::read(&wal).unwrap(), b"unrecovered");
+    assert!(!current.exists());
+    fs::remove_file(wal).unwrap();
+    Connection::open(&previous)
+        .unwrap()
+        .execute("CREATE TABLE unrelated (i INTEGER)", [])
+        .unwrap();
+    assert!(String::from_utf8_lossy(&list().stderr).contains("unsupported database"));
+    assert!(!current.exists());
+    #[cfg(unix)]
+    {
+        fs::remove_file(&previous).unwrap();
+        std::os::unix::fs::symlink(f.new.join("absent"), &previous).unwrap();
+        assert!(!list().status.success());
+        assert!(!current.exists());
     }
 }

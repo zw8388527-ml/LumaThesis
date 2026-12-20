@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "QuillTrace independent assessment",
+  "title": "LumaThesis independent assessment",
   "description": "Review the supplied files and the evidence for each applicable venue requirement.",
   "type": "object",
   "properties": {
@@ -9,7 +9,7 @@
     "issue_id": {"type": "string", "minLength": 1},
     "revision": {"type": "integer", "minimum": 0},
     "summary": {"type": "string"},
-    "contract": {"type": "string", "const": "quilltrace5.web-agent-independent-review"},
+    "contract": {"type": "string", "const": "lumathesis5.web-agent-independent-review"},
     "schema_version": {"type": "string", "const": "1.0"},
     "external_action_authorized": {"type": "boolean", "const": false},
     "decision": {"enum": ["block", "pass"], "type": "string"},

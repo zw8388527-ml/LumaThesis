@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "QuillTrace research workflow response",
+  "title": "LumaThesis research workflow response",
   "description": "Answer one pending issue at the expected task revision. Preserve the source records, evidence and reviewer identities used for the decision.",
   "type": "object",
   "properties": {
-    "contract": {"const": "quilltrace5.academic-stage-answer"},
+    "contract": {"const": "lumathesis5.academic-stage-answer"},
     "schema_version": {"const": "1.0"},
     "task_id": {"type": "string", "minLength": 1},
     "issue_id": {"type": "string", "minLength": 1},
@@ -52,7 +52,7 @@
     "research": {
       "type": "object",
       "properties": {
-        "contract": {"const": "quilltrace5.runtime-research-bundle"},
+        "contract": {"const": "lumathesis5.runtime-research-bundle"},
         "schema_version": {"const": "1.0"},
         "target": {
           "type": "object",
@@ -128,7 +128,7 @@
     "contribution": {
       "type": "object",
       "properties": {
-        "contract": {"const": "quilltrace5.contribution-candidate-preparation"},
+        "contract": {"const": "lumathesis5.contribution-candidate-preparation"},
         "schema_version": {"const": "1.0"},
         "authority_bindings": {
           "type": "object",
@@ -150,7 +150,7 @@
     "claim_graph": {
       "type": "object",
       "properties": {
-        "contract": {"const": "quilltrace5.claim-evidence-argument-graph"},
+        "contract": {"const": "lumathesis5.claim-evidence-argument-graph"},
         "schema_version": {"const": "1.0"},
         "contribution_decision": {
           "type": "object",
@@ -285,7 +285,7 @@
         "re_review": {
           "type": "object",
           "properties": {
-            "contract": {"const": "quilltrace5.publication-re-review"},
+            "contract": {"const": "lumathesis5.publication-re-review"},
             "contract_version": {"const": "1.0"},
             "status": {"enum": ["PASS", "REVISION_REQUIRED"]},
             "final_decision": {"enum": ["pass", "revise"]},
@@ -558,7 +558,7 @@
     "changeset": {
       "type": "object",
       "properties": {
-        "contract": {"const": "quilltrace5.revision-diff"},
+        "contract": {"const": "lumathesis5.revision-diff"},
         "contract_version": {"const": "1.0"},
         "from_revision_id": {"type": "string", "minLength": 1},
         "from_head_sha256": {"$ref": "#/$defs/hash"},

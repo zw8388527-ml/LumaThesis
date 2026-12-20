@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path, process::Command};
 
-const EXE: &str = env!("CARGO_BIN_EXE_quilltrace");
+const EXE: &str = env!("CARGO_BIN_EXE_lumathesis");
 const SAMPLE: &str = include_str!("../examples/venues/paired.tex");
 const BAD: &str = include_str!("../examples/venues/violations.md");
 const ONE: &str = "plos-one";

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QuillTrace · 论文工作台</title>
+<title>LumaThesis · 论文工作台</title>
 <style nonce="__NONCE__">
 :root{color-scheme:light;--ink:#143531;--quiet:#58706d;--paper:#fff;--line:#dbe4df;--accent:#006b59;--soft:#e2f4ed;--warn:#994215;--rust:#ae5338}
 *{box-sizing:border-box}
@@ -110,7 +110,7 @@ aside .hint{display:none}
 </style>
 <header>
   <svg viewBox="0 0 36 36" width="33" height="33" fill="none" aria-hidden="true"><path d="M5 29 12 9 33 3 26 24 7 31Z" stroke="#a1e9c4" stroke-width="2"/><path d="M33 3 17 19M0 34l17-15" stroke="#a1e9c4" stroke-width="2"/><circle cx="17" cy="19" r="4" fill="#fff"/></svg>
-  <span class="brand">QuillTrace</span><span class="minor">论文工作台</span>
+  <span class="brand">LumaThesis</span><span class="minor">论文工作台</span>
   <span id="connection" class="off" role="status">连接中</span>
 </header>
 <div class="wrap">
@@ -123,7 +123,7 @@ aside .hint{display:none}
   <main>
     <div id="notice" class="row note" role="status" hidden><span id="message"></span><button id="retry" class="small" hidden>原样重试</button><button id="dismiss" class="small">关闭</button></div>
     <section class="panel" id="intro" hidden>
-      <div class="label">QUILLTRACE · LOCAL</div>
+      <div class="label">LUMATHESIS · LOCAL</div>
       <h1>从这篇论文开始</h1>
       <p>新建任务后，你可以在这里设置写作目标，核对研究动机、比较图件并下载交付物。已有任务请选择左侧记录，或确认宿主与工作台使用同一配置目录。</p>
       <button class="primary" id="start">新建论文任务</button>
@@ -263,9 +263,9 @@ const $=id=>document.getElementById(id);
 const E=encodeURIComponent;
 const c=$('config'), g=$('grant'), fb=$('feedback'), create=$('new-task');
 const entry=new URL(location.href);
-const token=entry.hash.slice(1)||sessionStorage.getItem('quilltrace.key');
+const token=entry.hash.slice(1)||sessionStorage.getItem('lumathesis.key');
 if(entry.hash) {
-  sessionStorage.setItem('quilltrace.key', token);
+  sessionStorage.setItem('lumathesis.key', token);
   history.replaceState(null,'',entry.pathname+entry.search);
 }
 let id=entry.searchParams.get('task_id')||'';
@@ -530,7 +530,7 @@ function showAgent(a){
   if(agentJob!==a.job_id)$('agent-answer').value='';
   agentJob=a.job_id;
   $('agent-state').textContent=agentStates[a.status]||a.status;
-  $('agent-info').textContent=!a.configured?'请先在本机使用 quilltrace agent configure 指定可信程序。':
+  $('agent-info').textContent=!a.configured?'请先在本机使用 lumathesis agent configure 指定可信程序。':
     active?(a.activity==='reviewing'?'正在独立复核':'正在处理任务')+' · '+(a.elapsed_seconds||0)+' 秒':
     pending?'请到「待确认」处理选择后继续。':a.stale?'任务内容已更新，以下是上次运行结果。':
     task.configuration_origin!=='web_user'?'请先保存写作设置。':'仅处理当前任务。遇到待确认事项将暂停。';
@@ -599,7 +599,7 @@ function render(t,first){
   $('workspace').hidden=false; $('intro').hidden=true;
   $('title').textContent=t.title; $('description').textContent=t.description||'';
   $('id').textContent=t.task_id; $('ver').textContent='v'+t.task_version+' · '+(state[t.status]||t.status);
-  $('phase').textContent='QUILLTRACE / '+(stage[t.stage]||t.stage);
+  $('phase').textContent='LUMATHESIS / '+(stage[t.stage]||t.stage);
   const count=t.decisions.filter(d=>d.status==='pending').length;
   $('metrics').replaceChildren();
   for(const [text,num,section] of [['项待确认',count,'choices'],['个成果',t.artifacts.length,'files'],['项待处理',t.findings.filter(f=>f.status==='open').length,'review']]){
@@ -743,7 +743,7 @@ create.onsubmit=e=>{
 };
 $('copy').onclick=async()=>{
   try {
-    await navigator.clipboard.writeText('请继续同一 QuillTrace 任务 '+id+'。先读取最新快照，核对已保存的用户选择、材料及反馈。工作目录为 '+task.workspace_root);
+    await navigator.clipboard.writeText('请继续同一 LumaThesis 任务 '+id+'。先读取最新快照，核对已保存的用户选择、材料及反馈。工作目录为 '+task.workspace_root);
     notice('已复制任务编号与工作目录，可粘贴回原宿主对话。');
   }catch{notice('复制失败，请直接复制标题下的任务编号。',true);}
 };

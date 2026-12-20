@@ -19,19 +19,19 @@ jobs:
       - run: cargo build --release --locked
       - name: Exercise the Windows plugin, Web and MCP
         shell: pwsh
-        run: ./scripts/windows-smoke.ps1 -Exe ./target/release/quilltrace.exe
+        run: ./scripts/windows-smoke.ps1 -Exe ./target/release/lumathesis.exe
       - name: Assemble the verified plugin
         shell: pwsh
         run: |
-          ./target/release/quilltrace.exe plugin pack --exe ./target/release/quilltrace.exe --output QuillTrace-windows-x64.zip
+          ./target/release/lumathesis.exe plugin pack --exe ./target/release/lumathesis.exe --output LumaThesis-windows-x64.zip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $digest = (Get-FileHash QuillTrace-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-          "$digest  QuillTrace-windows-x64.zip" | Set-Content -Encoding ascii checksums.sha256
+          $digest = (Get-FileHash LumaThesis-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+          "$digest  LumaThesis-windows-x64.zip" | Set-Content -Encoding ascii checksums.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: QuillTrace-windows-x64
+          name: LumaThesis-windows-x64
           path: |
-            QuillTrace-windows-x64.zip
+            LumaThesis-windows-x64.zip
             checksums.sha256
           if-no-files-found: error
           compression-level: 0

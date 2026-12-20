@@ -4,11 +4,11 @@
   "name": "IEEEtran layout example",
   "version": "1.8b",
   "source_url": "https://ctan.org/pkg/ieeetran",
-  "source_locator": "Document class release and package documentation. Example settings chosen by QuillTrace.",
+  "source_locator": "Document class release and package documentation. Example settings chosen by LumaThesis.",
   "checked_at": "2026-12-17",
   "template": {
     "path": "ieee.in",
-    "sha256": "ae2c8b87333f60a73ca9629ea8aadcff93f934135129634b3ba91446cbe341a1"
+    "sha256": "ec03702e96c6e9fca58c45928afa5f42c3d5b91e8e4e30ecf5b9fa772d545506"
   },
   "rules": {
     "document_class": "IEEEtran",

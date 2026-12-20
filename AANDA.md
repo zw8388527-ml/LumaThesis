@@ -1,6 +1,6 @@
 # 用 Astronomy & Astrophysics 9.4 模板编译与核验
 
-`quilltrace aanda-build` 接受本地可信的 A&A TeX 稿件，使用独立提供的模板生成 PDF、冻结稿和 `runtime.json`。命令还会从 PDF 读回作者区、摘要和参考文献的位置。请在提交前继续做[期刊规则预检](VENUES.md)和人工版面复核。
+`lumathesis aanda-build` 接受本地可信的 A&A TeX 稿件，使用独立提供的模板生成 PDF、冻结稿和 `runtime.json`。命令还会从 PDF 读回作者区、摘要和参考文献的位置。请在提交前继续做[期刊规则预检](VENUES.md)和人工版面复核。
 
 ## 准备模板
 
@@ -22,9 +22,9 @@
 从仓库根目录执行。两个输出目录都必须尚未创建。
 
 ~~~sh
-quilltrace aanda-build examples/venues/astronomy.tex --template-dir aa94 --allow-engine --output regular
-quilltrace aanda-build examples/venues/astronomy-longauth.tex --template-dir aa94 --allow-engine --output collaboration
-quilltrace publication-cycle rules-check examples/venues/aanda.json examples/venues/astronomy-longauth.tex --rendered-pdf collaboration/astronomy-longauth.pdf --json
+lumathesis aanda-build examples/venues/astronomy.tex --template-dir aa94 --allow-engine --output regular
+lumathesis aanda-build examples/venues/astronomy-longauth.tex --template-dir aa94 --allow-engine --output collaboration
+lumathesis publication-cycle rules-check examples/venues/aanda.json examples/venues/astronomy-longauth.tex --rendered-pdf collaboration/astronomy-longauth.pdf --json
 ~~~
 
 - [常规稿](examples/venues/astronomy.tex)使用五段摘要、通讯作者脚注和两个示例单位。
@@ -50,7 +50,7 @@ quilltrace publication-cycle rules-check examples/venues/aanda.json examples/ven
 
 ## 复测
 
-设置 `QUILLTRACE_AANDA_DIR` 为模板所在目录的绝对路径，在准备好上述工具和缓存后运行。外部测试包括普通版、`onecolumn`、`referee`、`letter`、两种 `longauth` 布局，以及缺失完整名单和宏包被改动的反例。
+设置 `LUMATHESIS_AANDA_DIR` 为模板所在目录的绝对路径，在准备好上述工具和缓存后运行。外部测试包括普通版、`onecolumn`、`referee`、`letter`、两种 `longauth` 布局，以及缺失完整名单和宏包被改动的反例。
 
 ~~~sh
 cargo test --locked --test aanda_template -- --include-ignored

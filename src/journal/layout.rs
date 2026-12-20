@@ -126,7 +126,7 @@ impl Adapter {
         }
         let mut seen = BTreeSet::new();
         let visible = tex_syntax::visible(&template)?;
-        for cap in Regex::new(r"\{\{qt:([a-z_]+)\}\}")?.captures_iter(&visible) {
+        for cap in Regex::new(r"\{\{(?:lt|qt):([a-z_]+)\}\}")?.captures_iter(&visible) {
             ensure!(
                 slots.contains(&&cap[1]) && seen.insert(cap[1].to_owned()),
                 "duplicate or unknown template slot: {}",
@@ -134,7 +134,9 @@ impl Adapter {
             );
         }
         ensure!(
-            seen.len() == slots.len() && template.matches("{{qt:").count() == slots.len(),
+            seen.len() == slots.len()
+                && (template.matches("{{qt:").count() + template.matches("{{lt:").count())
+                    == slots.len(),
             "missing template slot, expected {slots:?}"
         );
         let mut assets = BTreeMap::new();
@@ -278,13 +280,16 @@ fn render(adapter: &Adapter, source: &str) -> Result<String> {
     };
     let joined = keywords.join(&delimiter);
     parts.insert("keywords", joined);
-    let slots = Regex::new(r"\{\{qt:([a-z_]+)\}\}")?;
+    let slots = Regex::new(r"\{\{(?:lt|qt):([a-z_]+)\}\}")?;
     let result = slots
         .replace_all(&adapter.template, |caps: &regex::Captures<'_>| {
             parts[&caps[1]].clone()
         })
         .into_owned();
-    ensure!(!result.contains("{{qt:"), "unresolved template slot");
+    ensure!(
+        !result.contains("{{qt:") && !result.contains("{{lt:"),
+        "unresolved template slot"
+    );
     Ok(result)
 }
 

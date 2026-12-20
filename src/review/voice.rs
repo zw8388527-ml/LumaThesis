@@ -650,10 +650,10 @@ impl Voice {
         for err in errors {
             issue(&mut hard, "invalid_receipt", &err);
         }
-        let contract = "quilltrace.author-voice-restoration";
+        let contract = "lumathesis.author-voice-restoration";
         for (data, name) in [
             (&request, contract),
-            (&profile, "quilltrace.author-voice-profile"),
+            (&profile, "lumathesis.author-voice-profile"),
         ] {
             if !crate::compat::marker(&data["contract"], name) || data["schema_version"] != "1.0" {
                 issue(

@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "QuillTrace candidate file",
+  "title": "LumaThesis candidate file",
   "description": "Register one image for a specific revision of a drawing plan. The host checks the file size and digest before importing it.",
   "type": "object",
   "properties": {
-    "contract": {"const": "quilltrace5.figure-candidate-registration"},
+    "contract": {"const": "lumathesis5.figure-candidate-registration"},
     "schema_version": {"const": "1.0"},
     "figure_id": {"$ref": "#/$defs/key"},
     "candidate_id": {"$ref": "#/$defs/key"},

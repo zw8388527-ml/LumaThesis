@@ -1,14 +1,14 @@
 # 自动研究调度
 
-QuillTrace 在本机按论文任务调度研究作业。配置、启动和答复都是显式操作。每次启动最多处理 1 到 10 个阶段，默认 1 个。遇到选择、需要补充材料、复核未通过或任务版本变化时停止。进入交付阶段只会生成本机文件。
+LumaThesis 在本机按论文任务调度研究作业。配置、启动和答复都是显式操作。每次启动最多处理 1 到 10 个阶段，默认 1 个。遇到选择、需要补充材料、复核未通过或任务版本变化时停止。进入交付阶段只会生成本机文件。
 
 ## 使用 Codex
 
 先在相同账户下完成 Codex CLI 的安装和登录。使用支持 `exec --ephemeral --ignore-user-config --output-schema` 的原生程序。以下示例使用 PowerShell，路径请换成实际的 `codex.exe`，不要指向 npm 的 cmd 启动脚本。
 
 ```powershell
-$qt = ".\quilltrace.exe"
-$profileRoot = "$env:LOCALAPPDATA\QuillTrace\Profile"
+$qt = ".\lumathesis.exe"
+$profileRoot = "$env:LOCALAPPDATA\LumaThesis\Profile"
 & $qt agent --profile-root $profileRoot configure --program "C:\Tools\codex.exe" --codex --max-stages 3 --timeout-seconds 1800
 & $qt web --profile-root $profileRoot --open
 ```
@@ -22,12 +22,12 @@ $profileRoot = "$env:LOCALAPPDATA\QuillTrace\Profile"
 下例与工作台使用相同的任务和作业。请将 `demo` 替换为已在工作台保存设置的任务编号。
 
 ```sh
-quilltrace agent --profile-root ./profile start demo
-quilltrace agent --profile-root ./profile status demo
-quilltrace agent --profile-root ./profile reply demo --message "只采用已核实的试点样本" --wait
-quilltrace agent --profile-root ./profile history demo
-quilltrace agent --profile-root ./profile cancel demo
-quilltrace agent --profile-root ./profile disable
+lumathesis agent --profile-root ./profile start demo
+lumathesis agent --profile-root ./profile status demo
+lumathesis agent --profile-root ./profile reply demo --message "只采用已核实的试点样本" --wait
+lumathesis agent --profile-root ./profile history demo
+lumathesis agent --profile-root ./profile cancel demo
+lumathesis agent --profile-root ./profile disable
 ```
 
 作业状态写入 SQLite。同一任务只允许一个活动作业，重复启动返回已有作业。取消只在排队和生成或复核期间有效，已经进入事务的提交继续完成。关闭网页不会取消独立进程。失去心跳超过三分钟的作业在下次查询或启动时标为 `interrupted`。请先检查任务最新版本和已提交阶段，再手动启动。取消或失败后，工作目录内可能留有未登记的草稿。
@@ -35,10 +35,10 @@ quilltrace agent --profile-root ./profile disable
 ## 本地适配器
 
 ```sh
-quilltrace agent --profile-root ./profile configure --program /opt/research/producer --reviewer /opt/research/reviewer --max-stages 3
+lumathesis agent --profile-root ./profile configure --program /opt/research/producer --reviewer /opt/research/reviewer --max-stages 3
 ```
 
-仅使用可信的可执行文件。自定义程序在当前用户权限下运行，QuillTrace 不为它提供操作系统沙箱。只传递少量启动环境变量。程序须自行遵守只读材料、隐私、网络和预算约束。程序路径由本机配置固定，服务不接受任务中提供的任意命令。复核器的程序摘要必须与生成器不同。两者的工作目录均为本任务的 `workspace_root`。
+仅使用可信的可执行文件。自定义程序在当前用户权限下运行，LumaThesis 不为它提供操作系统沙箱。只传递少量启动环境变量。程序须自行遵守只读材料、隐私、网络和预算约束。程序路径由本机配置固定，服务不接受任务中提供的任意命令。复核器的程序摘要必须与生成器不同。两者的工作目录均为本任务的 `workspace_root`。
 
 每个进程通过标准输入接收一份 UTF-8 JSON。输入包含任务、版本、阶段、问题编号、配置、材料清单、既往答复、`role`、`expected_payload` 和 `result_schema`。标准输出只写一份最多 8 MiB 的 JSON，成功返回 0。参见 [Rust 集成测试程序](tests/agent.rs)。
 

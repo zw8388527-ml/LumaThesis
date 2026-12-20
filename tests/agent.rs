@@ -42,7 +42,7 @@ fn research() -> Value {
         "counterevidence":"The preceding calibration attempt failed."
     });
     json!({
-        "contract":"quilltrace5.runtime-research-bundle","schema_version":"1.0",
+        "contract":"lumathesis5.runtime-research-bundle","schema_version":"1.0",
         "as_of_date":"2026-01-01","network_status":"offline","external_action_authorized":false,
         "direction":{"statement":"Pilot data","questions":["Which observations?"],"boundaries":["Pilot only"]},
         "target":{"status":"unknown"},
@@ -63,7 +63,7 @@ fn contribution(ctx: &Value) -> Value {
     assert_eq!(prior["challenger"]["status"], "pass");
     assert!(ctx["user_message"].is_null() && ctx["prior_question"].is_null());
     json!({
-        "contract":"quilltrace5.contribution-candidate-preparation","schema_version":"1.0",
+        "contract":"lumathesis5.contribution-candidate-preparation","schema_version":"1.0",
         "authority_bindings":{"direction_authority":sha(prior["direction"].to_string()),
             "target_authority":sha(prior["target"].to_string()),
             "materials.source-ledger":ctx["material_snapshot_sha256"]},
@@ -110,14 +110,14 @@ fn graph(ctx: &Value) -> Value {
         "complete" => {}
         mode => panic!("unexpected graph fixture {mode}"),
     }
-    json!({"contract":"quilltrace5.claim-evidence-argument-graph","schema_version":"1.0",
+    json!({"contract":"lumathesis5.claim-evidence-argument-graph","schema_version":"1.0",
         "nodes":nodes,"edges":edges,"external_action_authorized":false})
 }
 
 fn producer(ctx: &Value) -> Value {
     assert_eq!(ctx["role"], "producer");
     let mut result = json!({
-        "contract":"quilltrace5.web-agent-result","schema_version":"1.0",
+        "contract":"lumathesis5.web-agent-result","schema_version":"1.0",
         "task_id":ctx["task_id"],"revision":ctx["revision"],"issue_id":ctx["issue_id"],"stage":ctx["stage"],
         "status":"submit_stage","summary":"Prepared","question":null,"stage_payload_json":null,
         "external_action_authorized":false
@@ -196,7 +196,7 @@ fn reviewer(ctx: &Value) -> Value {
     assert!(p.get("challenger").is_none());
     let block = ctx["task_id"] == "denied";
     json!({
-        "contract":"quilltrace5.web-agent-independent-review","schema_version":"1.0",
+        "contract":"lumathesis5.web-agent-independent-review","schema_version":"1.0",
         "task_id":ctx["task_id"],"revision":ctx["revision"],"issue_id":ctx["issue_id"],"stage":ctx["stage"],
         "decision":if block {"block"} else {"pass"},"summary":"Checked pilot evidence",
         "objections":if block {vec!["Insufficient observations"]} else {vec![]},
@@ -231,7 +231,7 @@ fn build_reviewer(dir: &Path) -> PathBuf {
     exe
 }
 
-const BIN: &str = env!("CARGO_BIN_EXE_quilltrace");
+const BIN: &str = env!("CARGO_BIN_EXE_lumathesis");
 struct Board {
     child: Child,
     profile: TempDir,
@@ -250,7 +250,7 @@ impl Board {
     fn launch() -> Self {
         let profile = tempfile::tempdir().unwrap();
         let mut child = Command::new(BIN)
-            .env("QUILLTRACE_TEST_SECRET", "must stay in Web")
+            .env("LUMATHESIS_TEST_SECRET", "must stay in Web")
             .args(["web", "--profile-root"])
             .arg(profile.path())
             .stdout(Stdio::piped())
@@ -317,7 +317,7 @@ impl Board {
 
     fn command(&self) -> Command {
         let mut cmd = Command::new(BIN);
-        cmd.env("QUILLTRACE_TEST_SECRET", "must stay in CLI")
+        cmd.env("LUMATHESIS_TEST_SECRET", "must stay in CLI")
             .args(["agent", "--profile-root"])
             .arg(self.profile.path());
         cmd
@@ -561,10 +561,10 @@ fn cancel_and_timeout(board: &Board, reviewer: &Path) {
 }
 
 fn main() {
-    if env::var_os("QUILLTRACE_ADAPTER").is_some() {
-        assert!(env::var_os("QUILLTRACE_TEST_SECRET").is_none());
+    if env::var_os("LUMATHESIS_ADAPTER").is_some() {
+        assert!(env::var_os("LUMATHESIS_TEST_SECRET").is_none());
         let ctx: Value = serde_json::from_reader(io::stdin().lock()).unwrap();
-        assert_eq!(ctx["contract"], "quilltrace.agent-context");
+        assert_eq!(ctx["contract"], "lumathesis.agent-context");
         assert_eq!(ctx["external_action_authorized"], false);
         let output = if env::var_os("IS_REVIEWER").is_some() {
             reviewer(&ctx)

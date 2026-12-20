@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "QuillTrace approved artwork submission",
+  "title": "LumaThesis approved artwork submission",
   "type": "object",
   "properties": {
-    "contract": {"const": "quilltrace5.figure-final-mapping-registration"},
+    "contract": {"const": "lumathesis5.figure-final-mapping-registration"},
     "schema_version": {"const": "1.0"},
     "mapping": {
       "type": "object",

@@ -93,7 +93,7 @@ pub(super) fn tools() -> Vec<Value> {
             props[key]=json!({"type":"object"});
             required.push(key);
         }
-        json!({"name":format!("quilltrace5_{op}"),"description":desc,
+        json!({"name":format!("lumathesis5_{op}"),"description":desc,
             "inputSchema":{"type":"object","additionalProperties":false,"properties":props,"required":required},
             "annotations":{"readOnlyHint":read,"destructiveHint":matches!(op,"save_manuscript_revision"|"restore_manuscript_revision"),"openWorldHint":false}})
     }).collect()
@@ -413,11 +413,19 @@ impl Job {
             t["job_id"] == self.job["job_id"] && t["stage"].is_string(),
             "integration_state.json does not match the job"
         );
-        ensure!(
-            t.get("quilltrace_job_hash")
-                .is_none_or(|v| v == &self.digest),
-            "job changed since last mutation"
-        );
+        let previous_hash = format!("{}_job_hash", crate::compat::V11);
+        for key in ["lumathesis_job_hash", previous_hash.as_str()] {
+            ensure!(
+                t.get(key).is_none_or(|v| v == &self.digest),
+                "job changed since last mutation"
+            );
+        }
+        // Verify both bindings before normalizing. This is an in-memory view;
+        // status calls never rewrite existing source or state files.
+        if let Some(old) = t.as_object_mut().and_then(|m| m.remove(&previous_hash)) {
+            t["lumathesis_job_hash"] = old;
+        }
+        super::migration::normalize_protocol(&mut t);
         for k in ["signals", "events", "issues"] {
             if t.get(k).is_none() {
                 t[k] = json!([]);
@@ -427,9 +435,9 @@ impl Job {
         for event in t["events"].as_array_mut().unwrap() {
             for key in ["type", "event_type"] {
                 for kind in [
-                    "quilltrace.configuration.saved",
-                    "quilltrace.final_audit_confirmed",
-                    "quilltrace5.needs_user_input",
+                    "lumathesis.configuration.saved",
+                    "lumathesis.final_audit_confirmed",
+                    "lumathesis5.needs_user_input",
                 ] {
                     if crate::compat::marker(&event[key], kind) {
                         event[key] = json!(kind);
@@ -468,7 +476,7 @@ impl Job {
                 .context("invalid version")?
         );
         t["updated_at"] = json!(stamp());
-        t["quilltrace_job_hash"] = json!(self.digest);
+        t["lumathesis_job_hash"] = json!(self.digest);
         self.save(&self.state_path, t)
     }
     fn web_task(&self, s: &Service) -> Result<Value> {
@@ -476,7 +484,7 @@ impl Job {
             "legacy-{}",
             &hash(format!("{}:{}", self.path.display(), self.digest))[..24]
         );
-        s.call("quilltrace_open_task",json!({"request":{"task_id":name,"command_id":"legacy-initial","expected_version":0,
+        s.call("lumathesis_open_task",json!({"request":{"task_id":name,"command_id":"legacy-initial","expected_version":0,
             "payload":{"mode":"open","title":format!("旧版任务 · {}",field(&self.job,"job_id")?),
             "description":"此任务收集旧版文件操作的确认。核对请求内容与文件后选择，返回宿主原样重试该操作。"}}}),false)
     }
@@ -526,7 +534,7 @@ impl Job {
             }
         } else {
             let version = &task["task_version"];
-            s.call("quilltrace_request_decision",json!({"request":{"task_id":task_id,"command_id":id,"expected_version":version,
+            s.call("lumathesis_request_decision",json!({"request":{"task_id":task_id,"command_id":id,"expected_version":version,
                 "payload":{"decision_id":id,"decision_type":"author_fact","task_version":version,"prompt":message,"allowed_decisions":options,
                 "scope_refs":[task_id],"requested_by_command_id":id,"expires_at":null}}}),false)?;
         }

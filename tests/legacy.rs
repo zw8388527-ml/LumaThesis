@@ -5,7 +5,7 @@ use std::{fs, io::Write, path::Path, process::Command};
 use tempfile::tempdir;
 
 fn run(root: &Path, cmd: &str, args: &[&str], code: i32) -> Value {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_quilltrace"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lumathesis"));
     command.current_dir(root).arg(cmd).args(args);
     if cmd != "supplement-evidence-index" {
         command.arg("--json");
@@ -93,7 +93,7 @@ fn supplement_separates_local_evidence_from_inventory() {
     let pass = check(&v, 0);
     for name in ["index.json", "evidence.txt"] {
         let before = fs::read(d.join(name)).unwrap();
-        let result = Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+        let result = Command::new(env!("CARGO_BIN_EXE_lumathesis"))
             .current_dir(d)
             .args([
                 "supplement-evidence-index",
@@ -190,7 +190,7 @@ fn grouped_citations_language_and_strict_depth() {
     ] {
         put(d, file, "present");
     }
-    put(d, "quilltrace_config.json", r#"{"workflow":"build_new"}"#);
+    put(d, "lumathesis_config.json", r#"{"workflow":"build_new"}"#);
     put(
         d,
         "final_paper/main.tex",
@@ -200,7 +200,7 @@ fn grouped_citations_language_and_strict_depth() {
     assert_eq!(run(d, "integrity-audit", &["."], 0)["blocked"], false);
     put(
         d,
-        "quilltrace_config.json",
+        "lumathesis_config.json",
         r#"{"workflow":"build_new","review_policy":"strict"}"#,
     );
     put(
@@ -225,7 +225,7 @@ fn chinese_translation_coverage_density_structure_and_manifest() {
     let d = t.path();
     put(
         d,
-        "quilltrace_config.json",
+        "lumathesis_config.json",
         r#"{"word_output":false,"translation_package":"zh"}"#,
     );
     let registry: Value = serde_json::from_str(include_str!("../src/artifacts.json")).unwrap();
@@ -307,7 +307,7 @@ fn dispatch_writes_a_plan_and_checks_independence() {
     let d = t.path();
     put(
         d,
-        "quilltrace_config.json",
+        "lumathesis_config.json",
         r#"{"review_policy":"strict","reviewer_persona":{"methods":"Test assumptions."}}"#,
     );
     put(

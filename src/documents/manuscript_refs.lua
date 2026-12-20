@@ -1,14 +1,14 @@
--- QuillTrace manuscript links for Pandoc 3. The first pass converts only
+-- LumaThesis manuscript links for Pandoc 3. The first pass converts only
 -- diagram and table citations. This keeps citeproc from resolving them as
 -- publications. Each output writer then indexes the localized document.
 local types = {
   Figure = {key = "fig", meta = "figure-title", macro = "figurename"},
   Table  = {key = "tbl", meta = "table-title",  macro = "tablename"}
 }
-local marker = "quilltrace-xref"
+local marker = "lumathesis-xref"
 
 local function check(ok, message)
-  if not ok then error("QuillTrace cross-reference: " .. message, 0) end
+  if not ok then error("LumaThesis cross-reference: " .. message, 0) end
   return ok
 end
 
@@ -47,7 +47,7 @@ local function index(doc, names)
     serial = serial + 1
     local row = {
       title = names[name], kind = name, label = explicit,
-      bookmark = ("qt_%s_%08d"):format(prefix, serial), slot = 2000000 + serial
+      bookmark = ("lt_%s_%08d"):format(prefix, serial), slot = 2000000 + serial
     }
     if not skip then
       row.number = nextNumber[name]

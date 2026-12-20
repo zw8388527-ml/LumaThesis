@@ -12,7 +12,7 @@ use std::{
 };
 use walkdir::WalkDir;
 
-const CONTRACT: &str = "quilltrace.execution-receipt";
+const CONTRACT: &str = "lumathesis.execution-receipt";
 const SCHEMA: &str = "1.0";
 
 #[derive(clap::Args)]

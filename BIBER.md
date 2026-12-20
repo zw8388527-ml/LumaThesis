@@ -1,14 +1,28 @@
 # 为 Biber 导入并自动更新远程文献库
 
-`quilltrace biber-import` 将指定 TeX 文件中的远程 `\addbibresource` 改写到新的同目录 TeX 文件。导入前请审核 URL 和文献内容，从可信渠道取得原始文件的 SHA-256。缺少摘要、内容变动或地址未获批准时会停止。普通的稿件读取、修改、撤回和编译不会触发下载。
+`lumathesis biber-import` 将指定 TeX 文件中的远程 `\addbibresource` 改写到新的同目录 TeX 文件。导入前请审核 URL 和文献内容，从可信渠道取得原始文件的 SHA-256。缺少摘要、内容变动或地址未获批准时会停止。普通的稿件读取、修改、撤回和编译不会触发下载。
+
+## 从 0.11 升级
+
+保留原稿、`pins.json`、本地稿、导入及历史回执和所有书目快照。先停止原来的监听并用原程序取消[自启登记](STARTUP.md)，再到原项目目录执行一次离线核验。
+
+```sh
+lumathesis biber-refresh remote.tex --pins pins.json --output local.tex
+```
+
+核验成功后会返回 `verified`。无需重写旧版回执或修改快照名称，仍可按旧版输出摘要恢复历史稿。升级后生成的版本回执采用新标识。生成文档的缓存键包含程序版本，首次授权新版重建时会生成独立的一套 PDF 和 Word，旧文件保留。相同输入的后续检查会核验并复用新版文档。
+
+旧状态文件可直接查询，`legacy_worker: true` 表示记录来自旧版，是否仍在运行请看 `running`。新程序可请求旧监听进程协作停止，不会沿用其联网、编译或启动授权。
+
+如果原来的书目地址因仓库更名而发生重定向，仍可使用本地快照。需要联网更新时，请核实新地址和文献摘要，在原稿和授权清单的副本中同步修改地址，再换一个输出文件名重新导入。已有回执仍绑定原来的地址。
 
 ## 复现实例
 
 将 [示例目录](examples/remote-biber/) 的 `remote.tex` 和 `pins.json` 复制到同一空目录。样稿含有条件分支，引用键 `fixture` 指向一条**虚构的测试文献**。在该目录运行以下命令。
 
 ```sh
-quilltrace biber-import remote.tex --pins pins.json --output local.tex --allow-network
-quilltrace biber-import remote.tex --pins pins.json --output local.tex
+lumathesis biber-import remote.tex --pins pins.json --output local.tex --allow-network
+lumathesis biber-import remote.tex --pins pins.json --output local.tex
 ```
 
 首次运行会通过系统 curl 访问指定的 HTTPS 地址。第二次运行仅使用已有文件，重新检查摘要及输出。若已有可信的原始文献库，也可将它按下表中的命名规则复制到此目录，跳过首次联网操作。
@@ -42,9 +56,9 @@ quilltrace biber-import remote.tex --pins pins.json --output local.tex
 先用 `biber-import` 生成基线，保留原始 TeX、导入回执、快照和授权清单。管理刷新期间请保持 `local.tex` 由程序生成。可复制一份另行编辑。以下命令可分别执行。
 
 ~~~sh
-quilltrace biber-refresh remote.tex --pins pins.json --output local.tex
-quilltrace biber-refresh remote.tex --pins pins.json --output local.tex --allow-network
-quilltrace biber-refresh remote.tex --pins pins.json --output local.tex --allow-network --follow-updates
+lumathesis biber-refresh remote.tex --pins pins.json --output local.tex
+lumathesis biber-refresh remote.tex --pins pins.json --output local.tex --allow-network
+lumathesis biber-refresh remote.tex --pins pins.json --output local.tex --allow-network --follow-updates
 ~~~
 
 | 方式 | 行为 |
@@ -58,7 +72,7 @@ quilltrace biber-refresh remote.tex --pins pins.json --output local.tex --allow-
 ### 在前台定时监听
 
 ~~~sh
-quilltrace biber-refresh remote.tex --pins pins.json --output local.tex --allow-network --follow-updates --watch-seconds 3600 --cycles 24
+lumathesis biber-refresh remote.tex --pins pins.json --output local.tex --allow-network --follow-updates --watch-seconds 3600 --cycles 24
 ~~~
 
 启动后立即检查。随后每次完成后等待指定时间（30 到 604800 秒）。`--cycles` 是包含首次的正整数，省略则持续到按 Ctrl+C 或进程终止。去掉 `--follow-updates` 可以定时检测摘要偏离并阻止替换。程序不安装系统服务，也不在稿件加载时触发联网。
@@ -70,9 +84,9 @@ quilltrace biber-refresh remote.tex --pins pins.json --output local.tex --allow-
 先按上文完成一次导入。下面的命令会**持续信任已批准的 HTTPS 地址提供新内容**。请先确定提供者可信，再运行第一条命令。命令返回后即可关闭终端。可以随时通过后两条命令查看状态和停止更新。
 
 ~~~sh
-quilltrace biber-watch start remote.tex --pins pins.json --output local.tex --allow-network --follow-updates --watch-seconds 3600
-quilltrace biber-watch status --output local.tex
-quilltrace biber-watch stop --output local.tex
+lumathesis biber-watch start remote.tex --pins pins.json --output local.tex --allow-network --follow-updates --watch-seconds 3600
+lumathesis biber-watch status --output local.tex
+lumathesis biber-watch stop --output local.tex
 ~~~
 
 - 省略 `--follow-updates` 时仍会下载核对，但必须匹配固定摘要。再省略 `--allow-network` 时只定期检查本地快照和授权文件。三种模式共用相同的版本保护机制。可选的 `--allow-github-fake-ip` 遵循上文网络限制。
@@ -87,10 +101,10 @@ quilltrace biber-watch stop --output local.tex
 在可信工程中，先导入 `runtime.tex`，再在同一目录尝试一次离线重建。以下示例使用[动态书目样稿](examples/remote-biber/runtime.tex)。第一条命令只核对已导入的本地文件并准备文档。第二条命令授权后台进程跟踪指定 HTTPS 地址的新内容并自动编译。只在信任发布者及未来更新的情况下使用 `--follow-updates`。
 
 ~~~sh
-quilltrace biber-refresh runtime.tex --pins pins.json --output local.tex --rebuild --allow-engine
-quilltrace biber-watch start runtime.tex --pins pins.json --output local.tex --allow-network --follow-updates --watch-seconds 3600 --rebuild --allow-engine
-quilltrace biber-watch status --output local.tex
-quilltrace biber-watch stop --output local.tex --wait-seconds 180
+lumathesis biber-refresh runtime.tex --pins pins.json --output local.tex --rebuild --allow-engine
+lumathesis biber-watch start runtime.tex --pins pins.json --output local.tex --allow-network --follow-updates --watch-seconds 3600 --rebuild --allow-engine
+lumathesis biber-watch status --output local.tex
+lumathesis biber-watch stop --output local.tex --wait-seconds 180
 ~~~
 
 - `--rebuild` 与 `--allow-engine` 必须同时给出。默认不会执行排版工具。需要本地 Tectonic 及其宏包缓存、匹配的 Biber 和 Pandoc，含 PDF 图片时可能还需要 Poppler。书目下载沿用上述网络限制，编译在临时目录中进行，TeX 引擎只读本地缓存。自动执行 TeX 只适用于已审核的工程。
@@ -111,7 +125,7 @@ quilltrace biber-watch stop --output local.tex --wait-seconds 180
 停止监听后，把下面的 `REVISION_SHA256` 替换成要恢复的 64 位摘要。恢复仅使用已有快照，既可以回到初始版本，也可以重新启用曾经接收过的新版本。
 
 ~~~sh
-quilltrace biber-refresh remote.tex --pins pins.json --output local.tex --restore REVISION_SHA256
+lumathesis biber-refresh remote.tex --pins pins.json --output local.tex --restore REVISION_SHA256
 ~~~
 
 - 每次刷新先核对全部来源，再写入新的只读快照和独立回执。程序重新读取并验证磁盘内容，最后以同目录原子替换切换 `local.tex`。更新中断时可能留下尚未启用的快照和回执，重试会核对并复用。旧版内容始终保留，长期运行请关注磁盘容量并备份整个目录。

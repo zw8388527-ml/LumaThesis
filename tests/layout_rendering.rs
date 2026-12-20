@@ -4,7 +4,7 @@ use std::{fs, path::Path, process::Command};
 
 fn layout(venue: &str, dir: &Path, check: bool, ok: bool) -> Value {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/journal");
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_quilltrace"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lumathesis"));
     cmd.current_dir(dir)
         .arg("publication-cycle")
         .arg(if check { "layout-check" } else { "layout" })

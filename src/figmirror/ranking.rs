@@ -72,7 +72,7 @@ fn publication(base: &Path, figure: &V, fail: &mut Vec<String>) -> Result<()> {
 
 fn candidate(base: &Path, id: &str, figure: &V, hashes: &V, auto: bool) -> Result<V> {
     let manifest = read_json(base, "candidate.json")?;
-    let native = manifest["engine"] == ENGINE;
+    let native = crate::compat::marker(&manifest["engine"], ENGINE);
     let mut failures = Vec::<String>::new();
     let mut warnings = Vec::<String>::new();
     ensure!(

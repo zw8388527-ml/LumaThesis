@@ -16,7 +16,7 @@ fn quoted(arg: &str) -> Result<String> {
 
 fn marker(label: &str, exe: &str, args: &str, account: &str) -> String {
     format!(
-        "QuillTrace {label} {}",
+        "LumaThesis {label} {}",
         digest(format!("{exe}\0{args}\0{account}").as_bytes())
     )
 }
@@ -154,6 +154,7 @@ if($env:QT_TASK_OP -eq 'create') {
     return
 }
 $t=$f.GetTasks(1) | Where-Object { $_.Name -ceq $name } | Select-Object -First 1
+if($env:QT_TASK_OP -eq 'exists'){($null -ne $t) | ConvertTo-Json -Compress;return}
 if($null -eq $t){'null';return}
 $d=$t.Definition
 $id=$d.Principal.UserId
@@ -194,11 +195,19 @@ fn manager(label: &str, account: &str, op: &str, xml: &str, version: &str) -> Re
             .take(512)
             .collect::<String>()
     );
-    if op == "query" {
+    if matches!(op, "query" | "exists") {
         Ok(serde_json::from_slice(&out.stdout)?)
     } else {
         Ok(Value::Null)
     }
+}
+
+#[cfg(windows)]
+pub(super) fn legacy_registered(target: &Target) -> Result<bool> {
+    let label = target.label_for(crate::compat::V11)?;
+    manager(&label, "", "exists", "", "")?
+        .as_bool()
+        .context("invalid registration status")
 }
 
 #[cfg(windows)]
@@ -251,7 +260,7 @@ mod tests {
                 inputs: String::new(),
                 env: BTreeMap::new(),
             };
-            let label = "org.quilltrace.biber.login.test";
+            let label = "org.lumathesis.biber.login.test";
             let xml = task(label, &job)?;
             let doc = roxmltree::Document::parse(&xml)?;
             let read = |tag: &str| {

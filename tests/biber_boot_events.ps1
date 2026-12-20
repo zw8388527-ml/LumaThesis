@@ -18,8 +18,8 @@ $boot = [datetime]::new(2026,1,2,0,0,0,[DateTimeKind]::Utc)
 $meta = @{ prepared=$true; bootTicks=$boot.AddHours(-2).Ticks; createdTicks=$boot.AddHours(-1).Ticks }
 $state = @{ started_at=$boot.AddSeconds(31); finished_at=$boot.AddSeconds(75) }
 $instance = [guid]::NewGuid()
-$name = '\org.quilltrace.biber.boot.fixture'
-$exe = 'C:\Program Files\QuillTrace-Test\quilltrace.exe'
+$name = '\org.lumathesis.biber.boot.fixture'
+$exe = 'C:\Program Files\LumaThesis-Test\lumathesis.exe'
 
 function New-QtTestRecords([int]$Trigger) {
     # Get-WinEvent returns newest first. Task and action events use distinct

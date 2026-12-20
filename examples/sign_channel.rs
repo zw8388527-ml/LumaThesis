@@ -37,7 +37,7 @@ enum Action {
     },
 }
 
-const KEY: &str = "quilltrace-release-v1.seed";
+const KEY: &str = "lumathesis-release-v1.seed";
 fn write_new(path: &Path, bytes: &[u8], private: bool) -> Result<()> {
     let mut options = fs::OpenOptions::new();
     options.create_new(true).write(true);
@@ -80,7 +80,14 @@ fn init(dir: &Path, public: &Path) -> Result<VerifyingKey> {
     Ok(vk)
 }
 fn load_key(dir: &Path) -> Result<SigningKey> {
-    let path = dir.join(KEY);
+    let current = dir.join(KEY);
+    // Accept an existing release identity in its original private directory.
+    // Never replace a new key or follow a dangling link on fallback.
+    let path = if current.try_exists()? || current.is_symlink() {
+        current
+    } else {
+        dir.join("quilltrace-release-v1.seed")
+    };
     ensure!(
         !dir.is_symlink() && dir.is_dir() && !path.is_symlink() && path.is_file(),
         "invalid private key path"
@@ -116,19 +123,19 @@ fn sign(root: &Path, key: &SigningKey, vk: &VerifyingKey, expected: &str) -> Res
     let channel: serde_json::Value = serde_json::from_slice(&bytes)?;
     let e = &channel["editions"]["web-plugin"];
     let version = env!("CARGO_PKG_VERSION");
-    let name = format!("QuillTrace-{version}-windows-x64.zip");
+    let name = format!("LumaThesis-{version}-windows-x64.zip");
     let sequence = version.split('.').try_fold(0u64, |n, s| {
         Ok::<_, anyhow::Error>(1000 * n + s.parse::<u64>()?)
     })?;
     ensure!(
-        channel["format"] == "quilltrace-editions/1"
+        channel["format"] == "lumathesis-editions/1"
             && e["edition"] == "web-plugin"
             && e["platform"] == "windows-x64"
             && e["version"] == version
             && e["sequence"] == sequence
             && e["file"]
                 == format!(
-                    "https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/main/distribution/{name}"
+                    "https://raw.githubusercontent.com/zw8388527-ml/LumaThesis/main/distribution/{name}"
                 ),
         "unexpected release metadata"
     );
@@ -147,7 +154,7 @@ fn sign(root: &Path, key: &SigningKey, vk: &VerifyingKey, expected: &str) -> Res
         "release digest mismatch"
     );
     let mut zip = zip::ZipArchive::new(file)?;
-    let mut exe = zip.by_name("quilltrace.exe")?;
+    let mut exe = zip.by_name("lumathesis.exe")?;
     ensure!(exe.size() <= 192 << 20, "invalid executable size");
     let mut buf = Vec::new();
     let size = exe.size();

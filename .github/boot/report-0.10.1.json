@@ -1,12 +1,11 @@
 {
-  "job": "https://github.com/zw8388527-ml/QuillTrace/actions/runs/50251296169/job/154987043732",
+  "job": "https://github.com/zw8388527-ml/LumaThesis/actions/runs/50251296169/job/154987043732",
   "tested_commit": "0150dfa1c6898190d45da473fc3d66ac11533317",
   "guest": "Windows Server 2022 Standard Evaluation on Hyper-V",
   "signed_version": "0.10.1",
   "task": {
     "pdf_sha256": "d2d59a42ef012d12653c45030cf6b3074d50cd02a27e5ca177b62d09672b9581",
     "before_year": 2025,
-    "task": "org.quilltrace.biber.boot.f8f09b9e1851dbe766242b6d5c650bb1",
     "test": "3d3ed8d65231471683da617c5a6ec311",
     "rebuilt": true,
     "previous_boot_utc": "2026-12-18T07:57:19.255601Z",
@@ -35,6 +34,7 @@
     "account": "S-1-5-19",
     "mode": "Check",
     "trigger_record_id": 56,
-    "boot": "2026-12-18T07:59:48.803187Z"
+    "boot": "2026-12-18T07:59:48.803187Z",
+    "task_id_suffix": "f8f09b9e1851dbe766242b6d5c650bb1"
   }
 }

@@ -4,11 +4,11 @@
   "name": "acmart layout example",
   "version": "2.22",
   "source_url": "https://ctan.org/pkg/acmart",
-  "source_locator": "Document class release and package documentation. Example settings chosen by QuillTrace.",
+  "source_locator": "Document class release and package documentation. Example settings chosen by LumaThesis.",
   "checked_at": "2026-12-17",
   "template": {
     "path": "acm.in",
-    "sha256": "f9627427bb53d21866ee281930b0a12727afbada4e6991f3d8314cb346e87b8b"
+    "sha256": "99e2b6a3b2b783d8af863eae36d87537ca75dbc14553c46f17962d07fe434ffd"
   },
   "rules": {
     "document_class": "acmart",

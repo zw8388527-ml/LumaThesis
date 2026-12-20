@@ -4,7 +4,7 @@
   "zip_sha256": "e4cab4b13565d79df395e1613bfc6b1a73f3a67d5921a385711de1497de46d96",
   "executable_sha256": "55b0e5eb822dacdd93f5ad7d291dcfc624d45e6b77841075ce79623711118337",
   "windows_x64": {
-    "job": "https://github.com/zw8388527-ml/QuillTrace/actions/runs/50468293777/job/155723292698",
+    "job": "https://github.com/zw8388527-ml/LumaThesis/actions/runs/50468293777/job/155723292698",
     "job_completed_utc": "2026-12-19T09:17:10Z",
     "steps_passed": 9
   },
@@ -43,7 +43,6 @@
           0.0,
           30.08
         ],
-        "task": "org.quilltrace.biber.boot.890c8f231284cdc4777682e3b4070e11",
         "baseline_pdf_sha256": "27dc6fc251fa4eba6b31fbcf5d7e3fd73791fd2a2f5015730fcbfab20bc04450",
         "poll_interval_seconds": 30.08,
         "reuses": 1,
@@ -53,9 +52,10 @@
         "pid": 4288,
         "status": "updated",
         "revision": "400ead54c20ea3048d204aa55c3a9bf52c6f3829b6e57778516fdfde83fdd2f4",
-        "cycles": 2
+        "cycles": 2,
+        "task_id_suffix": "890c8f231284cdc4777682e3b4070e11"
       },
-      "job": "https://github.com/zw8388527-ml/QuillTrace/actions/runs/50468293776/job/155723292560",
+      "job": "https://github.com/zw8388527-ml/LumaThesis/actions/runs/50468293776/job/155723292560",
       "job_completed_utc": "2026-12-19T09:11:07Z",
       "steps_passed": 8
     },
@@ -65,7 +65,6 @@
       "task": {
         "task_trigger": "boot",
         "biber_version": "2.17",
-        "task": "org.quilltrace.biber.boot.169658a5b2adbbc24c31d5f40fc34124",
         "reused": true,
         "run_id": "0a919552-6ed8-4080-9f1f-ebf2de805f5d",
         "result": 0,
@@ -117,9 +116,10 @@
         "task_instance_id": "c29a36c2-d442-4c2b-87bf-ac87d56a5e2e",
         "unattended_boot": true,
         "os_build": 19045,
-        "os_caption": "Microsoft Windows 10 Enterprise Evaluation"
+        "os_caption": "Microsoft Windows 10 Enterprise Evaluation",
+        "task_id_suffix": "169658a5b2adbbc24c31d5f40fc34124"
       },
-      "job": "https://github.com/zw8388527-ml/QuillTrace/actions/runs/50468293789/job/155723292686",
+      "job": "https://github.com/zw8388527-ml/LumaThesis/actions/runs/50468293789/job/155723292686",
       "job_completed_utc": "2026-12-19T09:46:37Z",
       "steps_passed": 9
     },
@@ -158,7 +158,6 @@
         "mode": "Check",
         "soak_seconds": 1802.15,
         "generated": true,
-        "task": "org.quilltrace.biber.boot.f0f45f9f5fffabc12980762e8d69ec21",
         "receipt_sha256": "e73b6341a04e70ec3bc8e7e9a4ff6a867eec372ec021afb94812560e89f7c9a8",
         "watch_seconds": 150,
         "task_trigger": "boot",
@@ -181,9 +180,10 @@
         "poll_interval_seconds": 150.22,
         "unattended_boot": true,
         "os_build": 26300,
-        "os_caption": "Microsoft Windows 11 Enterprise Evaluation"
+        "os_caption": "Microsoft Windows 11 Enterprise Evaluation",
+        "task_id_suffix": "f0f45f9f5fffabc12980762e8d69ec21"
       },
-      "job": "https://github.com/zw8388527-ml/QuillTrace/actions/runs/50468293789/job/155723292523",
+      "job": "https://github.com/zw8388527-ml/LumaThesis/actions/runs/50468293789/job/155723292523",
       "job_completed_utc": "2026-12-19T09:54:37Z",
       "steps_passed": 9
     }

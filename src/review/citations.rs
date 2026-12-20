@@ -98,7 +98,7 @@ impl Client {
                 "--max-time",
                 &self.timeout.to_string(),
                 "--user-agent",
-                "QuillTrace/0.11.0",
+                "LumaThesis/0.12.0",
                 &format!("https://api.crossref.org/works{suffix}"),
             ])
             .output()

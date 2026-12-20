@@ -7,9 +7,9 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, io::Write, path::Path};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-pub(super) const FORMAT: &str = "quilltrace.web-plugin/1";
+pub(super) const FORMAT: &str = "lumathesis.web-plugin/1";
 const BINARY_ID: &str = concat!(
-    "quilltrace.web-plugin/",
+    "lumathesis.web-plugin/",
     env!("CARGO_PKG_VERSION"),
     "/windows-x64"
 );
@@ -48,14 +48,14 @@ pub(super) fn windows_x64(bytes: &[u8]) -> Result<()> {
 
 pub(super) fn payload(exe: Vec<u8>) -> BTreeMap<&'static str, Vec<u8>> {
     let mut result = BTreeMap::from([
-        ("quilltrace.exe", exe),
+        ("lumathesis.exe", exe),
         ("LICENSE", include_bytes!("../LICENSE").to_vec()),
         ("WINDOWS.md", include_bytes!("../WINDOWS.md").to_vec()),
     ]);
     for &(file, action) in LAUNCHERS {
         let pause = if file == "MCP.cmd" { "" } else { "pause\r\n" };
         let cmd = format!(
-            "@echo off\r\nsetlocal DisableDelayedExpansion\r\n\"%~dp0quilltrace.exe\" plugin {action}\r\nset \"rc=%errorlevel%\"\r\n{pause}exit /b %rc%\r\n"
+            "@echo off\r\nsetlocal DisableDelayedExpansion\r\n\"%~dp0lumathesis.exe\" plugin {action}\r\nset \"rc=%errorlevel%\"\r\n{pause}exit /b %rc%\r\n"
         );
         result.insert(file, cmd.into_bytes());
     }
@@ -123,7 +123,7 @@ pub(super) fn verify(path: &Path, source: Option<&Path>) -> Result<Value> {
     }
     if let Some(source) = source {
         ensure!(
-            data["version"] == VERSION && files["quilltrace.exe"]["sha256"] == sha(source)?,
+            data["version"] == VERSION && files["lumathesis.exe"]["sha256"] == sha(source)?,
             "run the installer from the selected distribution"
         );
     }

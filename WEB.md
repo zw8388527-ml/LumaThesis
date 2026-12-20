@@ -3,17 +3,17 @@
 在本机为一组任务选择独立配置目录。在 Web、MCP 和命令行中使用同一个绝对路径。以下示例中的 `./profile` 相对于当前工作目录。
 
 ```sh
-quilltrace web --profile-root ./profile --open
+lumathesis web --profile-root ./profile --open
 ```
 
 前台服务默认在 `127.0.0.1` 随机端口监听。省略 `--open` 时可手动打开终端打印的完整网址。已有服务时，带 `--open` 的命令会请现有实例重新打开页面。另开终端可查询或停止服务。
 
 ```sh
-quilltrace web --profile-root ./profile --status
-quilltrace web --profile-root ./profile --stop
+lumathesis web --profile-root ./profile --status
+lumathesis web --profile-root ./profile --stop
 ```
 
-每个配置目录只允许一个工作台实例。状态查询返回的地址不含访问令牌。重启服务后需要使用新的完整网址。旧的 `quilltrace serve ROOT` 仍用于单个 `.quilltrace/task.json` 任务。新工作台和 MCP 共享自己的 SQLite 数据库。
+每个配置目录只允许一个工作台实例。状态查询返回的地址不含访问令牌。重启服务后需要使用新的完整网址。旧的 `lumathesis serve ROOT` 仍用于单个 `.lumathesis/task.json` 任务。新工作台和 MCP 共享自己的 SQLite 数据库。
 
 ## 用一篇论文走完流程
 
@@ -65,4 +65,4 @@ quilltrace web --profile-root ./profile --stop
 
 旧客户端可在任务下使用 commands、agent、agent/start、agent/reply、artifacts/{id}/content 和 figure-references/{id}/content。下载当前本地 ZIP 用 GET local-package?expected_revision=任务版本&expected_build_id=构建号。构建号从 session 读取。可附加 package_revision 绑定交付版本。过期、重复或缺失参数会被拒绝。
 
-文件桥按需生成只读视图，事件快照与阶段记录使用 QuillTrace 的实现。旧版运行目录、全部私有字段、旧版页面及其自动重连协议仍有差异。
+文件桥按需生成只读视图，事件快照与阶段记录使用 LumaThesis 的实现。旧版运行目录、全部私有字段、旧版页面及其自动重连协议仍有差异。

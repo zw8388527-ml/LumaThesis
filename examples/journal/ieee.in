@@ -2,17 +2,17 @@
 \RequirePackage[T1]{fontenc}
 \DeclareFontSeriesDefault[rm]{bf}{b}
 \documentclass[10pt,journal,twocolumn]{IEEEtran}
-{{qt:preamble}}
-\title{ {{qt:title}} }
-\author{ {{qt:author}} }
+{{lt:preamble}}
+\title{ {{lt:title}} }
+\author{ {{lt:author}} }
 \begin{document}
 \maketitle
 \begin{abstract}
-{{qt:abstract}}
+{{lt:abstract}}
 \end{abstract}
 \begin{IEEEkeywords}
-{{qt:keywords}}
+{{lt:keywords}}
 \end{IEEEkeywords}
 \bibliographystyle{IEEEtran}
-{{qt:body}}
+{{lt:body}}
 \end{document}

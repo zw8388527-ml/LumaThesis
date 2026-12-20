@@ -33,7 +33,7 @@ use std::{
 
 #[derive(Parser)]
 #[command(
-    name = "quilltrace",
+    name = "lumathesis",
     version,
     about = "Local research workspace, manuscript tools and evidence checks"
 )]

@@ -3,7 +3,7 @@ use std::{fs, path::Path, process::Command};
 use tempfile::tempdir;
 
 fn invoke(dir: &Path, args: &[&str], code: i32) -> String {
-    let result = Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+    let result = Command::new(env!("CARGO_BIN_EXE_lumathesis"))
         .current_dir(dir)
         .args(args)
         .output()

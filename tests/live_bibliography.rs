@@ -2,7 +2,7 @@
 use serde_json::Value;
 use std::{fs, path::Path, process::Command};
 
-const EXE: &str = env!("CARGO_BIN_EXE_quilltrace");
+const EXE: &str = env!("CARGO_BIN_EXE_lumathesis");
 const ARGS: [&str; 5] = [
     "runtime.tex",
     "--pins",

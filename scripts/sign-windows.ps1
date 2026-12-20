@@ -24,11 +24,11 @@ $source = (Resolve-Path -LiteralPath $InputExe).Path
 $tool = (Resolve-Path -LiteralPath $SignTool).Path
 $check = (Resolve-Path -LiteralPath $Verifier).Path
 $dest = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputExe)
-$intermediate = Join-Path (Split-Path -Parent $dest) ("quilltrace-" + [guid]::NewGuid() + ".exe")
+$intermediate = Join-Path (Split-Path -Parent $dest) ("lumathesis-" + [guid]::NewGuid() + ".exe")
 if (Test-Path -LiteralPath $dest) { throw 'Choose a new output path.' }
 [IO.File]::Copy($source, $intermediate, $false)
 try {
-    & $tool sign /s My /sha1 $Thumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 /d QuillTrace $intermediate
+    & $tool sign /s My /sha1 $Thumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 /d LumaThesis $intermediate
     if ($LASTEXITCODE -ne 0) { throw 'SignTool sign failed' }
     & $tool verify /pa /all /tw /v $intermediate
     if ($LASTEXITCODE -ne 0) { throw 'SignTool verification or timestamp check failed' }
@@ -37,7 +37,7 @@ try {
         throw 'Windows failed the publisher or timestamp check.'
     }
     & $check plugin verify-authenticode $intermediate
-    if ($LASTEXITCODE -ne 0) { throw 'Embed the approved public certificate in QuillTrace before release.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Embed the approved public certificate in LumaThesis before release.' }
     [IO.File]::Move($intermediate, $dest, $false)
 } finally {
     if ([IO.File]::Exists($intermediate)) { [IO.File]::Delete($intermediate) }

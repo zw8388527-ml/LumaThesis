@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "QuillTrace stage response",
+  "title": "LumaThesis stage response",
   "description": "Report work for the current issue and revision. An adapter cannot authorize external actions.",
   "type": "object",
   "properties": {
@@ -9,7 +9,7 @@
     "issue_id": {"type": "string", "minLength": 1},
     "revision": {"type": "integer", "minimum": 0},
     "summary": {"type": "string"},
-    "contract": {"type": "string", "const": "quilltrace5.web-agent-result"},
+    "contract": {"type": "string", "const": "lumathesis5.web-agent-result"},
     "schema_version": {"type": "string", "const": "1.0"},
     "external_action_authorized": {"type": "boolean", "const": false},
     "status": {"enum": ["submit_stage", "awaiting_user", "blocked"], "type": "string"},

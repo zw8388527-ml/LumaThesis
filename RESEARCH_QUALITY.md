@@ -1,6 +1,6 @@
 # 自动研究的在线实测
 
-2026-12-17 在 macOS 上用 QuillTrace 0.4.0 开发构建运行了一轮三题测试。使用已登录的 Codex CLI 0.178.0-alpha.5 默认在线模型，未固定后端快照。每题从新任务开始，走本地 Web 队列、真实生成进程、证据校验和提交逻辑。两份候选各启动一次独立的 Codex 复核进程。生成和复核可能共用模型，存在共同偏差。没有提供私人论文或现有用户材料。
+2026-12-17 在 macOS 上用更名前的 0.4.0 开发构建运行了一轮三题测试。使用已登录的 Codex CLI 0.178.0-alpha.5 默认在线模型，未固定后端快照。每题从新任务开始，走本地 Web 队列、真实生成进程、证据校验和提交逻辑。两份候选各启动一次独立的 Codex 复核进程。生成和复核可能共用模型，存在共同偏差。没有提供私人论文或现有用户材料。
 
 | 任务 | 观察结果 | 耗时 |
 | --- | --- | --- |
@@ -23,7 +23,7 @@
 ```sh
 cargo build --release --locked
 cargo run --locked --example online_quality -- --live \
-  --quilltrace ./target/release/quilltrace --codex "$(command -v codex)" > results.jsonl
+  --lumathesis ./target/release/lumathesis --codex "$(command -v codex)" > results.jsonl
 ```
 
 可加 `--case study`、`--case pairs` 或 `--case missing`。每题输出一行 JSON，任一题不达标时程序返回非零退出码。发布结果前请核对输出是否含本机信息。

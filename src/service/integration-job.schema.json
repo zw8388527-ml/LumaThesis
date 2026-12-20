@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "QuillTrace project files and output preferences",
+  "title": "LumaThesis project files and output preferences",
   "description": "Describe a local manuscript and its figures. Paths are checked against the selected project before use.",
   "type": "object",
   "properties": {

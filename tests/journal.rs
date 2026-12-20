@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path, process::Command};
 use tempfile::TempDir;
-const BIN: &str = env!("CARGO_BIN_EXE_quilltrace");
+const BIN: &str = env!("CARGO_BIN_EXE_lumathesis");
 const SOURCE: &str = r"\documentclass{article}
 \title[Short]{Two {nested \emph{words}}}
 \begin{document}
@@ -452,7 +452,7 @@ fn page_limit_requires_real_rendered_pdf() {
 fn invocation_binds_inputs_and_rejects_out_of_project_files() {
     let (dir, p, _) = initialize();
     let root = dir.path();
-    let request = json!({"contract":"quilltrace.publication-cycle.invoke-request","interface_version":"1.0",
+    let request = json!({"contract":"lumathesis.publication-cycle.invoke-request","interface_version":"1.0",
         "project_root":".","operation":"assemble","inputs":{"profile":"profile.json","plan":"plan.json"},"outputs":{"directory":"upload-set"}});
     fs::write(root.join("invoke.json"), request.to_string()).unwrap();
     let result = run(root, &["invoke", "invoke.json"], true);
@@ -662,7 +662,7 @@ fn profile_applies_layout_to_rules_and_disallows_submission_of_draft() {
     let template = fs::read_to_string(root.join("reading.in"))
         .unwrap()
         .replace(
-            "{{qt:preamble}}",
+            "{{lt:preamble}}",
             "{{qt:preamble}}\n\\usepackage[margin=25mm]{geometry}",
         );
     fs::write(root.join("reading.in"), &template).unwrap();

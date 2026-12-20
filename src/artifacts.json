@@ -1,7 +1,7 @@
 {
   "sets": {
     "project": [
-      "quilltrace_config.json", "quilltrace_config.md",
+      "lumathesis_config.json", "lumathesis_config.md",
       "source_map.md", "reference_materials/source_index.md"
     ],
     "research": [
@@ -53,7 +53,7 @@
   "generator_markers": ["mock_artifacts.py", "quick_generate.py", "generate_artifacts.py"],
   "TRANSLATION_COMMON": [
     "translation_zh/manifest.md", "translation_zh/translation_coverage.md",
-    "translation_zh/quilltrace_config.zh.md",
+    "translation_zh/lumathesis_config.zh.md",
     "translation_zh/source_map.zh.md", "translation_zh/reference_materials/source_index.zh.md",
     "translation_zh/research_dossier.zh.md", "translation_zh/sota_gap_map.zh.md",
     "translation_zh/citation_support_bank.zh.md",

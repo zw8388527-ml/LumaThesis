@@ -162,7 +162,7 @@ impl Build<'_> {
             && let Some(path) = &a.template
         {
             let mut probe = ast.clone();
-            let tag = format!("QuillTraceProbe{}", uuid::Uuid::new_v4().simple());
+            let tag = format!("LumaThesisProbe{}", uuid::Uuid::new_v4().simple());
             probe["blocks"] = json!([{"t":"Plain","c":[{"t":"Str","c":tag}]}]);
             let input = self.stage.join("probe.json");
             fs::write(&input, serde_json::to_vec(&probe)?)?;

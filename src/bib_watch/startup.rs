@@ -298,6 +298,10 @@ impl Setup {
 
 impl Target {
     fn label(&self) -> Result<String> {
+        self.label_for("lumathesis")
+    }
+
+    fn label_for(&self, namespace: &str) -> Result<String> {
         ensure!(
             self.output
                 .extension()
@@ -308,7 +312,7 @@ impl Target {
         #[cfg(windows)]
         let path = path.to_lowercase();
         Ok(format!(
-            "org.quilltrace.biber.{}.{}",
+            "org.{namespace}.biber.{}.{}",
             self.scope.name(),
             &digest(path.as_bytes())[..32]
         ))
@@ -327,12 +331,23 @@ impl Startup {
                     approval(&setup.start)? == job.inputs,
                     "source changed during startup approval"
                 );
+                if install {
+                    ensure!(
+                        !native::legacy_registered(&target)?,
+                        "a previous version has a startup registration for this output; stop the watcher and uninstall the registration with that version first"
+                    );
+                }
                 let native = native::register(&target, &job, install)?;
                 json!({"action":if install {"installed"}else{"plan"},"scope":target.scope.name(),
                     "label":target.label()?,"executable":job.exe,"arguments":job.args,
                     "environment":job.env,"account":job.account,"native":native})
             }
-            Self::Status(target) | Self::Uninstall(target) => native::inspect(&target, uninstall)?,
+            Self::Status(target) => {
+                let mut status = native::inspect(&target, false)?;
+                status["legacy_registered"] = json!(native::legacy_registered(&target)?);
+                status
+            }
+            Self::Uninstall(target) => native::inspect(&target, uninstall)?,
             Self::Run {
                 mut setup,
                 approval: expected,

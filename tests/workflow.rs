@@ -4,7 +4,7 @@ use std::{fs, io::Read, path::Path, process::Command};
 use tempfile::tempdir;
 
 fn cli(dir: &Path, args: &[&str], code: i32) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+    let out = Command::new(env!("CARGO_BIN_EXE_lumathesis"))
         .current_dir(dir)
         .args(args)
         .output()
@@ -69,6 +69,97 @@ fn task_rejects_stale_writes_and_modified_files() {
     assert!(!root.join("other.zip").exists());
 }
 #[test]
+fn previous_workspace_keeps_its_id_history_and_original_state_file() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let project = root.join("paper");
+    let state = project.join(".lumathesis");
+    let previous = project.join(format!(".{}", ["quill", "trace"].concat()));
+    let init = ["init", "paper", "--title", "证据 2025"];
+    let task: Value = serde_json::from_str(&cli(root, &init, 0)).unwrap();
+    fs::rename(&state, &previous).unwrap();
+    let old_file = previous.join("task.json");
+    let original = fs::read(&old_file).unwrap();
+    cli(root, &init, 2);
+    cli(root, &["status", "paper"], 0);
+    assert_eq!(fs::read(&old_file).unwrap(), original);
+    assert!(!state.exists());
+    fs::write(project.join("draft.md"), "Old article").unwrap();
+    let record = [
+        "record",
+        "paper",
+        "--stage",
+        "study",
+        "--note",
+        "续写",
+        "--version",
+        "1",
+        "draft.md",
+    ];
+    cli(root, &record, 0);
+    cli(root, &record, 2);
+    let latest: Value = serde_json::from_str(&cli(
+        root,
+        &["wait", "paper", "--after", "1", "--timeout", "0"],
+        0,
+    ))
+    .unwrap();
+    assert_eq!(latest["task_id"], task["task_id"]);
+    assert_eq!(latest["history"][0], task["history"][0]);
+    assert_eq!(latest["title"], "证据 2025");
+    assert_eq!(latest["task_version"], 2);
+    assert!(!state.exists());
+    cli(root, &["deliver", "paper", "--output", "out.zip"], 0);
+    let mut zip = zip::ZipArchive::new(fs::File::open(root.join("out.zip")).unwrap()).unwrap();
+    let manifest: Value =
+        serde_json::from_reader(zip.by_name("lumathesis-manifest.json").unwrap()).unwrap();
+    assert_eq!(manifest["task_id"], task["task_id"]);
+    assert_eq!(manifest["files"], latest["artifacts"]);
+    let updated = fs::read(&old_file).unwrap();
+    fs::create_dir(&state).unwrap();
+    fs::write(state.join("task.json"), &original).unwrap();
+    cli(root, &["status", "paper"], 2);
+    cli(root, &record, 2);
+    assert_eq!(fs::read(&old_file).unwrap(), updated);
+    assert_eq!(fs::read(state.join("task.json")).unwrap(), original);
+}
+
+#[cfg(unix)]
+#[test]
+fn previous_workspace_never_follows_a_state_or_lock_link() {
+    use std::os::unix::fs::symlink;
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let project = root.join("paper");
+    let previous = project.join(format!(".{}", ["quill", "trace"].concat()));
+    let init = ["init", "paper", "--title", "Old workspace"];
+    cli(root, &init, 0);
+    let state = project.join(".lumathesis");
+    let saved = root.join("saved");
+    fs::rename(state, &saved).unwrap();
+    symlink(&saved, &previous).unwrap();
+    cli(root, &["status", "paper"], 2);
+    cli(root, &init, 2);
+    fs::remove_file(&previous).unwrap();
+    fs::create_dir(&previous).unwrap();
+    symlink(saved.join("task.json"), previous.join("task.json")).unwrap();
+    cli(root, &["status", "paper"], 2);
+    cli(root, &init, 2);
+    fs::remove_file(previous.join("task.json")).unwrap();
+    fs::copy(saved.join("task.json"), previous.join("task.json")).unwrap();
+    symlink(saved.join("lock"), previous.join("lock")).unwrap();
+    cli(
+        root,
+        &["record", "paper", "--stage", "study", "--note", "No edit"],
+        2,
+    );
+    assert_eq!(
+        fs::read(saved.join("task.json")).unwrap(),
+        fs::read(previous.join("task.json")).unwrap()
+    );
+}
+
+#[test]
 fn never_package_outside_files() {
     let temp = tempdir().unwrap();
     let d = temp.path();
@@ -82,7 +173,7 @@ fn never_package_outside_files() {
         );
     };
     record("../private.txt");
-    record(".quilltrace/task.json");
+    record(".lumathesis/task.json");
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(d.join("private.txt"), d.join("p/link")).unwrap();
@@ -193,9 +284,9 @@ fn install_rollback_and_modified_files() {
     skill("update", 0);
     skill("rollback", 0);
     skill("uninstall", 0);
-    assert!(!d.join("host/quilltrace").exists());
+    assert!(!d.join("host/lumathesis").exists());
     skill("rollback", 0);
-    let file = d.join("host/quilltrace/SKILL.md");
+    let file = d.join("host/lumathesis/SKILL.md");
     fs::write(&file, "manual edits").unwrap();
     skill("verify", 2);
     skill("uninstall", 2);
@@ -235,7 +326,7 @@ fn artifact_policy_and_pdf_consistency() {
     let d = temp.path();
     write(
         d,
-        "quilltrace_config.json",
+        "lumathesis_config.json",
         &json!({"workflow":"build_from_materials","scene":"journal","word_output":false}),
     );
     fs::create_dir(d.join("final_paper")).unwrap();

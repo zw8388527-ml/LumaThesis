@@ -59,7 +59,7 @@ fn verify(dir: &Path, main: &str, expected: &BTreeMap<String, String>) -> Result
     ensure!(bytes.len() <= 16 << 20, "oversized runtime report");
     let report: Value = serde_json::from_slice(&bytes)?;
     ensure!(
-        report["contract"] == "quilltrace.tex-runtime/1"
+        report["contract"] == "lumathesis.tex-runtime/1"
             && report["main"] == main
             && report["status"] == "verified"
             && report["offline"] == true

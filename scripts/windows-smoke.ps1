@@ -9,7 +9,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Invoke-QuillTraceJson([string]$Program, [string[]]$Arguments) {
+function Invoke-LumaThesisJson([string]$Program, [string[]]$Arguments) {
     $lines = & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Program $Arguments exited with $LASTEXITCODE" }
     ($lines -join [Environment]::NewLine) | ConvertFrom-Json
@@ -48,7 +48,7 @@ function Test-QtScheduledUpdate([string]$Program, [string]$Build, [hashtable]$En
     return $report.revision
 }
 
-function Start-QuillTraceChild([string]$Program, [string[]]$Arguments) {
+function Start-LumaThesisChild([string]$Program, [string[]]$Arguments) {
     $start = [Diagnostics.ProcessStartInfo]::new($Program)
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true
@@ -59,16 +59,16 @@ function Start-QuillTraceChild([string]$Program, [string[]]$Arguments) {
     [Diagnostics.Process]::Start($start)
 }
 
-function Test-QuillTraceMcp($Server, [string]$ExpectedUrl) {
-    $child = Start-QuillTraceChild $Server.command $Server.args
+function Test-LumaThesisMcp($Server, [string]$ExpectedUrl) {
+    $child = Start-LumaThesisChild $Server.command $Server.args
     try {
         $output = $child.StandardOutput.ReadToEndAsync()
         $frames = @(
-            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"quilltrace-smoke","version":"1"}}}'
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"lumathesis-smoke","version":"1"}}}'
             '{"jsonrpc":"2.0","method":"notifications/initialized"}'
             '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
-            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"quilltrace5_health","arguments":{}}}'
-            '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"quilltrace5_workspace_status","arguments":{}}}'
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lumathesis5_health","arguments":{}}}'
+            '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lumathesis5_workspace_status","arguments":{}}}'
         )
         foreach ($frame in $frames) { $child.StandardInput.WriteLine($frame) }
         $child.StandardInput.Close()
@@ -80,7 +80,7 @@ function Test-QuillTraceMcp($Server, [string]$ExpectedUrl) {
             $responses[[int]$reply.id] = $reply.result
         }
         if ($responses.Count -ne 4 -or -not $responses[1].protocolVersion -or
-            'quilltrace5_health' -notin $responses[2].tools.name -or
+            'lumathesis5_health' -notin $responses[2].tools.name -or
             $responses[3].isError -or $responses[3].structuredContent.status -ne 'PASS' -or
             $responses[4].isError -or $responses[4].structuredContent.url -ne $ExpectedUrl) {
             throw 'Failed MCP handshake, tool listing, health or shared Web profile check'
@@ -98,7 +98,7 @@ if (-not $Exe) {
         if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
         foreach ($line in $artifacts) {
             $item = ConvertFrom-Json -InputObject $line
-            if ($item.reason -eq 'compiler-artifact' -and $item.target.name -eq 'quilltrace' -and $item.executable) {
+            if ($item.reason -eq 'compiler-artifact' -and $item.target.name -eq 'lumathesis' -and $item.executable) {
                 $Exe = $item.executable
             }
         }
@@ -106,7 +106,7 @@ if (-not $Exe) {
 }
 $Exe = (Resolve-Path -LiteralPath $Exe).Path
 $testScheduler = $IsWindows -and $env:GITHUB_ACTIONS -eq 'true' -and
-    $env:GITHUB_REPOSITORY -eq 'zw8388527-ml/QuillTrace' -and
+    $env:GITHUB_REPOSITORY -eq 'zw8388527-ml/LumaThesis' -and
     $env:GITHUB_WORKFLOW -eq 'Windows x64'
 if ($IsWindows) {
     $WindowsExe = $Exe
@@ -114,7 +114,7 @@ if ($IsWindows) {
     throw 'On other platforms, specify -WindowsExe with the cross-compiled x64 PE.'
 }
 $WindowsExe = (Resolve-Path -LiteralPath $WindowsExe).Path
-$dir = Join-Path ([IO.Path]::GetTempPath()) ("QuillTrace Smoke " + [Guid]::NewGuid())
+$dir = Join-Path ([IO.Path]::GetTempPath()) ("LumaThesis Smoke " + [Guid]::NewGuid())
 $null = New-Item -Path $dir -ItemType Directory
 $web = $null
 $toolRoot = $null
@@ -128,7 +128,7 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Cannot enable Task Scheduler history on the runner' }
             $restoreHistory = $true
         }
-        $path = Join-Path $env:ProgramFiles ("QuillTrace-Tools-" + [guid]::NewGuid().ToString('N'))
+        $path = Join-Path $env:ProgramFiles ("LumaThesis-Tools-" + [guid]::NewGuid().ToString('N'))
         $toolRoot = (New-Item -ItemType Directory -Path $path).FullName
         $engineOptions = & (Join-Path $PSScriptRoot 'windows-biber-tools.ps1') -Root $toolRoot
         $buildRevision = Test-QtScheduledUpdate $Exe 'CI build' $engineOptions
@@ -141,17 +141,17 @@ try {
     }
     if (Test-Path -LiteralPath $channel) {
         $pin = (Get-FileHash -LiteralPath $channel -Algorithm SHA256).Hash.ToLowerInvariant()
-        $check = Invoke-QuillTraceJson $Exe @('plugin','verify-update','--channel',$channel,'--sha256',$pin)
+        $check = Invoke-LumaThesisJson $Exe @('plugin','verify-update','--channel',$channel,'--sha256',$pin)
         if ($check.status -ne 'verified') { throw 'Unverified distribution' }
         if ($check.signature.verified -ne $true -or $check.signature.algorithm -ne 'Ed25519') { throw 'Missing release signature' }
         if ($check.authenticode.verified -ne $true -or $check.authenticode.timestamp_attribute_present -ne $true) { throw 'Missing EXE signature or timestamp' }
         $version = $check.release.version
-        $shipped = Join-Path (Split-Path $channel -Parent) "QuillTrace-$version-windows-x64.zip"
+        $shipped = Join-Path (Split-Path $channel -Parent) "LumaThesis-$version-windows-x64.zip"
         if ((Get-FileHash -LiteralPath $shipped -Algorithm SHA256).Hash -ne $check.release.sha256) { throw 'Wrong distribution hash' }
         if ($IsWindows -and $env:GITHUB_ACTIONS -eq 'true') {
             $releaseDir = Join-Path $dir 'channel'
             Expand-Archive -LiteralPath $shipped -DestinationPath $releaseDir
-            $releaseExe = Join-Path $releaseDir 'quilltrace.exe'
+            $releaseExe = Join-Path $releaseDir 'lumathesis.exe'
             if ((Get-FileHash -LiteralPath $releaseExe -Algorithm SHA256).Hash -ne $check.release.executable_sha256) { throw 'Wrong executable' }
             # Check the embedded identity with Windows as well. This never installs a root certificate.
             $nativeSignature = Get-AuthenticodeSignature -LiteralPath $releaseExe
@@ -160,10 +160,10 @@ try {
             if ($signer -ne $check.authenticode.certificate_sha256) { throw 'Windows identified a different Authenticode signer' }
             if (-not $check.authenticode.self_issued -and $nativeSignature.Status -ne 'Valid') { throw 'Untrusted CA signer' }
             Write-Host "Windows signature status $($nativeSignature.Status). $($nativeSignature.StatusMessage) Pinned leaf $signer."
-            $receipt = Invoke-QuillTraceJson $releaseExe @('plugin','check',(Join-Path $releaseDir 'edition.json'))
+            $receipt = Invoke-LumaThesisJson $releaseExe @('plugin','check',(Join-Path $releaseDir 'edition.json'))
             if ($receipt.version -ne $version) { throw 'Wrong shipped version' }
-            $tools = Invoke-QuillTraceJson $releaseExe @('host','--profile-root',(Join-Path $dir 'ChannelProfile'),'tools')
-            if (@($tools.tools.name | Where-Object { $_ -like 'quilltrace5_*' }).Count -lt 34) { throw 'Missing legacy tool' }
+            $tools = Invoke-LumaThesisJson $releaseExe @('host','--profile-root',(Join-Path $dir 'ChannelProfile'),'tools')
+            if (@($tools.tools.name | Where-Object { $_ -like 'lumathesis5_*' }).Count -lt 34) { throw 'Missing legacy tool' }
             Write-Host "Channel release $version launched and validated."
             if ($testScheduler) {
                 $releaseRevision = Test-QtScheduledUpdate $releaseExe "signed release $version" $engineOptions
@@ -171,51 +171,51 @@ try {
             }
         }
     }
-    $archive = Join-Path $dir 'QuillTrace-windows-x64.zip'
+    $archive = Join-Path $dir 'LumaThesis-windows-x64.zip'
     $kit = Join-Path $dir 'kit'
     $dest = Join-Path $dir 'Plugin'
     $taskHome = Join-Path $dir 'Profile'
     $manifest = Join-Path $kit 'edition.json'
-    $pack = Invoke-QuillTraceJson $Exe @('plugin','pack','--exe',$WindowsExe,'--output',$archive)
+    $pack = Invoke-LumaThesisJson $Exe @('plugin','pack','--exe',$WindowsExe,'--output',$archive)
     if ($pack.sha256 -ne (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash) { throw 'Wrong archive hash' }
     Expand-Archive -LiteralPath $archive -DestinationPath $kit
     $bundleArgs = @()
     if ($IsWindows) {
-        $Exe = Join-Path $kit 'quilltrace.exe'
+        $Exe = Join-Path $kit 'lumathesis.exe'
         $bundleArgs = @('--manifest',$manifest)
     }
-    $null = Invoke-QuillTraceJson $Exe @('plugin','check',$manifest)
+    $null = Invoke-LumaThesisJson $Exe @('plugin','check',$manifest)
     $base = @('plugin','--dest',$dest)
-    $install = Invoke-QuillTraceJson $Exe ($base + @('install','--profile-root',$taskHome,'--no-auto-update') + $bundleArgs)
-    $doctor = Invoke-QuillTraceJson $Exe ($base + 'doctor')
+    $install = Invoke-LumaThesisJson $Exe ($base + @('install','--profile-root',$taskHome,'--no-auto-update') + $bundleArgs)
+    $doctor = Invoke-LumaThesisJson $Exe ($base + 'doctor')
     if (-not $doctor.installed -or $doctor.registered) { throw 'Expected local installation without activation' }
     $marker = Join-Path $taskHome 'keep.txt'
     Set-Content -LiteralPath $marker -Value 'preserve' -NoNewline
-    $config = Get-Content -LiteralPath (Join-Path $doctor.marketplace 'plugins/quilltrace/.mcp.json') -Raw | ConvertFrom-Json
-    $server = $config.mcpServers.quilltrace
+    $config = Get-Content -LiteralPath (Join-Path $doctor.marketplace 'plugins/lumathesis/.mcp.json') -Raw | ConvertFrom-Json
+    $server = $config.mcpServers.lumathesis
     if ($server.command -ne $doctor.executable -or $server.args[2] -ne $doctor.profile_root) {
         throw 'MCP and Web profile binding is inconsistent'
     }
-    $web = Start-QuillTraceChild $Exe ($base + @('launch','--no-open'))
+    $web = Start-LumaThesisChild $Exe ($base + @('launch','--no-open'))
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     do {
         if ($web.HasExited -or [DateTime]::UtcNow -ge $deadline) { throw 'Web launch failed' }
         Start-Sleep -Milliseconds 250
-        $state = Invoke-QuillTraceJson $Exe ($base + 'web-status')
+        $state = Invoke-LumaThesisJson $Exe ($base + 'web-status')
     } until ($state.running)
     if ($state.url -notmatch '^http://127\.0\.0\.1:\d+/$') { throw 'Expected loopback Web URL' }
     $page = Invoke-WebRequest -Uri $state.url -TimeoutSec 10 -NoProxy
     if ($page.StatusCode -ne 200) { throw 'Failed to fetch the workbench' }
-    Test-QuillTraceMcp $server $state.url
-    $null = Invoke-QuillTraceJson $Exe ($base + 'stop')
+    Test-LumaThesisMcp $server $state.url
+    $null = Invoke-LumaThesisJson $Exe ($base + 'stop')
     if (-not $web.WaitForExit(10000) -or $web.ExitCode -ne 0) { throw 'Web shutdown failed' }
-    $update = Invoke-QuillTraceJson $Exe ($base + 'update' + $bundleArgs)
+    $update = Invoke-LumaThesisJson $Exe ($base + 'update' + $bundleArgs)
     if ($update.executable -eq $install.executable) { throw 'Version switch failed' }
-    $rollback = Invoke-QuillTraceJson $Exe ($base + 'rollback')
+    $rollback = Invoke-LumaThesisJson $Exe ($base + 'rollback')
     if ($rollback.executable -ne $install.executable) { throw 'Rollback failed' }
-    $removed = Invoke-QuillTraceJson $Exe ($base + 'uninstall')
+    $removed = Invoke-LumaThesisJson $Exe ($base + 'uninstall')
     if ($removed.installed -or (Get-Content -LiteralPath $marker -Raw) -ne 'preserve' -or
-        -not (Test-Path -LiteralPath (Join-Path $taskHome 'quilltrace.sqlite3'))) {
+        -not (Test-Path -LiteralPath (Join-Path $taskHome 'lumathesis.sqlite3'))) {
         throw 'Expected an uninstalled plugin and a retained profile'
     }
     if ($IsWindows) { Write-Host 'Windows x64 kit, Web, MCP and plugin lifecycle passed.' }

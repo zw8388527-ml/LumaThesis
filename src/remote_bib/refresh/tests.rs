@@ -52,6 +52,67 @@ fn setup(multiple: bool) -> Result<(TempDir, Refresh)> {
 }
 
 #[test]
+fn old_receipts_are_immutable_across_reimport_updates_and_restore() -> Result<()> {
+    let (_dir, mut cfg) = setup(false)?;
+    let path = cfg.output.with_extension("biber.json");
+    let mut first = receipt(&path)?;
+    first["contract"] = json!(prior_import());
+    let baseline = serde_json::to_string_pretty(&first)? + "\n";
+    fs::write(&path, &baseline)?;
+    let reimport = || {
+        Import {
+            input: cfg.input.clone(),
+            output: cfg.output.clone(),
+            pins: cfg.pins.clone(),
+            allow_network: false,
+            allow_github_fake_ip: false,
+        }
+        .run()
+    };
+    reimport()?;
+    assert_eq!(fs::read_to_string(&path)?, baseline);
+    fs::write(&path, baseline.replace("biber-import/1", "biber-import/2"))?;
+    assert!(reimport().is_err());
+    assert!(cfg.session().is_err());
+    fs::write(&path, &baseline)?;
+
+    let generation = cfg.session()?.step(|_| Ok(LATER.into()))?;
+    let id = generation["revision"].as_str().unwrap();
+    let history = cfg.output.with_extension(format!("biber.{id}.json"));
+    let mut second = receipt(&history)?;
+    assert_eq!(second["contract"], IMPORT);
+    // Simulate a revision issued before the upgrade.
+    second["contract"] = json!(prior_import());
+    let old_history = serde_json::to_string_pretty(&second)? + "\n";
+    fs::write(&history, &old_history)?;
+    let session = cfg.session()?;
+    session.fingerprint()?;
+    assert_eq!(session.step(|_| Ok(LATER.into()))?["status"], "unchanged");
+    let update = session.step(|_| Ok(LATER.replace("2025", "2026").into_bytes()))?;
+    let latest = cfg.output.with_extension(format!(
+        "biber.{}.json",
+        update["revision"].as_str().unwrap()
+    ));
+    assert_eq!(receipt(&latest)?["contract"], IMPORT);
+    drop(session);
+    cfg.allow_network = false;
+    cfg.follow_updates = false;
+    cfg.restore = Some(id.to_owned());
+    let before = fs::read(&cfg.output)?;
+    second["sources"][0]["bytes"] = json!(0);
+    fs::write(&history, serde_json::to_vec(&second)?)?;
+    assert!(cfg.session()?.run().is_err());
+    assert_eq!(fs::read(&cfg.output)?, before);
+    fs::write(&history, &old_history)?;
+    assert_eq!(cfg.session()?.run()?["revision"], id);
+    cfg.restore = Some(first["output_sha256"].as_str().unwrap().to_owned());
+    assert_eq!(cfg.session()?.run()?["status"], "restored");
+    assert_eq!(fs::read_to_string(&path)?, baseline);
+    assert_eq!(fs::read_to_string(&history)?, old_history);
+    Ok(())
+}
+
+#[test]
 fn pinned_mode_compares_even_cached_data_and_honours_explicit_repin() -> Result<()> {
     let (_dir, mut cfg) = setup(false)?;
     cfg.follow_updates = false;

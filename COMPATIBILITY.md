@@ -1,10 +1,10 @@
 # 适用范围与兼容性
 
-QuillTrace 0.11 使用独立的技能名称、命令行和 MCP 工具标识。升级后请重新加载宿主技能并更新自动化脚本。已有研究材料、原稿和任务无需改名。
+LumaThesis 0.12 使用独立的技能名称、命令行和 MCP 工具标识。升级后请重新加载宿主技能并更新自动化脚本。已有研究材料、原稿和任务无需改名。
 
 ## 功能对应
 
-| 功能 | QuillTrace 实现及边界 |
+| 功能 | LumaThesis 实现及边界 |
 | --- | --- |
 | 六个科研技能 | 安装器内嵌文件，校验 SHA-256，检测本地更改，提供手动更新和回退。 |
 | 材料、分析与图表 | `material-inventory` 和 `reference-inventory` 处理本地文件。新增配对分析和可编辑 SVG。实验设计及其他统计模型由科研人员或宿主完成。 |
@@ -17,8 +17,8 @@ QuillTrace 0.11 使用独立的技能名称、命令行和 MCP 工具标识。�
 | 稿件与交付 | `word-guard`、`latex-guard`、`manuscript-export`、`publication-surface-check` 支持正文及常见结构。[多文件 TeX](TEX.md) 支持带参宏、嵌套输入、静态条件、[显式启用的运行时求值](RUNTIME_TEX.md)和[远程书目更新、恢复及 PDF 与 Word 自动重建](BIBER.md)。支持[系统自启](STARTUP.md)、受限递归、动态宏名、可解析的已授权文件路径和部分本地类及宏包。复杂分组、依赖运行时副作用的路径、任意宏包回调、Word 页眉页脚、模板专属表格修复和 PDF 链接仍需人工检查。 |
 | 视觉诊断 | `visual-readiness-check` 检查页面像素、图表资产和审阅记录。需人工核对背景色。页眉页脚探针使用 Poppler 的单词边界，拒绝旋转页面。 |
 | 旧版检查 | `artifact-check` 识别旧输出目录，覆盖缺失项、阶段依赖、语言、部分内容及哈希。完整引文、作者语言和图表检查需单独执行。其他旧版工具见 `--help`。 |
-| 本地工作台 | 任务保存在独立的 `.quilltrace/task.json` 中。支持版本、反馈、下载和预览。保留原单篇工作方式。 |
-| 多任务工作台与 MCP | [Web](WEB.md) 和 [MCP](MCP.md) 共用新 SQLite 存储，支持版本并发、只读材料、选择、成果、审核、交付和部分阶段流程。兼容工具使用 `quilltrace5_` 前缀。任务字段、权限和历史记录仍有差异，见 [MCP 对照](MCP.md)。 |
+| 本地工作台 | 任务保存在独立的 `.lumathesis/task.json` 中。支持版本、反馈、下载和预览。保留原单篇工作方式。 |
+| 多任务工作台与 MCP | [Web](WEB.md) 和 [MCP](MCP.md) 共用新 SQLite 存储，支持版本并发、只读材料、选择、成果、审核、交付和部分阶段流程。兼容工具使用 `lumathesis5_` 前缀。任务字段、权限和历史记录仍有差异，见 [MCP 对照](MCP.md)。 |
 | Windows x64 | [本地插件](WINDOWS.md) 支持打包、安装、Codex 注册、诊断、固定 GitHub 频道在线更新、离线校验、回退及卸载。自动更新校验 HTTPS、[Ed25519 频道签名与 Authenticode 证书](SIGNING.md)和多层 SHA-256。系统默认不信任此自签名证书。手动首次安装需自行核对。 |
 | 自动研究 | [调度器](AGENT.md) 按任务推进、持久化、限时、暂停答复、取消、独立进程复核。使用 Codex 或本地程序。[在线实测](RESEARCH_QUALITY.md)只覆盖三个研究样例。提示词与宿主恢复策略仍有差异。 |
 | 旧数据库 | [迁移工具](MIGRATION.md) 读取支持的内核与事件库，导入校验过的成果和历史。旧授权、独立审核结论和可执行环境需重新确认。 |
@@ -27,7 +27,7 @@ QuillTrace 0.11 使用独立的技能名称、命令行和 MCP 工具标识。�
 
 ## 写作证据示例
 
-`quilltrace followwriting before.md after.md --anchors passages.json --output audit.json` 会检查四段原文能否找到，并记录对应行号和文件哈希。下面是输入结构示例，各处摘录须替换为真实文段。范例与证据文件位于 passages.json 所在目录或其下级目录，分别说明写作方式和研究事实。
+`lumathesis followwriting before.md after.md --anchors passages.json --output audit.json` 会检查四段原文能否找到，并记录对应行号和文件哈希。下面是输入结构示例，各处摘录须替换为真实文段。范例与证据文件位于 passages.json 所在目录或其下级目录，分别说明写作方式和研究事实。
 
 ```json
 [
@@ -46,23 +46,23 @@ QuillTrace 0.11 使用独立的技能名称、命令行和 MCP 工具标识。�
 
 ## 审稿证据与版面检查
 
-生成审稿计划后，真实审阅者依据[证据约定](skills/quilltrace/references/evidence-grounded-review.md)记录检查过程，再验证与稿件的绑定。
+生成审稿计划后，真实审阅者依据[证据约定](skills/lumathesis/references/evidence-grounded-review.md)记录检查过程，再验证与稿件的绑定。
 
 ```sh
-quilltrace evidence-grounded-review plan demo --manuscript examples/draft.md
-quilltrace evidence-grounded-review validate demo/evidence_review.json --manuscript examples/draft.md --json
-quilltrace latex-guard examples/mini_paper.tex --bib examples/references.bib --markdown
+lumathesis evidence-grounded-review plan demo --manuscript examples/draft.md
+lumathesis evidence-grounded-review validate demo/evidence_review.json --manuscript examples/draft.md --json
+lumathesis latex-guard examples/mini_paper.tex --bib examples/references.bib --markdown
 ```
 
 以下命令使用可选的 LibreOffice 和 Poppler。PDF 查看器仍应逐页检查成品。文字提取失败时导出的文件会保留，检查会提示未完成。
 
 ```sh
-quilltrace manuscript-export examples/draft.md --output-dir print --formats docx tex pdf --pdf-engine soffice
-quilltrace visual-readiness-check --inspect-pdf print/draft.pdf --json
-quilltrace pdf-reserved-band-probe print/draft.pdf --footer-mm 15 --report print/footer.json
+lumathesis manuscript-export examples/draft.md --output-dir print --formats docx tex pdf --pdf-engine soffice
+lumathesis visual-readiness-check --inspect-pdf print/draft.pdf --json
+lumathesis pdf-reserved-band-probe print/draft.pdf --footer-mm 15 --report print/footer.json
 ```
 
-对采用原版目录的任务，在 `final_paper/paper.pdf` 就绪后运行 `quilltrace visual-readiness-check ROOT --prepare`。检查渲染文件，完成 `visual_audit_manifest.json` 中的实际审阅记录后，去掉 `--prepare` 复核。准备操作将审阅状态写成 pending，先前的清单会保存到新的渲染目录。
+对采用原版目录的任务，在 `final_paper/paper.pdf` 就绪后运行 `lumathesis visual-readiness-check ROOT --prepare`。检查渲染文件，完成 `visual_audit_manifest.json` 中的实际审阅记录后，去掉 `--prepare` 复核。准备操作将审阅状态写成 pending，先前的清单会保存到新的渲染目录。
 
 ## 开发与验证
 
@@ -73,4 +73,4 @@ cargo test --locked
 cargo build --release --locked
 ```
 
-本地开发验证环境为 macOS Apple Silicon，另对 Windows x64 交叉编译，Windows 原生验证见 [Actions 运行记录](https://github.com/zw8388527-ml/QuillTrace/actions/workflows/windows.yml)。仓库内测试覆盖正常与失败流程，包含上游样例和独立构造的回归用例。未承诺所有旧版命令、退出码、JSON 字段和启发式阈值完全相同。已抽检真实联网文献查证、Pandoc 转换与 TeX 编译。其他模型、工具版本和系统配置需另行验证。只对可信的本地输入使用外部编译器、模板和 Lua 过滤器。
+本地开发验证环境为 macOS Apple Silicon，另对 Windows x64 交叉编译，Windows 原生验证见 [Actions 运行记录](https://github.com/zw8388527-ml/LumaThesis/actions/workflows/windows.yml)。仓库内测试覆盖正常与失败流程，包含上游样例和独立构造的回归用例。未承诺所有旧版命令、退出码、JSON 字段和启发式阈值完全相同。已抽检真实联网文献查证、Pandoc 转换与 TeX 编译。其他模型、工具版本和系统配置需另行验证。只对可信的本地输入使用外部编译器、模板和 Lua 过滤器。

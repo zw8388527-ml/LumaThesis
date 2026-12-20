@@ -3,14 +3,14 @@
   "signed_version": "0.10.1",
   "executable_sha256": "7c791c12d3bc6b9596e3b061761a07b6d02d435f558614bcd25059d4ff0a74f9",
   "windows_x64": {
-    "job": "https://github.com/zw8388527-ml/QuillTrace/actions/runs/50440040187/job/155633851588",
+    "job": "https://github.com/zw8388527-ml/LumaThesis/actions/runs/50440040187/job/155633851588",
     "tested_commit": "9f23718d9f86fca61323e1c09c8ca1c8fa7fd79e",
     "job_completed_utc": "2026-12-19T04:06:59Z",
     "steps_passed": 9
   },
   "clients": [
     {
-      "job": "https://github.com/zw8388527-ml/QuillTrace/actions/runs/50437728213/job/155626319718",
+      "job": "https://github.com/zw8388527-ml/LumaThesis/actions/runs/50437728213/job/155626319718",
       "tested_commit": "cd57bb62e031cfda78551881d5120998a0e5ff33",
       "job_completed_utc": "2026-12-19T04:13:42Z",
       "steps_passed": 9,
@@ -23,7 +23,7 @@
       "artifact": "boot-report-Windows10"
     },
     {
-      "job": "https://github.com/zw8388527-ml/QuillTrace/actions/runs/50437728213/job/155626319466",
+      "job": "https://github.com/zw8388527-ml/LumaThesis/actions/runs/50437728213/job/155626319466",
       "tested_commit": "cd57bb62e031cfda78551881d5120998a0e5ff33",
       "job_completed_utc": "2026-12-19T04:14:02Z",
       "steps_passed": 9,

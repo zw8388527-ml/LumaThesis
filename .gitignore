@@ -1,6 +1,7 @@
 /target/
 .DS_Store
 /paper_rewriting_output/
+.lumathesis/
 .quilltrace/
 *.tmp
 *.log
@@ -11,4 +12,8 @@
 /profile/
 *.sqlite3
 *.sqlite3-*
-/QuillTrace-windows-x64.zip
+/LumaThesis-windows-x64.zip
+*.pfx
+*.p12
+*.seed
+*.key

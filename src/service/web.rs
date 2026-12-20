@@ -18,8 +18,7 @@ use tiny_http::{Header, Method, Request, Response, ResponseBox, Server};
 use uuid::Uuid;
 
 const MAX_BODY: usize = 256 * 1024;
-const CONTROL: &str = ".quilltrace-web.json";
-const LOCK: &str = ".quilltrace-web.lock";
+const CONTROL: &str = ".lumathesis-web.json";
 
 #[derive(Serialize, Deserialize)]
 struct Instance {
@@ -82,7 +81,7 @@ fn contact(s: &Service, action: &str) -> Result<Value> {
     let mut reply = String::new();
     stream.take(4096).read_to_string(&mut reply)?;
     ensure!(
-        reply.starts_with("HTTP/1.1 200 ") && reply.ends_with("\r\n\r\nquilltrace-web"),
+        reply.starts_with("HTTP/1.1 200 ") && reply.ends_with("\r\n\r\nlumathesis-web"),
         "profile Web process unavailable"
     );
     if action == "stop" {
@@ -105,7 +104,7 @@ pub(super) fn control(s: &Service, stop: bool) -> Result<Value> {
 
 pub(super) fn open_task(s: &Service, id: &str) -> Result<Value> {
     super::identifier(id)?;
-    s.call("quilltrace_get_task", json!({"task_id":id}), false)?;
+    s.call("lumathesis_get_task", json!({"task_id":id}), false)?;
     start(s, false)?;
     let mut result = contact(s, &format!("open/{}", encode(id)))?;
     ensure!(result["running"] == true, "Web stopped during startup");
@@ -154,7 +153,7 @@ pub(super) fn start(s: &Service, open: bool) -> Result<Value> {
             return if open { contact(s, "open") } else { Ok(v) };
         }
         if let Some(status) = child.try_wait()? {
-            bail!("Web startup failed ({status}). Run quilltrace web with the same profile.");
+            bail!("Web startup failed ({status}). Run lumathesis web with the same profile.");
         }
     }
     let _ = child.kill();
@@ -173,7 +172,8 @@ struct Site<'a> {
 
 pub(super) fn serve(s: &Service, port: u16, open: bool) -> Result<()> {
     fs::create_dir_all(&s.profile)?;
-    let lock_path = s.profile.join(LOCK);
+    let [current, previous] = super::web_lock_names();
+    let lock_path = s.profile.join(current);
     ensure!(!lock_path.is_symlink(), "invalid web lock");
     let lock = fs::OpenOptions::new()
         .create(true)
@@ -186,6 +186,22 @@ pub(super) fn serve(s: &Service, port: u16, open: bool) -> Result<()> {
         }
         return Err(e).context("Web profile busy; use --open to open the existing workbench");
     }
+    // Older Web processes use a different control channel. Retain their
+    // lock while serving an existing profile so two UIs cannot own it.
+    let _prior_lock = if s.uses_previous_profile() {
+        let path = s.profile.join(previous);
+        ensure!(!path.is_symlink(), "invalid previous Web lock");
+        let previous = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path)?;
+        fs2::FileExt::try_lock_exclusive(&previous)
+            .context("close the previous Web workbench first")?;
+        Some(previous)
+    } else {
+        None
+    };
     let server = Server::http((Ipv4Addr::LOCALHOST, port)).map_err(|e| anyhow::anyhow!("{e}"))?;
     let addr = server
         .server_addr()
@@ -392,7 +408,7 @@ impl Site<'_> {
                 }
                 _ => return deny(),
             }
-            return Ok(bytes("text/plain", "quilltrace-web"));
+            return Ok(bytes("text/plain", "lumathesis-web"));
         }
         if auth != Some(self.browser_auth.as_str()) {
             return deny();
@@ -488,7 +504,7 @@ impl Site<'_> {
         }
         if route == ["recovery"] {
             return Ok(data(self.service.call(
-                "quilltrace_recover_operation",
+                "lumathesis_recover_operation",
                 body,
                 true,
             )?));
@@ -518,7 +534,7 @@ impl Site<'_> {
                 _ => return Ok(error(404, "not_found", "unknown runner operation")),
             };
             let result = self.service.call(
-                &format!("quilltrace_runner_{op}"),
+                &format!("lumathesis_runner_{op}"),
                 json!({"request":body}),
                 true,
             )?;
@@ -535,7 +551,7 @@ impl Site<'_> {
                 Some(v) => v.clone(),
                 None => self
                     .service
-                    .call("quilltrace_get_task", json!({"task_id":id}), true)?["task_version"]
+                    .call("lumathesis_get_task", json!({"task_id":id}), true)?["task_version"]
                     .clone(),
             };
             body = json!({"task_id":id,"schema_version":"1.1",
@@ -587,7 +603,7 @@ impl Site<'_> {
         };
         let v = self
             .service
-            .call(&format!("quilltrace_{name}"), json!({"request":body}), true)?;
+            .call(&format!("lumathesis_{name}"), json!({"request":body}), true)?;
         if name == "check_delivery" || v.get("projection").is_some() {
             return Ok(data(v));
         }
@@ -600,15 +616,15 @@ impl Site<'_> {
     fn get(&self, req: &Request, parts: &[&str], query: &str) -> Result<ResponseBox> {
         let s = self.service;
         let (id, tail) = match parts {
-            ["tasks"] => return Ok(data(s.call("quilltrace_list_tasks", json!({}), true)?)),
+            ["tasks"] => return Ok(data(s.call("lumathesis_list_tasks", json!({}), true)?)),
             ["session"] => {
                 return Ok(data(
-                    json!({"status":"PASS","product":{"name":"QuillTrace","build_id":env!("CARGO_PKG_VERSION")},"security":{"loopback":true,"origin_required_for_writes":true,"cache":"no-store"}}),
+                    json!({"status":"PASS","product":{"name":"LumaThesis","build_id":env!("CARGO_PKG_VERSION")},"security":{"loopback":true,"origin_required_for_writes":true,"cache":"no-store"}}),
                 ));
             }
             ["capabilities"] => {
                 return Ok(data(json!({
-                    "contract":"quilltrace.capabilities","protocol_version":"1.0","schema_versions":["1.0","1.1"],
+                    "contract":"lumathesis.capabilities","protocol_version":"1.0","schema_versions":["1.0","1.1"],
                     "commands":["OpenTask","AuthorizeMaterials","SaveConfiguration","CommitMilestone","BindEvidence","RequestDecision","ResolveDecision","PublishArtifact","SubmitReview","ResolveFinding","RequestRevision","PrepareDelivery"],
                     "resources":["tasks","agent","agent/history","commands","delegation","local-package","figure-references","events","artifacts","decisions","materials","configuration","figure-files","host-handoff","readiness","runner","delivery/manifest","skill-files"],
                     "event_types": ["task.opened","task.resumed","materials.authorized","configuration.saved","milestone.committed","evidence.bound","decision.requested","decision.resolved","artifact.published","review.submitted","finding.resolved","revision.requested","delivery.ready","runner.inventory","runner.resumed","runner.configured","runner.contribution_bound","runner.candidate_registered","runner.mapping_registered","runner.stage_recorded"],
@@ -634,14 +650,14 @@ impl Site<'_> {
             }
             ["runner"] => {
                 return Ok(data(s.call(
-                    "quilltrace_get_runner_snapshot",
+                    "lumathesis_get_runner_snapshot",
                     json!({"task_id":id}),
                     true,
                 )?));
             }
             _ => (),
         }
-        let task = s.call("quilltrace_get_task", json!({"task_id":id}), true)?;
+        let task = s.call("lumathesis_get_task", json!({"task_id":id}), true)?;
         let mut result = json!({"task_id":id,"task_version":task["task_version"]});
         match tail {
             [] => return Ok(data(task)),
@@ -784,7 +800,7 @@ impl Site<'_> {
                 return Ok(bytes("application/zip", zip)
                     .with_header(h(
                         "Content-Disposition",
-                        "attachment; filename=\"QuillTrace.zip\"",
+                        "attachment; filename=\"LumaThesis.zip\"",
                     ))
                     .with_header(h("X-Content-SHA256", super::field(a, "sha256")?)));
             }
@@ -837,7 +853,7 @@ impl Site<'_> {
             .parse::<u64>()?;
         let cursor = header(req, "Last-Event-ID");
         let mut page = self.service.call(
-            "quilltrace_list_task_events",
+            "lumathesis_list_task_events",
             json!({"task_id":id,
             "after_sequence":if cursor.is_some(){0}else{after}}),
             true,

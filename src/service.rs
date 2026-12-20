@@ -6,6 +6,7 @@ mod kernel;
 mod legacy_api;
 pub(crate) use legacy_api::{read_runtime_pdf, render_runtime, verify_frozen};
 mod migration;
+pub(crate) use migration::profile_database;
 mod production;
 mod protocol;
 mod runner;
@@ -86,8 +87,16 @@ impl Commands {
     }
 }
 
+pub(crate) fn web_lock_names() -> [String; 2] {
+    [
+        ".lumathesis-web.lock".to_owned(),
+        format!(".{}-web.lock", crate::compat::V11),
+    ]
+}
+
 struct Service {
     profile: PathBuf,
+    database: PathBuf,
     reviewer: Option<String>,
     legacy_root: Option<PathBuf>,
 }
@@ -171,22 +180,45 @@ impl Service {
             identifier(id)?;
         }
         fs::create_dir_all(&p.profile_root)?;
+        let profile = p.profile_root.canonicalize()?;
+        let database = profile_database(&profile)?;
         let s = Self {
-            profile: p.profile_root.canonicalize()?,
+            profile,
+            database,
             reviewer: p.reviewer_id,
             legacy_root: p.legacy_root.map(fs::canonicalize).transpose()?,
         };
-        let db = s.db()?;
+        let db = s.open_database(!s.database.try_exists()?)?;
+        if s.uses_previous_profile() {
+            // Never turn an unrelated old file into a new, empty workspace.
+            migration::require_profile_schema(&db)?;
+        }
         db.execute_batch("CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS commands(task TEXT, id TEXT, digest TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY(task,id));
         CREATE TABLE IF NOT EXISTS objects(task TEXT, hash TEXT, bytes BLOB NOT NULL, PRIMARY KEY(task,hash));")?;
         agent::init(&db)?;
         Ok(s)
     }
+    fn uses_previous_profile(&self) -> bool {
+        self.database != self.profile.join("lumathesis.sqlite3")
+    }
     fn db(&self) -> Result<Connection> {
-        let path = self.profile.join("quilltrace.sqlite3");
-        ensure!(!path.is_symlink(), "invalid database link");
-        let db = Connection::open(path)?;
+        self.open_database(false)
+    }
+    fn open_database(&self, create: bool) -> Result<Connection> {
+        use rusqlite::OpenFlags;
+        ensure!(
+            self.database == profile_database(&self.profile)?,
+            "profile database changed, restart the service"
+        );
+        let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX
+            | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+        if create && !self.uses_previous_profile() {
+            flags |= OpenFlags::SQLITE_OPEN_CREATE;
+        }
+        let db = Connection::open_with_flags(&self.database, flags)?;
+        db.execute_batch("PRAGMA trusted_schema=OFF")?;
         db.busy_timeout(Duration::from_secs(10))?;
         Ok(db)
     }
@@ -222,7 +254,7 @@ impl Service {
     }
     fn call(&self, name: &str, args: Value, web: bool) -> Result<Value> {
         ensure!(args.is_object(), "object expected");
-        if let Some(old) = name.strip_prefix("quilltrace5_") {
+        if let Some(old) = name.strip_prefix("lumathesis5_") {
             // Treat legacy transport hints as metadata, never as session credentials.
             let mut args = args;
             if let Some(root) = args.get("user_data_root") {
@@ -244,7 +276,7 @@ impl Service {
             return self.compat(old, args);
         }
         reject_identity(&args)?;
-        let op = name.strip_prefix("quilltrace_").context("unknown tool")?;
+        let op = name.strip_prefix("lumathesis_").context("unknown tool")?;
         let mut imported;
         let mut req = args.get("request").unwrap_or(&args);
         if op == "import_legacy_task" && req.get("payload").is_none() {
@@ -570,7 +602,7 @@ impl Service {
                     job.is_object()
                         && (job["job_id"].is_string()
                             || job["task_id"].is_string()
-                            || job["contract"] == "quilltrace.integration-job"),
+                            || job["contract"] == "lumathesis.integration-job"),
                     "invalid legacy job"
                 );
                 t["legacy_job_sha256"] = json!(crate::sha(path)?);

@@ -332,7 +332,7 @@ impl Project {
                 receipt["revision_id"] == id
                     && crate::compat::marker(
                         &receipt["contract"],
-                        "quilltrace5.manuscript-rebuild"
+                        "lumathesis5.manuscript-rebuild"
                     ),
                 "invalid revision receipt"
             );

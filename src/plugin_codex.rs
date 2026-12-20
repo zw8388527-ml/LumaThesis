@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{path::Path, process::Command};
 
-const SELECTOR: &str = "quilltrace@quilltrace-local";
+const SELECTOR: &str = "lumathesis@lumathesis-local";
 
 fn codex(args: &[&str]) -> Result<Value> {
     let run = |program: &str| {
@@ -39,7 +39,7 @@ fn registered_market() -> Result<Option<String>> {
         .context("invalid marketplaces")?;
     let mut matches = markets.iter().filter(|m| m["name"] == MARKET);
     let first = matches.next();
-    ensure!(matches.next().is_none(), "ambiguous QuillTrace marketplace");
+    ensure!(matches.next().is_none(), "ambiguous LumaThesis marketplace");
     first
         .map(|m| {
             m["root"]
@@ -79,7 +79,7 @@ fn verify(dest: &Path, r: &Release) -> Result<()> {
 
 fn sync(dest: &Path, from: Option<&Release>, to: Option<&Release>) -> Result<()> {
     if let Some(root) = registered_market()? {
-        let current = from.context("quilltrace-local already belongs to another installation")?;
+        let current = from.context("lumathesis-local already belongs to another installation")?;
         ensure!(
             Path::new(&root).canonicalize()? == current.root(dest).canonicalize()?,
             "refusing to replace another marketplace"

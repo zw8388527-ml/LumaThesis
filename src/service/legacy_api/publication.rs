@@ -170,7 +170,7 @@ impl Job {
                 artifacts.push(target);
             }
         }
-        let result = json!({"contract":"quilltrace.publication-cycle.result","interface_version":"1.0","operation":op,
+        let result = json!({"contract":"lumathesis.publication-cycle.result","interface_version":"1.0","operation":op,
             "ok":true,"outcome":outcome,"stage":stage,"artifacts":artifacts,"input_hashes":hashes,
             "signals":{"external_action_authorized":false,"submission_bundle_ready":op=="assemble","rebuttal_materials_ready":op=="rebuttal_render","destination_rebuild_ready":op=="transfer_plan"},
             "authority_boundary":{"external_action_authorized":false},"journal_rules":checks,"limitations":["Local evidence only. The declared official sources have not been checked online."]});

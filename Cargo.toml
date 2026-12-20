@@ -1,13 +1,13 @@
 [package]
-name = "quilltrace"
-version = "0.11.0"
+name = "lumathesis"
+version = "0.12.0"
 edition = "2024"
 license = "MIT"
 description = "Local research workspace for writing, figures, evidence checks and publishing"
-default-run = "quilltrace"
+default-run = "lumathesis"
 
 [[bin]]
-name = "quilltrace"
+name = "lumathesis"
 path = "src/main.rs"
 
 [dependencies]

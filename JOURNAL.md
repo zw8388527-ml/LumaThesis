@@ -1,18 +1,18 @@
 # 期刊规则、投稿材料与返修
 
-`quilltrace publication-cycle` 在本地核对期刊要求、稿件与投稿材料。也可以使用 `publication_cycle` 别名。期刊网站的内容、来源是否官方和作者确认的真实性需要人工核实。命令不访问期刊网站，不发送稿件，不接受费用或许可。
+`lumathesis publication-cycle` 在本地核对期刊要求、稿件与投稿材料。也可以使用 `publication_cycle` 别名。期刊网站的内容、来源是否官方和作者确认的真实性需要人工核实。命令不访问期刊网站，不发送稿件，不接受费用或许可。
 
 ## 选用期刊资料
 
-[期刊初投规范](VENUES.md)列出了 21 种期刊的分刊资料、样稿与官方依据。0.10.0 新增 RNAAS、Biogeosciences、Journal of Statistical Software、PLOS Medicine 和 Conservation Physiology，并调整了 A&A 9.4 的作者栏与关键词预检。运行 `quilltrace publication-cycle venue-profile plos-one` 查看内置 JSON，或以 `examples/venues/plos-one.json` 为资料检查自己的稿件。资料中的来源、适用阶段和人工复核项需要结合实际稿件核实。
+[期刊初投规范](VENUES.md)列出了 21 种期刊的分刊资料、样稿与官方依据。0.10.0 新增 RNAAS、Biogeosciences、Journal of Statistical Software、PLOS Medicine 和 Conservation Physiology，并调整了 A&A 9.4 的作者栏与关键词预检。运行 `lumathesis publication-cycle venue-profile plos-one` 查看内置 JSON，或以 `examples/venues/plos-one.json` 为资料检查自己的稿件。资料中的来源、适用阶段和人工复核项需要结合实际稿件核实。
 
 ## 从写作预检到打包
 
 ```sh
-quilltrace publication-cycle profile-check profile.json --json --write
-quilltrace publication-cycle rules-check profile.json main.tex --phase writing --write
-quilltrace publication-cycle rules-check profile.json main.tex --phase final --plan plan.json --rendered-pdf main.pdf --write
-quilltrace publication-cycle assemble profile.json plan.json local-bundle --json
+lumathesis publication-cycle profile-check profile.json --json --write
+lumathesis publication-cycle rules-check profile.json main.tex --phase writing --write
+lumathesis publication-cycle rules-check profile.json main.tex --phase final --plan plan.json --rendered-pdf main.pdf --write
+lumathesis publication-cycle assemble profile.json plan.json local-bundle --json
 ```
 
 直接命令默认打印 Markdown，使用 `--json` 输出机器可读结果。审计通过返回 0，报告存在阻断项返回 1。检查命令可加 `--write` 将报告写入输入合同所在目录。期刊预检和正式检查分别写入 `journal_rules_precheck`、`journal_rules_final_preflight` 两组 JSON 与 Markdown 文件。
@@ -43,18 +43,18 @@ quilltrace publication-cycle assemble profile.json plan.json local-bundle --json
 ## 返修与转投
 
 ```sh
-quilltrace publication-cycle rebuttal-check review_round.json --write
-quilltrace publication-cycle rebuttal-render review_round.json revision-2
-quilltrace publication-cycle transfer-plan original.json destination.json transfer_request.json transfer-1
+lumathesis publication-cycle rebuttal-check review_round.json --write
+lumathesis publication-cycle rebuttal-render review_round.json revision-2
+lumathesis publication-cycle transfer-plan original.json destination.json transfer_request.json transfer-1
 ```
 
 返修检查审稿原件回执、历史轮次、评论原文哈希、作者意图、证据引用、已核实的修改位置及最终回复。大修或拒稿后重投需要五项复核全部通过并附有效回执。渲染后可查看回复信、评论摘录、回复矩阵和修改日志。转投检查作者偏好、候选对比、适配结论、原稿与贡献确认回执，并列出格式、五部分叙述和材料的差异。转投计划通过后仍需重新制作和检查投稿包。
 
 ## 集成方式
 
-- `publication-cycle describe` 输出本地 JSON 接口。使用 `publication-cycle invoke request.json` 调用本地 1.0 版 `quilltrace.publication-cycle.invoke-request`。支持 `profile_check`、`assemble`、`rebuttal_check`、`rebuttal_render`、`transfer_plan`，返回输入及产物回执。嵌套合同只能使用相同或更小的项目范围。
-- 只读 MCP 工具 `quilltrace_audit_journal` 接收任务标识和 `paper/` 下的资料、稿件及可选计划、PDF 路径，使用 `phase` 切换写作预检和正式检查。
-- 旧任务的 `quilltrace5_publication_cycle` 继续使用原有就绪条件和 Web 确认流程。打包需要已确认的当前稿件，源稿哈希须匹配。所有接口都保持 `external_action_authorized=false`。
+- `publication-cycle describe` 输出本地 JSON 接口。使用 `publication-cycle invoke request.json` 调用本地 1.0 版 `lumathesis.publication-cycle.invoke-request`。支持 `profile_check`、`assemble`、`rebuttal_check`、`rebuttal_render`、`transfer_plan`，返回输入及产物回执。嵌套合同只能使用相同或更小的项目范围。
+- 只读 MCP 工具 `lumathesis_audit_journal` 接收任务标识和 `paper/` 下的资料、稿件及可选计划、PDF 路径，使用 `phase` 切换写作预检和正式检查。
+- 旧任务的 `lumathesis5_publication_cycle` 继续使用原有就绪条件和 Web 确认流程。打包需要已确认的当前稿件，源稿哈希须匹配。所有接口都保持 `external_action_authorized=false`。
 
 
 
@@ -63,13 +63,13 @@ quilltrace publication-cycle transfer-plan original.json destination.json transf
 `publication-cycle layout` 把 TeX 稿件嵌入本地适配器，保留原件，在新目录写出 `main.tex`、依赖文件及 `layout_receipt.json`。在临时目录重读并检查生成的稿件，通过后才写出。下面的命令在仓库根目录执行。
 
 ```sh
-quilltrace publication-cycle layout examples/journal/ieee.json examples/journal/pilot.tex draft-ieee --json
-quilltrace publication-cycle layout-check examples/journal/ieee.json draft-ieee/main.tex --receipt draft-ieee/layout_receipt.json --json
+lumathesis publication-cycle layout examples/journal/ieee.json examples/journal/pilot.tex draft-ieee --json
+lumathesis publication-cycle layout-check examples/journal/ieee.json draft-ieee/main.tex --receipt draft-ieee/layout_receipt.json --json
 ```
 
 ### 示例的适用范围
 
-[示例目录](examples/journal/) 内的 `.in` 是 QuillTrace 编写的 TeX 适配器，`pilot.tex` 和 `refs.bib` 使用虚构测试材料。这里不分发出版社的类文件或官方投稿模板。下表的参考版本来自 2026-12-17 核对的 CTAN 发布信息或本地 TeX 类文件标识。每个示例都标为 `draft`。示例中的结构、字号、关键词区间等为演示选择，不能作为任意刊物的投稿政策。
+[示例目录](examples/journal/) 内的 `.in` 是 LumaThesis 编写的 TeX 适配器，`pilot.tex` 和 `refs.bib` 使用虚构测试材料。这里不分发出版社的类文件或官方投稿模板。下表的参考版本来自 2026-12-17 核对的 CTAN 发布信息或本地 TeX 类文件标识。每个示例都标为 `draft`。示例中的结构、字号、关键词区间等为演示选择，不能作为任意刊物的投稿政策。
 
 | 适配器 | 排版差异 | 来源及参考版本 |
 |---|---|---|
@@ -83,7 +83,7 @@ quilltrace publication-cycle layout-check examples/journal/ieee.json draft-ieee/
 ### 自定义规则
 
 1. 从目标期刊的当前作者说明与适用稿件类型确定模板，记录版本、网址、核查日期及依据所在位置。复制一个示例 JSON，修改 `name`、`version`、`source_url`、`source_locator`、`checked_at` 与 `rules`。自行核实匿名要求、论文类型、许可和用途。
-2. 把模板副本改为使用 `{{qt:preamble}}`、`{{qt:title}}`、`{{qt:author}}`、`{{qt:abstract}}`、`{{qt:keywords}}`、`{{qt:body}}` 六个插槽，每个恰好一次。启用 `anonymous` 时去除作者插槽。匿名检查只检测常见身份命令，致谢、正文、图像及文件元数据仍需人工复核。
+2. 把模板副本改为使用 `{{lt:preamble}}`、`{{lt:title}}`、`{{lt:author}}`、`{{lt:abstract}}`、`{{lt:keywords}}`、`{{lt:body}}` 六个插槽，每个恰好一次。仍可加载旧模板的同名插槽。启用 `anonymous` 时去除作者插槽。匿名检查只检测常见身份命令，致谢、正文、图像及文件元数据仍需人工复核。
 3. 在 `template` 中记录相对路径 `path` 和 SHA-256 `sha256`。可在 `assets` 数组中以相同方式固定获准使用的本地 cls、sty、bst、cfg、def、clo 文件。仅 `.in` 允许 Windows CRLF 还原为 LF 后校验，其余资产均核对实际字节。资产路径限定在配置所在目录内。变更文件后请重新核对版本与哈希。
 4. 源稿使用单一 `\documentclass`、`\title`、`\author`、`abstract` 环境、逗号分隔的 `\keywords` 和文档正文。转换替换原类及文献样式，保留其余导言区、正文、图表和引用。外部图片请写明相对路径与扩展名。多作者自定义宏、特殊标题页、复杂分隔符及自定义浮动环境需要按目标类人工适配。
 5. 用 `layout-check` 核对输出。提供 `--receipt` 会额外比对上次排版的配置、模板、主稿和依赖文件哈希。审计只能确认源文件结构与本地证据的一致性，无法从哈希证明某个作者或出版社的身份。
@@ -99,9 +99,9 @@ quilltrace publication-cycle layout-check examples/journal/ieee.json draft-ieee/
 以下命令在仓库根目录运行。请先准备本地 Tectonic 缓存。将 ieee 替换为 elsevier 可检查另一份稿件。
 
 ~~~sh
-quilltrace publication-cycle layout examples/journal/ieee.json examples/journal/pilot.tex checked-ieee --json
+lumathesis publication-cycle layout examples/journal/ieee.json examples/journal/pilot.tex checked-ieee --json
 tectonic --untrusted --only-cached --keep-logs checked-ieee/main.tex
-quilltrace publication-cycle layout-check examples/journal/ieee.json checked-ieee/main.tex --receipt checked-ieee/layout_receipt.json --tex-log checked-ieee/main.log --json
+lumathesis publication-cycle layout-check examples/journal/ieee.json checked-ieee/main.tex --receipt checked-ieee/layout_receipt.json --tex-log checked-ieee/main.log --json
 pdffonts checked-ieee/main.pdf
 ~~~
 
@@ -109,4 +109,4 @@ pdffonts checked-ieee/main.pdf
 
 本次样稿使用 Tectonic 0.17.0，实际加载 IEEEtran 1.8b、elsarticle 3.3、acmart 1.83 和 article 1.4n。四个示例均完成 PDF 编译和文本回读，ACM 示例表格在第二页。用 `cargo test --locked --test layout_rendering -- --include-ignored` 可运行 IEEE、Elsevier 的实际编译测试，另需 Poppler 的 pdffonts 与 pdftotext。
 
-通过 MCP 操作时，`quilltrace_layout_journal` 在任务的 `paper/journal-layouts/` 下生成独立草稿，`quilltrace_check_journal_layout` 可携带 `receipt` 复查。输入的配置与主稿均须位于该任务 `paper/` 下。
+通过 MCP 操作时，`lumathesis_layout_journal` 在任务的 `paper/journal-layouts/` 下生成独立草稿，`lumathesis_check_journal_layout` 可携带 `receipt` 复查。输入的配置与主稿均须位于该任务 `paper/` 下。

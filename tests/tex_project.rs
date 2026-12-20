@@ -71,12 +71,12 @@ impl Job {
     }
     fn run(&self, op: &str, mut args: Value) -> Result<Value, String> {
         args["job_path"] = json!("integration_job.json");
-        let out = Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+        let out = Command::new(env!("CARGO_BIN_EXE_lumathesis"))
             .args(["host", "--profile-root"])
             .arg(self.tmp.path().join("profile"))
             .arg("--legacy-root")
             .arg(&self.root)
-            .arg(format!("quilltrace5_{op}"))
+            .arg(format!("lumathesis5_{op}"))
             .arg("--arguments")
             .arg(args.to_string())
             .output()

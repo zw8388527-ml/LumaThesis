@@ -1,4 +1,4 @@
-//! Offline verification of the narrowly defined QuillTrace Windows release profile.
+//! Offline verification of the narrowly defined LumaThesis Windows release profile.
 //! The leaf is pinned independently of the Ed25519 channel. This makes no Windows
 //! trust-store, revocation or timestamp-chain decision. Use SignTool for OS policy.
 use anyhow::{Context, Result, ensure};

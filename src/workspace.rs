@@ -1,5 +1,5 @@
 //! One paper per directory. Only explicitly registered bytes are served or packaged.
-use crate::{load, save_json, sha, within};
+use crate::{compat::V11, load, save_json, sha, within};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,7 +12,7 @@ use std::{
 };
 use tiny_http::{Header, Method, Request, Response, Server};
 use uuid::Uuid;
-const STATE: &str = ".quilltrace/task.json";
+const STATE_DIR: &str = ".lumathesis";
 #[derive(clap::Subcommand)]
 pub enum Commands {
     /// Create a local paper task. Keep original materials outside the workspace.
@@ -69,26 +69,60 @@ struct Task {
     artifacts: BTreeMap<String, String>,
     history: Vec<Value>,
 }
-fn lock(root: &Path) -> Result<fs::File> {
-    let dir = root.join(".quilltrace");
-    ensure!(!dir.is_symlink(), "invalid state directory");
-    fs::create_dir_all(&dir)?;
+// Keep the state and advisory lock together. An existing project stays
+// readable by its original client, and a fresh project uses the new name.
+fn state_path(root: &Path) -> Result<PathBuf> {
+    let current = root.join(STATE_DIR).join("task.json");
+    let previous = root.join(format!(".{V11}")).join("task.json");
+    let mut selected = None;
+    for path in [&current, &previous] {
+        ensure!(
+            !path.parent().unwrap().is_symlink() && !path.is_symlink(),
+            "invalid workspace state link"
+        );
+        if path.try_exists()? {
+            ensure!(
+                path.is_file() && path.canonicalize()?.starts_with(root.canonicalize()?),
+                "invalid workspace state"
+            );
+            ensure!(
+                selected.is_none(),
+                "multiple workspace states, keep only one task per directory"
+            );
+            selected = Some(path.clone());
+        }
+    }
+    Ok(selected.unwrap_or(current))
+}
+
+fn lock(root: &Path) -> Result<(fs::File, PathBuf)> {
+    let path = state_path(root)?;
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir)?;
+    let lock_file = dir.join("lock");
+    ensure!(
+        dir.canonicalize()?.starts_with(root.canonicalize()?)
+            && !lock_file.is_symlink()
+            && (!lock_file.try_exists()? || lock_file.is_file()),
+        "invalid workspace lock"
+    );
     let f = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(dir.join("lock"))?;
+        .open(lock_file)?;
     fs2::FileExt::lock_exclusive(&f)?;
-    Ok(f)
+    ensure!(state_path(root)? == path, "workspace state changed, retry");
+    Ok((f, path))
 }
-fn read(root: &Path) -> Result<Task> {
-    Ok(serde_json::from_value(load(&within(root, STATE)?)?)?)
+fn read(path: &Path) -> Result<Task> {
+    Ok(serde_json::from_value(load(path)?)?)
 }
 fn name(rel: &str) -> Result<()> {
     ensure!(
         !rel.contains(['\\', ':', '\0'])
             && !rel.split('/').any(|c| c.starts_with('.') || c.is_empty())
-            && rel != "quilltrace-manifest.json",
+            && rel != "lumathesis-manifest.json",
         "unsafe artifact name: {rel}"
     );
     Ok(())
@@ -106,12 +140,12 @@ fn snapshot(root: &Path, t: &Task) -> Result<Value> {
     );
     Ok(v)
 }
-fn commit(root: &Path, t: &mut Task, mut event: Value) -> Result<()> {
+fn commit(state: &Path, t: &mut Task, mut event: Value) -> Result<()> {
     t.task_version = t.task_version.checked_add(1).context("version overflow")?;
     event["version"] = json!(t.task_version);
     event["time"] = json!(chrono::Utc::now().to_rfc3339());
     t.history.push(event);
-    save_json(&root.join(STATE), t)
+    save_json(state, t)
 }
 fn archive(root: &Path, output: &Path, files: &[String], t: &Task) -> Result<()> {
     let dest = output
@@ -150,7 +184,7 @@ fn archive(root: &Path, output: &Path, files: &[String], t: &Task) -> Result<()>
         );
         manifest.insert(file, expected);
     }
-    zip.start_file("quilltrace-manifest.json", options)?;
+    zip.start_file("lumathesis-manifest.json", options)?;
     serde_json::to_writer_pretty(
         &mut zip,
         &json!({"task_id":t.task_id,"task_version":t.task_version,"files":manifest}),
@@ -177,21 +211,22 @@ impl Commands {
                 if let Some(m) = &materials {
                     ensure!(m.is_dir(), "expected a materials directory");
                 }
-                let _lock = lock(&root)?;
-                ensure!(
-                    !root.join(STATE).try_exists()?,
-                    "task already exists, use status"
-                );
+                let (_lock, state) = lock(&root)?;
+                ensure!(!state.try_exists()?, "task already exists, use status");
                 let mut t = Task {
                     task_id: Uuid::new_v4().to_string(),
                     title,
                     materials,
                     ..Default::default()
                 };
-                commit(&root, &mut t, json!({"stage":"init","note":"Created task"}))?;
+                commit(
+                    &state,
+                    &mut t,
+                    json!({"stage":"init","note":"Created task"}),
+                )?;
                 snapshot(&root, &t)?
             }
-            Self::Status { root } => snapshot(&root, &read(&root)?)?,
+            Self::Status { root } => snapshot(&root, &read(&state_path(&root)?)?)?,
             Self::Record {
                 root,
                 stage,
@@ -199,8 +234,8 @@ impl Commands {
                 version,
                 files,
             } => {
-                let _lock = lock(&root)?;
-                let mut t = read(&root)?;
+                let (_lock, state) = lock(&root)?;
+                let mut t = read(&state)?;
                 ensure!(version.is_none_or(|n| n == t.task_version), "stale version");
                 ensure!(!note.trim().is_empty(), "empty note");
                 let mut changes = BTreeMap::new();
@@ -211,7 +246,7 @@ impl Commands {
                     t.artifacts.insert(rel, hash);
                 }
                 commit(
-                    &root,
+                    &state,
                     &mut t,
                     json!({"stage":stage,"note":note,"files":changes}),
                 )?;
@@ -224,7 +259,7 @@ impl Commands {
             } => {
                 let start = Instant::now();
                 loop {
-                    let t = read(&root)?;
+                    let t = read(&state_path(&root)?)?;
                     if t.task_version > after {
                         break snapshot(&root, &t)?;
                     }
@@ -240,8 +275,8 @@ impl Commands {
                 output,
                 mut files,
             } => {
-                let _lock = lock(&root)?;
-                let t = read(&root)?;
+                let (_lock, state) = lock(&root)?;
+                let t = read(&state)?;
                 if files.is_empty() {
                     files.extend(t.artifacts.keys().cloned());
                 }
@@ -266,8 +301,8 @@ fn header<'a>(req: &'a Request, key: &'static str) -> &'a str {
         .unwrap_or_default()
 }
 fn feedback(root: &Path, v: Value) -> Result<Value> {
-    let _lock = lock(root)?;
-    let mut t = read(root)?;
+    let (_lock, state) = lock(root)?;
+    let mut t = read(&state)?;
     ensure!(
         v["task_id"] == t.task_id && v["version"] == t.task_version,
         "task changed, reload before saving"
@@ -286,7 +321,7 @@ fn feedback(root: &Path, v: Value) -> Result<Value> {
     );
     t.configuration = config.clone();
     commit(
-        root,
+        &state,
         &mut t,
         json!({"stage":"feedback","source":"web_user","note":note,"configuration":config}),
     )?;
@@ -309,7 +344,7 @@ fn route(
         header(req, "Authorization") == format!("Bearer {token}"),
         "access denied"
     );
-    let t = read(root)?;
+    let t = read(&state_path(root)?)?;
     let result = match (req.method(), req.url()) {
         (&Method::Get, "/task") => snapshot(root, &t)?,
         (&Method::Post, "/feedback") => {
@@ -348,7 +383,7 @@ fn route(
     Ok(("application/json", serde_json::to_vec(&result)?))
 }
 fn serve(root: &Path, port: u16) -> Result<()> {
-    read(root)?;
+    read(&state_path(root)?)?;
     let server = Server::http(("127.0.0.1", port)).map_err(|e| anyhow::anyhow!("{e}"))?;
     let token = Uuid::new_v4().simple().to_string();
     let host = server.server_addr().to_string();

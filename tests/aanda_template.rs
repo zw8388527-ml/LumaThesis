@@ -14,7 +14,7 @@ fn example(name: &str) -> PathBuf {
 }
 
 fn command(dir: &Path, main: &Path) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_quilltrace"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lumathesis"));
     cmd.current_dir(dir).arg("aanda-build").arg(main).args([
         "--template-dir",
         "template",
@@ -63,8 +63,8 @@ fn consent_and_actual_package_bytes_are_required_before_compilation() {
 
 fn project() -> tempfile::TempDir {
     let source = PathBuf::from(
-        std::env::var_os("QUILLTRACE_AANDA_DIR")
-            .expect("set QUILLTRACE_AANDA_DIR to the directory with aa.cls and linenoaa.sty"),
+        std::env::var_os("LUMATHESIS_AANDA_DIR")
+            .expect("set LUMATHESIS_AANDA_DIR to the directory with aa.cls and linenoaa.sty"),
     );
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
@@ -88,7 +88,7 @@ fn project() -> tempfile::TempDir {
 }
 
 #[test]
-#[ignore = "requires QUILLTRACE_AANDA_DIR, cached Tectonic and Poppler"]
+#[ignore = "requires LUMATHESIS_AANDA_DIR, cached Tectonic and Poppler"]
 fn aa94_renders_both_author_layouts_and_rejects_a_missing_full_list() {
     let tmp = project();
     let dir = tmp.path();
@@ -161,7 +161,7 @@ fn aa94_renders_both_author_layouts_and_rejects_a_missing_full_list() {
 }
 
 #[test]
-#[ignore = "requires QUILLTRACE_AANDA_DIR, cached Tectonic with marginnote and txfonts, and Poppler"]
+#[ignore = "requires LUMATHESIS_AANDA_DIR, cached Tectonic with marginnote and txfonts, and Poppler"]
 fn aa94_additional_class_options_and_short_list_affiliations() {
     let tmp = project();
     let dir = tmp.path();

@@ -3,10 +3,10 @@ use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 
 fn invoke(home: &Path, op: &str, args: Value) -> Result<Value, String> {
-    let out = Command::new(env!("CARGO_BIN_EXE_quilltrace"))
+    let out = Command::new(env!("CARGO_BIN_EXE_lumathesis"))
         .args(["host", "--profile-root"])
         .arg(home)
-        .arg(format!("quilltrace_{op}"))
+        .arg(format!("lumathesis_{op}"))
         .arg("--arguments")
         .arg(args.to_string())
         .output()

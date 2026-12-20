@@ -114,7 +114,7 @@ fn unit(job: &Job, label: &str, target: &str) -> String {
         ""
     };
     let body = format!(
-        "[Unit]\nDescription=QuillTrace Biber watcher {label}\n{online}\n[Service]\nType=exec\n{user}ExecStart={args}\nUMask=0077\nNoNewPrivileges=yes\n\n[Install]\nWantedBy={target}\n"
+        "[Unit]\nDescription=LumaThesis Biber watcher {label}\n{online}\n[Service]\nType=exec\n{user}ExecStart={args}\nUMask=0077\nNoNewPrivileges=yes\n\n[Install]\nWantedBy={target}\n"
     );
     format!("# {label} {}\n{body}", digest(body.as_bytes()))
 }
@@ -134,8 +134,7 @@ fn system_target(scope: Scope) -> &'static str {
     }
 }
 
-fn location(t: &Target) -> Result<Location> {
-    let label = t.label()?;
+fn location(t: &Target, label: String) -> Result<Location> {
     let home = || {
         env::var_os("HOME")
             .map(PathBuf::from)
@@ -173,6 +172,19 @@ fn location(t: &Target) -> Result<Location> {
     Ok(Location { label, path, link })
 }
 
+// Only check the old service's presence. Do not read, enable or remove it.
+pub(super) fn legacy_registered(target: &Target) -> Result<bool> {
+    let old = location(target, target.label_for(crate::compat::V11)?)?;
+    for path in std::iter::once(old.path).chain(old.link) {
+        match path.symlink_metadata() {
+            Ok(_) => return Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(false)
+}
+
 fn permissions(t: &Target) -> Result<()> {
     ensure!(
         (uid(None)? == 0) == (t.scope == Scope::Boot),
@@ -200,7 +212,7 @@ fn link_target(path: &Path) -> PathBuf {
 }
 
 pub(super) fn register(target: &Target, job: &Job, install: bool) -> Result<Value> {
-    let Location { label, path, link } = location(target)?;
+    let Location { label, path, link } = location(target, target.label()?)?;
     #[cfg(target_os = "macos")]
     let text = plist(job, &label);
     #[cfg(not(target_os = "macos"))]
@@ -240,7 +252,7 @@ pub(super) fn register(target: &Target, job: &Job, install: bool) -> Result<Valu
 }
 
 pub(super) fn inspect(target: &Target, uninstall: bool) -> Result<Value> {
-    let Location { label, path, link } = location(target)?;
+    let Location { label, path, link } = location(target, target.label()?)?;
     if uninstall {
         permissions(target)?;
     }

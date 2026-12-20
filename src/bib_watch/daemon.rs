@@ -15,7 +15,7 @@ use std::{
 };
 use uuid::Uuid;
 
-const CONTRACT: &str = "quilltrace.biber-watch/1";
+const CONTRACT: &str = "lumathesis.biber-watch/1";
 const HISTORY: usize = 16;
 const TICK: Duration = Duration::from_millis(250);
 
@@ -122,7 +122,10 @@ impl Control {
 
     fn check_owner(&self, id: Uuid) -> Result<()> {
         let state = self.load()?.context("watch status missing")?;
-        ensure!(run_id(&state)? == id, "watch status replaced");
+        ensure!(
+            state["contract"] == CONTRACT && run_id(&state)? == id,
+            "watch status replaced"
+        );
         Ok(())
     }
 
@@ -164,7 +167,9 @@ impl Control {
         ensure!(bytes.len() <= 128 << 10, "oversized watcher status");
         let v: Value = serde_json::from_slice(&bytes).context("invalid watcher status")?;
         ensure!(
-            v["contract"] == CONTRACT && v["output"] == self.output,
+            (v["contract"] == CONTRACT
+                || v["contract"] == format!("{}.biber-watch/1", crate::compat::V11))
+                && v["output"] == self.output,
             "unrelated watcher status"
         );
         run_id(&v)?;
@@ -201,6 +206,12 @@ impl Control {
             );
         };
         let id = run_id(&v)?;
+        if v["contract"] != CONTRACT {
+            // The old worker owns its PID, lease and native task identity. A
+            // status read may surface it, but must never adopt its approval.
+            v["contract"] = json!(CONTRACT);
+            v["legacy_worker"] = json!(true);
+        }
         let running = self.active(id)?;
         v["running"] = json!(running);
         if !running && !matches!(v["state"].as_str(), Some("completed" | "stopped")) {
@@ -480,6 +491,25 @@ fn record(log: &mut Value, report: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previous_worker_status_cannot_grant_ownership() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let ctl = Control::new(&dir.path().join("paper.tex"))?;
+        let id = Uuid::new_v4();
+        let prior = json!({"contract":format!("{}.biber-watch/1",crate::compat::V11),
+            "output":"paper.tex","run_id":id.to_string(),"state":"stopped"});
+        crate::save_json(&ctl.state, &prior)?;
+        let bytes = fs::read(&ctl.state)?;
+        let status = ctl.status()?;
+        assert_eq!(status["contract"], CONTRACT);
+        assert_eq!(status["legacy_worker"], true);
+        assert_eq!(status["running"], false);
+        assert_eq!(ctl.stop(1)?, status);
+        assert!(ctl.publish(id, &json!({})).is_err());
+        assert_eq!(fs::read(&ctl.state)?, bytes);
+        Ok(())
+    }
 
     #[test]
     fn status_update_cannot_overwrite_another_run() -> Result<()> {

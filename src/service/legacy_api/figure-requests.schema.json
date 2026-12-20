@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "QuillTrace drawing brief",
+  "title": "LumaThesis drawing brief",
   "description": "Keep each panel tied to its evidence. Moving a figure out of the paper requires accounting for its claims.",
   "type": "object",
   "properties": {

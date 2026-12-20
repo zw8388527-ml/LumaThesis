@@ -19,13 +19,13 @@ use std::{
 };
 
 pub(super) const SUPPORTED: bool = cfg!(all(target_os = "windows", target_arch = "x86_64"));
-const BASE: &str = "https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/main/distribution/";
+const BASE: &str = "https://raw.githubusercontent.com/zw8388527-ml/LumaThesis/main/distribution/";
 pub(super) const CHANNEL: &str =
-    "https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/main/distribution/channel.json";
+    "https://raw.githubusercontent.com/zw8388527-ml/LumaThesis/main/distribution/channel.json";
 const KEY_PEM: &str = include_str!("../distribution/release-ed25519.pem");
 const MAX_SIGNATURE: u64 = 256;
 const SIGNATURE_NAME: &str = "channel.json.sig";
-const FORMAT: &str = "quilltrace-editions/1";
+const FORMAT: &str = "lumathesis-editions/1";
 const MAX_CHANNEL: u64 = 64 << 10;
 const MAX_ARCHIVE: u64 = 128 << 20;
 const MAX_EXECUTABLE: u64 = 192 << 20;
@@ -92,7 +92,7 @@ pub(super) fn sequence(version: &str) -> Result<u64> {
 }
 
 fn filename(v: &str) -> String {
-    format!("QuillTrace-{v}-windows-x64.zip")
+    format!("LumaThesis-{v}-windows-x64.zip")
 }
 fn digest(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
@@ -266,7 +266,7 @@ impl Feed {
             None => fetch(&e.file, e.bytes)?,
         };
         inspect(&bytes, e, stage)?;
-        verify_executable(&stage.join("quilltrace.exe"))
+        verify_executable(&stage.join("lumathesis.exe"))
     }
 }
 
@@ -307,7 +307,7 @@ fn inspect(bytes: &[u8], e: &Entry, stage: &Path) -> Result<()> {
             "invalid ZIP member"
         );
         let cap = match name {
-            "quilltrace.exe" => MAX_EXECUTABLE,
+            "lumathesis.exe" => MAX_EXECUTABLE,
             "WINDOWS.md" | "LICENSE" => 1 << 20,
             _ => MAX_CHANNEL,
         };
@@ -316,16 +316,16 @@ fn inspect(bytes: &[u8], e: &Entry, stage: &Path) -> Result<()> {
         let mut data = Vec::new();
         member.by_ref().take(size + 1).read_to_end(&mut data)?;
         ensure!(data.len() as u64 == size, "wrong decompressed size");
-        if name == "quilltrace.exe" {
+        if name == "lumathesis.exe" {
             package::windows_x64(&data)?;
             ensure!(
                 digest(&data) == e.executable_sha256,
                 "executable SHA-256 mismatch"
             );
-            let id = format!("quilltrace.web-plugin/{}/windows-x64", e.version);
+            let id = format!("lumathesis.web-plugin/{}/windows-x64", e.version);
             ensure!(
                 regex::bytes::Regex::new(&regex::escape(&id))?.is_match(&data),
-                "missing matching QuillTrace executable version"
+                "missing matching LumaThesis executable version"
             );
         }
         // Only fixed names from our whitelist are ever written to disk.
@@ -337,7 +337,7 @@ fn inspect(bytes: &[u8], e: &Entry, stage: &Path) -> Result<()> {
     ensure!(
         m["sequence"] == e.sequence
             && m["version"] == e.version
-            && m["binary_id"] == format!("quilltrace.web-plugin/{}/windows-x64", e.version),
+            && m["binary_id"] == format!("lumathesis.web-plugin/{}/windows-x64", e.version),
         "release identity mismatch"
     );
     Ok(())
@@ -373,7 +373,7 @@ pub(super) fn pack(exe: &Path, output: &Path, channel: Option<&Path>) -> Result<
     };
     let stage = tempfile::tempdir()?;
     inspect(&local(output, MAX_ARCHIVE)?, &entry, stage.path())?;
-    result["authenticode"] = verify_executable(&stage.path().join("quilltrace.exe"))?;
+    result["authenticode"] = verify_executable(&stage.path().join("lumathesis.exe"))?;
     save_json(
         channel,
         &Channel {
@@ -451,7 +451,7 @@ pub(super) fn upgrade(dest: &Path, feed: &Feed, automatic: bool) -> Result<Value
         .prefix(".upgrade-")
         .tempdir_in(dest)?;
     feed.verify(&e, stage.path())?;
-    let program = stage.path().join("quilltrace.exe");
+    let program = stage.path().join("lumathesis.exe");
     ensure!(
         sha(&program)? == e.executable_sha256,
         "executable changed after verification"
@@ -631,7 +631,7 @@ mod tests {
         marker[64..70].copy_from_slice(b"PE\0\0\x64\x86");
         marker[86] = 2;
         marker[88..90].copy_from_slice(b"\x0b\x02");
-        marker.extend_from_slice(format!("quilltrace.web-plugin/{VERSION}/windows-x64").as_bytes());
+        marker.extend_from_slice(format!("lumathesis.web-plugin/{VERSION}/windows-x64").as_bytes());
         fs::write(&exe, marker)?;
         let archive = d.path().join(filename(VERSION));
         package::pack(&exe, &archive)?;
@@ -734,7 +734,7 @@ mod tests {
         for url in [
             "http://raw.githubusercontent.com/file",
             "https://raw.githubusercontent.com/other/repo/file",
-            "file:///tmp/qt.zip",
+            "file:///tmp/lt.zip",
             &format!("{BASE}../file.zip"),
             &format!("{BASE}{}?url=https://example.org", filename("0.3.0")),
         ] {

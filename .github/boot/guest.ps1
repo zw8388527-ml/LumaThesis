@@ -11,10 +11,10 @@ if (-not $IsWindows -or $env:GITHUB_ACTIONS -eq 'true' -or $PSScriptRoot -ne 'C:
 }
 Write-Host "Windows guest PowerShell $($PSVersionTable.PSVersion), phase $Mode"
 $script = Join-Path $PSScriptRoot 'scripts/biber-reboot.ps1'
-$exe = Join-Path $PSScriptRoot 'quilltrace.exe'
+$exe = Join-Path $PSScriptRoot 'lumathesis.exe'
 $idFile = Join-Path $PSScriptRoot 'id.txt'
 $reportFile = Join-Path $PSScriptRoot 'report.json'
-$digest = '55b0e5eb822dacdd93f5ad7d291dcfc624d45e6b77841075ce79623711118337'
+$digest = 'df528825f54686d0e37c8b2fc8327a532252d7b25a9740ce58ad1709bb9a10ff'
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $digest -or (Test-Path -LiteralPath $reportFile)) {
     throw 'Unexpected executable or previous report.'
 }
@@ -46,7 +46,7 @@ if ($Mode -eq 'Prepare') {
 
     # Exercise the guest's own DNS, IPv4 routing and TLS trust before staging.
     # Discard these bytes so the service must fetch the update after boot.
-    $url = 'https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/b3769ed0407bb1d91c44ec6fdfb4a7b90067d71b/examples/journal/refs.bib'
+    $url = 'https://raw.githubusercontent.com/zw8388527-ml/LumaThesis/b3769ed0407bb1d91c44ec6fdfb4a7b90067d71b/examples/journal/refs.bib'
     $probe = [IO.Path]::GetTempFileName()
     try {
         $curl = Join-Path $sys 'curl.exe'

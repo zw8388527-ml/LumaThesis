@@ -5,7 +5,7 @@ param([Parameter(Mandatory)][string]$Root)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or
-    $env:GITHUB_REPOSITORY -ne 'zw8388527-ml/QuillTrace') { throw 'Requires the QuillTrace Windows workflow.' }
+    $env:GITHUB_REPOSITORY -ne 'zw8388527-ml/LumaThesis') { throw 'Requires the LumaThesis Windows workflow.' }
 
 function Expand-QtTool([string]$Name, [string[]]$Urls, [string]$Digest, [string]$Executable, [switch]$Tar) {
     $zip = Join-Path $Root "$Name.zip"
@@ -70,7 +70,7 @@ $biber = Expand-QtTool 'biber' $mirrors 'c103bffc5ae0a7f513e7c26b6d394e9be6cf419
 $pandoc = Expand-QtTool 'pandoc' 'https://github.com/jgm/pandoc/releases/download/3.9/pandoc-3.9-windows-x86_64.zip' 'edccdaa95b5a33b3320187f0e291d58a232e21318a8081750bd31f847e598d18' 'pandoc-3.9/pandoc.exe'
 $poppler = Expand-QtTool 'poppler' 'https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip' '7a6f256a0ddf7536182246a5733331bf4677cbcc34f4663774947ad34556c8d0' 'poppler-26.09.0/Library/bin/pdftotext.exe'
 
-# Only this throwaway local probe fetches TeX resources. QuillTrace always
+# Only this throwaway local probe fetches TeX resources. LumaThesis always
 # compiles with --only-cached and invokes Biber separately on its checked BCF.
 $probe = (New-Item -ItemType Directory -Path (Join-Path $Root 'probe')).FullName
 $cache = (New-Item -ItemType Directory -Path (Join-Path $Root 'cache')).FullName

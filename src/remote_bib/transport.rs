@@ -194,7 +194,7 @@ mod tests {
     fn fake_ip_requires_explicit_grant_and_immutable_github_bibliography() {
         let commit = "b3769ed0407bb1d91c44ec6fdfb4a7b90067d71b";
         let url = format!(
-            "https://raw.githubusercontent.com/zw8388527-ml/QuillTrace/{commit}/examples/journal/refs.bib"
+            "https://raw.githubusercontent.com/zw8388527-ml/LumaThesis/{commit}/examples/journal/refs.bib"
         );
         let fake = Ipv4Addr::new(198, 18, 0, 1);
         assert!(!permitted(fake, &url, false));

@@ -4,11 +4,11 @@
   "name": "article layout example",
   "version": "1.4n",
   "source_url": "https://ctan.org/pkg/latex-base",
-  "source_locator": "Document class release and package documentation. Example settings chosen by QuillTrace.",
+  "source_locator": "Document class release and package documentation. Example settings chosen by LumaThesis.",
   "checked_at": "2026-12-17",
   "template": {
     "path": "reading.in",
-    "sha256": "7becf07e80b61879504b29bdd004a581eea63ceb0d8e2b9812084b1332e34e6e"
+    "sha256": "cdce64ef70fbcdf467985018cb62c6395d4dd9688bd02bee25945bf653fbee8b"
   },
   "rules": {
     "document_class": "article",

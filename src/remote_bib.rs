@@ -19,6 +19,12 @@ use std::{
 
 const LIMIT: usize = 4 << 20;
 const TEX_LIMIT: usize = 8 << 20;
+const IMPORT: &str = "lumathesis.biber-import/1";
+
+fn prior_import() -> String {
+    format!("{}.biber-import/1", crate::compat::V11)
+}
+
 type Pins = BTreeMap<String, String>;
 
 #[derive(clap::Args)]
@@ -279,7 +285,7 @@ impl Import {
             sources.push(json!({"url":url,"sha256":pin,"file":file,"bytes":size}));
         }
         let report = json!({
-            "contract":"quilltrace.biber-import/1","input":input,"input_sha256":sha(&tex),
+            "contract":IMPORT,"input":input,"input_sha256":sha(&tex),
             "output":output, "output_sha256":sha(local.as_bytes()), "sources":sources
         });
         let body = serde_json::to_string_pretty(&report)? + "\n";
@@ -289,10 +295,19 @@ impl Import {
             !old || read(&self.output, TEX_LIMIT)? == local.as_bytes(),
             "refusing to overwrite TeX output"
         );
-        ensure!(
-            !locked || read(&receipt, 128 << 10)? == body.as_bytes(),
-            "refusing to overwrite the import receipt"
-        );
+        if locked {
+            // Permit exactly the old serialization too. Re-importing must not
+            // rewrite the receipt covered by an existing service approval.
+            let stored = read(&receipt, 128 << 10)?;
+            if stored != body.as_bytes() {
+                let mut previous = report;
+                previous["contract"] = json!(prior_import());
+                ensure!(
+                    stored == (serde_json::to_string_pretty(&previous)? + "\n").as_bytes(),
+                    "refusing to overwrite the import receipt"
+                );
+            }
+        }
         // Publish the TeX file last, after every snapshot is available.
         for (path, bytes) in &missing {
             create(path, bytes)?;

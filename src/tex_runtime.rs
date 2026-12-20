@@ -437,7 +437,7 @@ impl Resolve {
         for name in project.copies.keys() {
             frozen.insert(name.clone(), hash(&load(&root, name)?));
         }
-        let mut report = json!({"contract":"quilltrace.tex-runtime/1","main":project.main,"epoch":project.epoch,
+        let mut report = json!({"contract":"lumathesis.tex-runtime/1","main":project.main,"epoch":project.epoch,
             "engine":"tectonic","offline":true,"observations":2,"status":"verified",
             "input_sha256":input,"frozen_sha256":frozen,"input_copies":project.copies,
             "dynamic_paths":project.paths,"package_commands":project.commands,
