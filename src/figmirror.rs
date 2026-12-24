@@ -2,8 +2,10 @@
 mod audit;
 mod draw;
 mod ranking;
+#[cfg(test)]
+mod tests;
 
-use crate::{save, save_json, service::files};
+use crate::{publication, save, save_json, service::files};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value as V, json};
 use sha2::{Digest, Sha256};
@@ -345,19 +347,25 @@ impl Config {
 }
 
 fn write_reports(job: &Path, result: &V) -> Result<()> {
-    directory(job, &job.join("review"), true)?;
-    for name in ["ranking.json", "review/review-data.json"] {
-        let path = job.join(name);
-        if path.try_exists()? {
+    ensure!(publication::directory_exists(job)?, "Invalid job directory");
+    let reports = ["ranking.json", "review/review-data.json"];
+    let names = reports.map(PathBuf::from);
+    publication::preflight(job, &names, &[])?;
+    for name in reports {
+        if job.join(name).try_exists()? {
             let old = read_json(job, name)?;
             ensure!(
                 crate::compat::marker(&old["engine"], ENGINE),
                 "preserving existing {name} from another author"
             );
         }
-        save_json(&path, result)?;
     }
-    Ok(())
+    let stage = tempfile::tempdir_in(job)?;
+    let bytes = serde_json::to_string_pretty(result)? + "\n";
+    for name in &names {
+        save(&stage.path().join(name), &bytes)?;
+    }
+    publication::commit(job, stage.path(), &names)
 }
 
 /// The job location is chosen by the caller, never by the JSON config.

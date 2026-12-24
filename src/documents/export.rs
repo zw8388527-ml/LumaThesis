@@ -1,4 +1,5 @@
 use super::{latex, native, surface, text, word};
+use crate::publication;
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -7,6 +8,9 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+
+#[cfg(test)]
+mod tests;
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -70,7 +74,12 @@ fn call(cmd: &mut Command) -> Result<Vec<u8>> {
     }
     Ok(output.stdout)
 }
-fn local_assets(node: &mut Value, base: &Path, out: &Path) -> Result<()> {
+fn local_assets(
+    node: &mut Value,
+    base: &Path,
+    out: &Path,
+    inputs: &mut Vec<PathBuf>,
+) -> Result<()> {
     if node.get("t").and_then(Value::as_str) == Some("Image") {
         let location = node
             .pointer("/c/2/0")
@@ -96,7 +105,8 @@ fn local_assets(node: &mut Value, base: &Path, out: &Path) -> Result<()> {
             ),
             "Unknown image extension {ext}"
         );
-        let data = fs::read(path)?;
+        let data = fs::read(&path)?;
+        inputs.push(path);
         let rel = format!("assets/{:x}.{ext}", Sha256::digest(&data));
         fs::create_dir_all(out.join("assets"))?;
         fs::write(out.join(&rel), data)?;
@@ -105,12 +115,12 @@ fn local_assets(node: &mut Value, base: &Path, out: &Path) -> Result<()> {
     match node {
         Value::Object(o) => {
             for v in o.values_mut() {
-                local_assets(v, base, out)?;
+                local_assets(v, base, out, inputs)?;
             }
         }
         Value::Array(a) => {
             for v in a {
-                local_assets(v, base, out)?;
+                local_assets(v, base, out, inputs)?;
             }
         }
         _ => (),
@@ -129,7 +139,7 @@ impl Build<'_> {
     fn path(&self, ext: &str) -> PathBuf {
         self.stage.join(format!("{}.{ext}", self.stem))
     }
-    fn pandoc(&self, a: &Args) -> Result<()> {
+    fn pandoc(&self, a: &Args, inputs: &mut Vec<PathBuf>) -> Result<()> {
         let filter = self.stage.join("refs.lua");
         fs::write(&filter, include_str!("manuscript_refs.lua"))?;
         let engine = if a.pandoc.components().count() > 1 {
@@ -155,7 +165,7 @@ impl Build<'_> {
             }
         }
         let mut ast: Value = serde_json::from_slice(&call(&mut cmd)?)?;
-        local_assets(&mut ast, self.base, self.stage)?;
+        local_assets(&mut ast, self.base, self.stage, inputs)?;
         let semantic = self.path("semantic.json");
         fs::write(&semantic, serde_json::to_vec(&ast)?)?;
         if self.tex
@@ -318,6 +328,40 @@ pub(super) fn run(a: Args) -> Result<bool> {
     };
     let docx = has("docx") || has("pdf") && pdf_engine == "soffice";
     let tex = has("tex") || has("pdf") && pdf_engine != "soffice";
+    let mut outputs = vec![("semantic", "semantic.json")];
+    if docx {
+        outputs.push(("docx", "docx"));
+    }
+    if tex {
+        outputs.push(("tex", "tex"));
+    }
+    if has("pdf") {
+        outputs.push(("pdf", "pdf"));
+    }
+    let mut inputs = vec![source.clone()];
+    for p in [
+        &a.reference_doc,
+        &a.metadata_file,
+        &a.csl,
+        &a.bibliography,
+        &a.template,
+    ]
+    .into_iter()
+    .flatten()
+    .chain(&a.lua_filter)
+    {
+        inputs.push(p.canonicalize()?);
+    }
+    if !native && a.pandoc.components().count() > 1 {
+        inputs.push(a.pandoc.canonicalize()?);
+    }
+    let mut names: Vec<PathBuf> = outputs
+        .iter()
+        .map(|(_, ext)| PathBuf::from(format!("{stem}.{ext}")))
+        .collect();
+    names.push(surface::REPORT.into());
+    publication::preflight(&a.output_dir, &names, &inputs)?;
+
     fs::create_dir_all(&a.output_dir)?;
     let out = a.output_dir.canonicalize()?;
     let stage = tempfile::tempdir_in(&out)?;
@@ -329,11 +373,22 @@ pub(super) fn run(a: Args) -> Result<bool> {
         docx,
         tex,
     };
-    let mut paths = json!({"engine":if native{"native"}else{"pandoc"},"source_sha256":format!("{:x}",Sha256::digest(fs::read(&source)?))});
+    let mut paths = json!({
+        "engine": if native { "native" } else { "pandoc" },
+        "source_sha256": crate::sha(&source)?,
+    });
     if native {
-        native::write(&text(&source)?, base, stage.path(), stem, docx, tex)?;
+        native::write(
+            &text(&source)?,
+            base,
+            stage.path(),
+            stem,
+            docx,
+            tex,
+            &mut inputs,
+        )?;
     } else {
-        build.pandoc(&a)?;
+        build.pandoc(&a, &mut inputs)?;
     }
     let mut findings = Vec::new();
     if docx {
@@ -367,80 +422,56 @@ pub(super) fn run(a: Args) -> Result<bool> {
         paths["pdf_engine"] = json!(pdf_engine);
         findings.extend(build.pdf(pdf_engine)?);
     }
-    let mut outputs = vec![("semantic", "semantic.json")];
-    if docx {
-        outputs.push(("docx", "docx"));
-    }
-    if tex {
-        outputs.push(("tex", "tex"));
-    }
-    if has("pdf") {
-        outputs.push(("pdf", "pdf"));
-    }
-    let mut sources = if a.source_format == "json" {
-        vec![]
-    } else {
-        vec![source.clone()]
-    };
-    let mut inputs = vec![source.clone()];
-    for p in [
-        &a.reference_doc,
-        &a.metadata_file,
-        &a.csl,
-        &a.bibliography,
-        &a.template,
-    ]
-    .into_iter()
-    .flatten()
-    .chain(&a.lua_filter)
-    {
-        inputs.push(p.canonicalize()?);
-    }
-    for (key, ext) in &outputs {
-        let dest = out.join(format!("{stem}.{ext}"));
-        ensure!(
-            !dest.exists() || !inputs.contains(&dest.canonicalize()?),
-            "Export would overwrite input. Choose a separate output directory"
-        );
-        if *key != "semantic" {
-            sources.push(dest.clone());
-        }
-        paths[*key] = json!(dest);
-    }
+    // Image inputs and content-addressed outputs are known only after conversion.
+    // Even an identical, reusable asset must not alias an input.
     let assets = stage.path().join("assets");
-    if assets.is_dir() {
-        let dir = out.join("assets");
-        ensure!(
-            !dir.is_symlink(),
-            "Refusing to export assets through a symlink"
-        );
-        fs::create_dir_all(&dir)?;
-        for entry in fs::read_dir(assets)? {
+    let mut products = Vec::new();
+    if publication::directory_exists(&assets)? {
+        for entry in fs::read_dir(&assets)? {
             let entry = entry?;
-            let dest = dir.join(entry.file_name());
-            if !dest.exists() {
-                fs::rename(entry.path(), dest)?;
-            } else {
-                ensure!(
-                    !dest.is_symlink() && fs::read(&dest)? == fs::read(entry.path())?,
-                    "Existing asset conflicts with export"
-                );
-            }
+            ensure!(entry.file_type()?.is_file(), "Invalid staged asset");
+            products.push(Path::new("assets").join(entry.file_name()));
+        }
+        products.sort();
+    }
+    products.extend(names);
+    publication::preflight(&out, &products, &inputs)?;
+    let mut publish = Vec::new();
+    for name in products {
+        let dest = out.join(&name);
+        if name.starts_with("assets") && dest.try_exists()? {
+            ensure!(
+                fs::read(&dest)? == fs::read(stage.path().join(&name))?,
+                "Existing asset conflicts with export"
+            );
+        } else {
+            publish.push(name);
         }
     }
+
+    let mut generated = Vec::new();
     for (key, ext) in outputs {
-        fs::rename(build.path(ext), out.join(format!("{stem}.{ext}")))?;
-        paths["sha256"][key] = json!(format!(
-            "{:x}",
-            Sha256::digest(fs::read(out.join(format!("{stem}.{ext}")))?)
-        ));
+        let file = build.path(ext);
+        let dest = out.join(format!("{stem}.{ext}"));
+        paths[key] = json!(dest);
+        paths["sha256"][key] = json!(crate::sha(&file)?);
+        if key != "semantic" {
+            generated.push((file, dest));
+        }
     }
-    let surface = surface::validate(&sources);
-    let report = surface.write(&out, &sources)?;
+    let sources = if a.source_format == "json" {
+        &[][..]
+    } else {
+        std::slice::from_ref(&source)
+    };
+    let surface = surface::validate(sources, &generated);
+    crate::save(&stage.path().join(surface::REPORT), surface.markdown())?;
     paths["conversion_succeeded"] = json!(true);
-    paths["publication_surface_check"] = json!(report);
+    paths["publication_surface_check"] = json!(out.join(surface::REPORT));
     paths["publication_surface"] = json!(surface);
     paths["render_findings"] = json!(findings);
-    println!("{}", serde_json::to_string_pretty(&paths)?);
+    let summary = serde_json::to_string_pretty(&paths)?;
+    publication::commit(&out, stage.path(), &publish)?;
+    println!("{summary}");
     Ok(surface.ok && findings.is_empty())
 }

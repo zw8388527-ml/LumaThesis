@@ -216,3 +216,207 @@ fn png_placement_and_special_title_survive_both_writers() {
     );
     assert!(invoke(path, &["latex-guard", "out/paper.tex"], 0).contains("Warnings: 0"));
 }
+
+#[test]
+fn hard_linked_report_and_document_preserve_the_manuscript() {
+    for target in ["publication_surface_check.md", "paper.tex"] {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let source = root.join("paper.md");
+        let out = root.join("out");
+        fs::create_dir(&out).unwrap();
+        fs::write(&source, "# Original").unwrap();
+        fs::hard_link(&source, out.join(target)).unwrap();
+        if target.ends_with(".md") {
+            invoke(
+                root,
+                &[
+                    "publication-surface-check",
+                    "out",
+                    "--source",
+                    "paper.md",
+                    "--write",
+                ],
+                2,
+            );
+        }
+        invoke(
+            root,
+            &["manuscript-export", "paper.md", "--output-dir", "out"],
+            2,
+        );
+        assert_eq!(fs::read(&source).unwrap(), b"# Original");
+        assert_eq!(fs::read(out.join(target)).unwrap(), b"# Original");
+        assert_eq!(fs::read_dir(out).unwrap().count(), 1);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn aliased_parent_protects_missing_and_existing_surface_sources() {
+    use std::os::unix::fs::symlink;
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("real")).unwrap();
+    symlink("real", root.join("alias")).unwrap();
+    let source = "real/sub/publication_surface_check.md";
+    let surface = [
+        "publication-surface-check",
+        "alias/sub",
+        "--source",
+        source,
+        "--write",
+    ];
+    invoke(root, &surface, 2);
+    assert!(!root.join("real/sub").exists());
+    let mut alternate = surface;
+    alternate[1] = "missing/../alias/sub";
+    invoke(root, &alternate, 2);
+    #[cfg(target_os = "macos")]
+    if root.join("REAL").is_dir() {
+        let mut uppercase = surface;
+        uppercase[3] = "real/sub/PUBLICATION_SURFACE_CHECK.MD";
+        invoke(root, &uppercase, 2);
+    }
+    assert!(!root.join(source).exists());
+    fs::create_dir(root.join("real/sub")).unwrap();
+    invoke(root, &surface, 2);
+    assert!(!root.join(source).exists());
+    fs::write(root.join(source), "# Keep").unwrap();
+    invoke(root, &surface, 2);
+    invoke(
+        root,
+        &["manuscript-export", source, "--output-dir", "alias/sub"],
+        2,
+    );
+    assert_eq!(fs::read(root.join(source)).unwrap(), b"# Keep");
+    assert_eq!(fs::read_dir(root.join("real/sub")).unwrap().count(), 1);
+    fs::write(root.join("other.md"), "# Another draft").unwrap();
+    invoke(
+        root,
+        &["manuscript-export", "other.md", "--output-dir", "alias/new"],
+        0,
+    );
+    assert!(root.join("real/new/other.tex").is_file());
+}
+
+#[test]
+fn separate_missing_source_still_allows_an_incomplete_report() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let args = [
+        "publication-surface-check",
+        "out",
+        "--source",
+        "draft.md",
+        "--write",
+    ];
+    let report = root.join("out/publication_surface_check.md");
+    invoke(root, &args, 1);
+    assert!(
+        fs::read_to_string(&report)
+            .unwrap()
+            .contains("extraction_incomplete")
+    );
+    fs::write(root.join("draft.md"), "# Draft").unwrap();
+    invoke(root, &args, 0);
+    assert!(
+        fs::read_to_string(&report)
+            .unwrap()
+            .contains("Status: PASS")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_report_or_assets_cannot_redirect_publication() {
+    use std::os::unix::fs::symlink;
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("paper.md"), "# Draft\n\n![Plot](plot.png)").unwrap();
+    let png = resvg::tiny_skia::Pixmap::new(1, 1)
+        .unwrap()
+        .encode_png()
+        .unwrap();
+    fs::write(root.join("plot.png"), png).unwrap();
+    for (name, target) in [
+        ("publication_surface_check.md", "../paper.md"),
+        ("publication_surface_check.md", "../missing"),
+        ("assets", ".."),
+    ] {
+        let out = root.join("out");
+        fs::create_dir(&out).unwrap();
+        symlink(target, out.join(name)).unwrap();
+        invoke(
+            root,
+            &["manuscript-export", "paper.md", "--output-dir", "out"],
+            2,
+        );
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 1);
+        assert_eq!(fs::read_link(out.join(name)).unwrap(), Path::new(target));
+        assert_eq!(fs::read_dir(root).unwrap().count(), 3);
+        fs::remove_file(out.join(name)).unwrap();
+        fs::remove_dir(out).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn pandoc_image_destination_conflicting_with_metadata_aborts_the_batch() {
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let tool = root.join("pandoc-stub");
+    // The first call emits a local image. The second writes the requested TeX.
+    fs::write(
+        &tool,
+        r#"#!/bin/sh
+if [ "$3" = "json" ] && [ "$4" = "--to" ] && [ "$5" = "json" ]; then
+    printf '%s' '{"meta":{},"blocks":[{"t":"Image","c":[[],[],["plot.png",""]]}]}'
+else
+    printf '%s' 'Generated text' > paper.tex
+fi
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(root.join("paper.json"), "{}").unwrap();
+    fs::write(root.join("plot.png"), "image").unwrap();
+    fs::create_dir_all(root.join("out/assets")).unwrap();
+    let asset = format!("out/assets/{:x}.png", Sha256::digest(b"image"));
+    fs::write(root.join(&asset), "image").unwrap();
+    let args = [
+        "manuscript-export",
+        "paper.json",
+        "--source-format",
+        "json",
+        "--output-dir",
+        "out",
+        "--formats",
+        "tex",
+        "--pandoc",
+        "./pandoc-stub",
+    ];
+    let mut conflict = args.to_vec();
+    conflict.extend(["--metadata-file", &asset]);
+    invoke(root, &conflict, 2);
+    assert_eq!(fs::read_dir(root.join("out")).unwrap().count(), 1);
+    assert_eq!(fs::read(root.join(&asset)).unwrap(), b"image");
+
+    let result: Value = serde_json::from_str(&invoke(root, &args, 0)).unwrap();
+    let final_tex = root.join("out/paper.tex").canonicalize().unwrap();
+    assert_eq!(
+        result["publication_surface"]["files"],
+        serde_json::json!([final_tex])
+    );
+    assert_eq!(
+        result["publication_surface"]["extractions"][0]["path"],
+        serde_json::json!(final_tex)
+    );
+    assert_eq!(
+        result["sha256"]["tex"],
+        format!("{:x}", Sha256::digest(b"Generated text"))
+    );
+    assert_eq!(fs::read(root.join("paper.json")).unwrap(), b"{}");
+}

@@ -9,6 +9,7 @@ mod fontconfig;
 mod journal;
 mod legacy;
 mod plugin;
+mod publication;
 mod quality;
 mod remote_bib;
 mod research;

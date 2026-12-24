@@ -1,13 +1,14 @@
 use super::{re, text, word};
+use crate::publication;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
-    fs,
-    io::Write,
     path::{Path, PathBuf},
     process::Command,
 };
+
+pub(super) const REPORT: &str = "publication_surface_check.md";
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -36,7 +37,7 @@ pub(super) struct Report {
     extractions: Vec<Value>,
 }
 impl Report {
-    fn markdown(&self) -> String {
+    pub(super) fn markdown(&self) -> String {
         let mut s = format!(
             "# Publication Surface Check\n\n- Status: {} ({})\n- Manuscript source files read: {}\n\n{}\n\n## Sources\n\n",
             if self.ok { "PASS" } else { "FAIL" },
@@ -55,24 +56,6 @@ impl Report {
             s.push_str(&format!("- {f}\n"));
         }
         s
-    }
-    pub fn write(&self, out: &Path, sources: &[PathBuf]) -> Result<PathBuf> {
-        fs::create_dir_all(out)?;
-        let report = out.join("publication_surface_check.md");
-        let resolved = report
-            .canonicalize()
-            .unwrap_or(out.canonicalize()?.join("publication_surface_check.md"));
-        ensure!(
-            !sources
-                .iter()
-                .chain(&self.files)
-                .any(|s| s.canonicalize().unwrap_or_else(|_| s.to_owned()) == resolved),
-            "Report would overwrite manuscript"
-        );
-        let mut tmp = tempfile::NamedTempFile::new_in(out)?;
-        tmp.write_all(self.markdown().as_bytes())?;
-        tmp.persist(&report)?;
-        Ok(report)
     }
 }
 const RULES: &[(&str, &str)] = &[
@@ -175,7 +158,8 @@ fn extract(path: &Path) -> Result<(&'static str, Vec<String>)> {
         _ => bail!("Unsupported manuscript format. Use .tex, .md, .docx or .pdf"),
     }
 }
-pub(super) fn validate(paths: &[PathBuf]) -> Report {
+// Read generated files from staging, but record their published paths throughout.
+pub(super) fn validate(paths: &[PathBuf], generated: &[(PathBuf, PathBuf)]) -> Report {
     let mut r = Report {
         limitations: vec![
             "Heuristics can miss or misclassify notes. Review each match in context.",
@@ -184,7 +168,7 @@ pub(super) fn validate(paths: &[PathBuf]) -> Report {
         ..Default::default()
     };
     let mut seen = BTreeSet::new();
-    if paths.is_empty() {
+    if paths.is_empty() && generated.is_empty() {
         r.errors
             .push("No final manuscript source was found. Specify --source.".into());
     }
@@ -197,12 +181,15 @@ pub(super) fn validate(paths: &[PathBuf]) -> Report {
     );
     let heading = re(r"(?m)^[ \t]*(?:#{1,6}|[-+>])\s+");
     let spaces = re(r"[^\S\n]+");
-    for source in paths {
-        let path = source.canonicalize().unwrap_or_else(|_| source.to_owned());
+    let sources = paths.iter().map(|p| {
+        let path = p.canonicalize().unwrap_or_else(|_| p.clone());
+        (path.clone(), path)
+    });
+    for (source, path) in sources.chain(generated.iter().cloned()) {
         if !seen.insert(path.clone()) {
             continue;
         }
-        let (kind, units) = match extract(&path) {
+        let (kind, units) = match extract(&source) {
             Ok(value) => value,
             Err(e) => {
                 r.errors
@@ -272,9 +259,10 @@ pub(super) fn run(a: Args) -> Result<bool> {
     } else {
         a.source
     };
-    let report = validate(&paths);
+    let report = validate(&paths, &[]);
     if a.write {
-        report.write(&a.output_dir, &paths)?;
+        publication::preflight(&a.output_dir, &[REPORT.into()], &paths)?;
+        crate::save(&a.output_dir.join(REPORT), report.markdown())?;
     }
     if a.json {
         println!("{}", serde_json::to_string_pretty(&report)?);

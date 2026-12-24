@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
     io::Write,
-    path::Path,
+    path::{Path, PathBuf},
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -35,7 +35,7 @@ enum Block {
     Rule,
 }
 
-fn parse(s: &str, base: &Path, out: &Path) -> Result<Vec<Block>> {
+fn parse(s: &str, base: &Path, out: &Path, inputs: &mut Vec<PathBuf>) -> Result<Vec<Block>> {
     ensure!(
         !re(r"(?m)^\s*---\s*\n\w+:|\[@[\w:.+-]+").is_match(s),
         "Use --engine pandoc with YAML metadata or citations"
@@ -150,6 +150,7 @@ fn parse(s: &str, base: &Path, out: &Path) -> Result<Vec<Block>> {
                     "PNG exceeds 32 MiB"
                 );
                 let data = fs::read(&path)?;
+                inputs.push(path);
                 let (width, height) = word::png_size(&data)
                     .context("Use local PNG images, or --engine pandoc for other image formats")?;
                 let file = format!("assets/{:x}.png", Sha256::digest(&data));
@@ -429,8 +430,9 @@ pub(super) fn write(
     stem: &str,
     word: bool,
     tex: bool,
+    inputs: &mut Vec<PathBuf>,
 ) -> Result<()> {
-    let blocks = parse(s, base, out)?;
+    let blocks = parse(s, base, out, inputs)?;
     fs::write(
         out.join(format!("{stem}.semantic.json")),
         serde_json::to_vec_pretty(&blocks)?,
